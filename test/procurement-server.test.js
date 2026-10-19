@@ -218,3 +218,21 @@ test('uploads: storing a photo needs a capability (prepare or receive): a reader
   for (const u of [OWNER, FIELD, RECV]) assert.equal(await up(u), 201, `${u.id} may store a photo`);
   l.server.closeAllConnections?.(); await new Promise((r) => l.server.close(r)); s.server.closeAllConnections?.(); await s.close();
 });
+
+test('lockout cannot be dodged by rotating x-forwarded-for: the counter follows the socket peer', async () => {
+  const s = await boot();
+  try {
+    for (let i = 0; i < 8; i++) assert.equal((await s.call('GET', '/api/me', { user: { token: 'x'.repeat(32) }, headers: { 'x-forwarded-for': `203.0.113.${i + 1}` } })).status, 401, `guess ${i + 1}`);
+    assert.equal((await s.call('GET', '/api/me', { user: { token: 'x'.repeat(32) }, headers: { 'x-forwarded-for': '198.51.100.99' } })).status, 429, 'a fresh x-forwarded-for does not reset the counter');
+    assert.equal((await s.call('GET', '/api/me', { user: OWNER, headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.1' } })).status, 429, 'nor does it unlock a valid token');
+  } finally { await s.close(); }
+});
+
+test('lockout: a garbage cf-connecting-ip is ignored (falls back to the peer); a well-formed one separates real clients behind the tunnel', async () => {
+  const s = await boot();
+  try {
+    for (let i = 0; i < 8; i++) await s.call('GET', '/api/me', { user: { token: 'x'.repeat(32) }, headers: { 'cf-connecting-ip': `bad value ${i}` } });
+    assert.equal((await s.call('GET', '/api/me', { user: { token: 'x'.repeat(32) }, headers: { 'cf-connecting-ip': 'also bad' } })).status, 429);
+    assert.equal((await s.call('GET', '/api/me', { user: OWNER, headers: { 'cf-connecting-ip': '203.0.113.50' } })).status, 200, 'a different real client behind the tunnel is not locked out by the peer');
+  } finally { await s.close(); }
+});
