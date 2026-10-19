@@ -1,0 +1,764 @@
+{
+  "source": {
+    "provider": "fake",
+    "model": "fixture",
+    "simulated": true
+  },
+  "segmentCount": 6,
+  "languagesDetected": [
+    "en",
+    "zh"
+  ],
+  "facts": [
+    {
+      "section": "Modèle / référence",
+      "key": "identifier.model",
+      "context": "product",
+      "value": "RB-980HB",
+      "said": "RB-980HB",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED",
+        "ASR_LOW_CONFIDENCE",
+        "IDENTIFIER_VERIFY_ON_LABEL"
+      ],
+      "asrMinConfidence": 0.55,
+      "source": {
+        "startSec": 2,
+        "endSec": 5.15,
+        "segments": [
+          {
+            "text": "Hello, the model is RB-980HB.",
+            "startSec": 2,
+            "endSec": 5.15
+          }
+        ]
+      }
+    },
+    {
+      "section": "Incoterm / port",
+      "key": "quote.incoterm",
+      "context": "product",
+      "value": "FOB",
+      "said": "FOB",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 6,
+        "endSec": 15.1,
+        "segments": [
+          {
+            "text": "MOQ is five hundred pieces, unit price three point two dollars FOB Shenzhen.",
+            "startSec": 6,
+            "endSec": 15.1
+          }
+        ]
+      }
+    },
+    {
+      "section": "Incoterm / port",
+      "key": "quote.port",
+      "context": "product",
+      "value": "Shenzhen",
+      "said": "Shenzhen",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 6,
+        "endSec": 15.1,
+        "segments": [
+          {
+            "text": "MOQ is five hundred pieces, unit price three point two dollars FOB Shenzhen.",
+            "startSec": 6,
+            "endSec": 15.1
+          }
+        ]
+      }
+    },
+    {
+      "section": "MOQ",
+      "key": "quote.moq",
+      "context": "product",
+      "value": "500",
+      "said": "起订量500个",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 12,
+        "endSec": 17.25,
+        "segments": [
+          {
+            "text": "起订量500个，交期20天，定金30%，尾款发货前付清。",
+            "startSec": 12,
+            "endSec": 17.25
+          }
+        ]
+      }
+    },
+    {
+      "section": "Délai",
+      "key": "quote.leadTime",
+      "context": "product",
+      "value": {
+        "min": "20",
+        "max": "20",
+        "unit": "days"
+      },
+      "said": "交期20天",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 12,
+        "endSec": 17.25,
+        "segments": [
+          {
+            "text": "起订量500个，交期20天，定金30%，尾款发货前付清。",
+            "startSec": 12,
+            "endSec": 17.25
+          }
+        ]
+      }
+    },
+    {
+      "section": "Paiement",
+      "key": "payment.depositPct",
+      "context": "product",
+      "value": "30",
+      "said": "定金30%",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 12,
+        "endSec": 17.25,
+        "segments": [
+          {
+            "text": "起订量500个，交期20天，定金30%，尾款发货前付清。",
+            "startSec": 12,
+            "endSec": 17.25
+          }
+        ]
+      }
+    },
+    {
+      "section": "Paiement",
+      "key": "payment.balanceDue",
+      "context": "product",
+      "value": "before shipment",
+      "said": "尾款发货前",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 12,
+        "endSec": 17.25,
+        "segments": [
+          {
+            "text": "起订量500个，交期20天，定金30%，尾款发货前付清。",
+            "startSec": 12,
+            "endSec": 17.25
+          }
+        ]
+      }
+    },
+    {
+      "section": "Paiement",
+      "key": "payment.balancePct",
+      "context": "product",
+      "value": "70",
+      "said": "尾款",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "DERIVED",
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 12,
+        "endSec": 17.25,
+        "segments": [
+          {
+            "text": "起订量500个，交期20天，定金30%，尾款发货前付清。",
+            "startSec": 12,
+            "endSec": 17.25
+          }
+        ]
+      }
+    },
+    {
+      "section": "Certification",
+      "key": "docClaim.CE",
+      "context": "product",
+      "value": "CLAIMED",
+      "said": "CE",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "LOW",
+      "needsCorrection": false,
+      "flags": [
+        "SUPPLIER_STATEMENT",
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 25,
+        "endSec": 31.3,
+        "segments": [
+          {
+            "text": "Twenty four pieces per carton, CE and RoHS no problem.",
+            "startSec": 25,
+            "endSec": 31.3
+          }
+        ]
+      }
+    },
+    {
+      "section": "Certification",
+      "key": "docClaim.ROHS",
+      "context": "product",
+      "value": "CLAIMED",
+      "said": "RoHS",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "LOW",
+      "needsCorrection": false,
+      "flags": [
+        "SUPPLIER_STATEMENT",
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 25,
+        "endSec": 31.3,
+        "segments": [
+          {
+            "text": "Twenty four pieces per carton, CE and RoHS no problem.",
+            "startSec": 25,
+            "endSec": 31.3
+          }
+        ]
+      }
+    },
+    {
+      "section": "Devise",
+      "key": "quote.currency",
+      "context": "product",
+      "value": "USD",
+      "said": "3.5 dollars",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 31,
+        "endSec": 36.95,
+        "segments": [
+          {
+            "text": "Actually the price is 3.5 dollars for the one thousand.",
+            "startSec": 31,
+            "endSec": 36.95
+          }
+        ]
+      }
+    },
+    {
+      "section": "Prix",
+      "key": "quote.unitPrice",
+      "context": "product",
+      "value": "3.5",
+      "said": "3.5 dollars",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 31,
+        "endSec": 36.95,
+        "segments": [
+          {
+            "text": "Actually the price is 3.5 dollars for the one thousand.",
+            "startSec": 31,
+            "endSec": 36.95
+          }
+        ]
+      }
+    },
+    {
+      "section": "Emballage",
+      "key": "carton.qty",
+      "context": "product",
+      "value": "24",
+      "said": "24 pieces per carton",
+      "status": "A_CONFIRMER",
+      "extractorConfidence": "MEDIUM",
+      "needsCorrection": false,
+      "flags": [
+        "MACHINE_DERIVED"
+      ],
+      "asrMinConfidence": 0.93,
+      "source": {
+        "startSec": 25,
+        "endSec": 31.3,
+        "segments": [
+          {
+            "text": "Twenty four pieces per carton, CE and RoHS no problem.",
+            "startSec": 25,
+            "endSec": 31.3
+          }
+        ]
+      }
+    }
+  ],
+  "uncertainties": [
+    {
+      "type": "SPOKEN_DECIMAL_UNREADABLE",
+      "startSec": 6,
+      "endSec": 15.1,
+      "text": "MOQ is five hundred pieces, unit price three point two dollars FOB Shenzhen.",
+      "note": "Ce segment contient un nombre qu'aucune rubrique n'a retenu (chiffre en lettres chinoises, formulation non prévue, ou hors sujet). À réécouter."
+    },
+    {
+      "type": "NUMBER_NOT_FILED",
+      "startSec": 19,
+      "endSec": 21.1,
+      "text": "如果一千个，单价三块五。",
+      "note": "Ce segment contient un nombre qu'aucune rubrique n'a retenu (chiffre en lettres chinoises, formulation non prévue, ou hors sujet). À réécouter."
+    },
+    {
+      "type": "SPOKEN_DECIMAL_UNREADABLE",
+      "startSec": 31,
+      "endSec": 36.95,
+      "text": "Actually the price is 3.5 dollars for the one thousand.",
+      "note": "Ce segment contient un nombre qu'aucune rubrique n'a retenu (chiffre en lettres chinoises, formulation non prévue, ou hors sujet). À réécouter."
+    },
+    {
+      "type": "ASR_LOW_CONFIDENCE",
+      "key": "identifier.model",
+      "startSec": 2,
+      "note": "Confiance ASR minimale 0.55 sur « RB-980HB »."
+    }
+  ],
+  "unparsed": [
+    "Hello",
+    "the model is",
+    "MOQ is five hundred pieces",
+    "unit price three point two dollars",
+    "付清",
+    "如果一千个",
+    "单价三块五",
+    "Twenty four pieces per carton",
+    "and",
+    "no problem",
+    "Actually the price is",
+    "for the one thousand"
+  ],
+  "notices": [
+    "Aucune traduction : le texte chinois est conservé tel que transcrit.",
+    "Aucun fait n'est confirmé : tout est « à confirmer » par le propriétaire.",
+    "Extraction du chinois : motifs limités (chiffres arabes, 起订量, 定金, 交期...). Les nombres écrits en lettres chinoises ne sont PAS lus."
+  ],
+  "segments": [
+    {
+      "startSec": 2,
+      "endSec": 5.15,
+      "words": [
+        {
+          "text": "Hello, ",
+          "startSec": 2,
+          "endSec": 2.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "the ",
+          "startSec": 2.7,
+          "endSec": 3.05,
+          "confidence": 0.93
+        },
+        {
+          "text": "model ",
+          "startSec": 3.05,
+          "endSec": 3.75,
+          "confidence": 0.93
+        },
+        {
+          "text": "is ",
+          "startSec": 3.75,
+          "endSec": 4.1,
+          "confidence": 0.93
+        },
+        {
+          "text": "RB-980HB.",
+          "startSec": 4.1,
+          "endSec": 5.15,
+          "confidence": 0.55
+        }
+      ],
+      "text": "Hello, the model is RB-980HB."
+    },
+    {
+      "startSec": 6,
+      "endSec": 15.1,
+      "words": [
+        {
+          "text": "MOQ ",
+          "startSec": 6,
+          "endSec": 6.35,
+          "confidence": 0.93
+        },
+        {
+          "text": "is ",
+          "startSec": 6.35,
+          "endSec": 6.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "five ",
+          "startSec": 6.7,
+          "endSec": 7.4,
+          "confidence": 0.93
+        },
+        {
+          "text": "hundred ",
+          "startSec": 7.4,
+          "endSec": 8.45,
+          "confidence": 0.93
+        },
+        {
+          "text": "pieces, ",
+          "startSec": 8.45,
+          "endSec": 9.5,
+          "confidence": 0.93
+        },
+        {
+          "text": "unit ",
+          "startSec": 9.5,
+          "endSec": 10.2,
+          "confidence": 0.93
+        },
+        {
+          "text": "price ",
+          "startSec": 10.2,
+          "endSec": 10.9,
+          "confidence": 0.93
+        },
+        {
+          "text": "three ",
+          "startSec": 10.9,
+          "endSec": 11.6,
+          "confidence": 0.93
+        },
+        {
+          "text": "point ",
+          "startSec": 11.6,
+          "endSec": 12.3,
+          "confidence": 0.93
+        },
+        {
+          "text": "two ",
+          "startSec": 12.3,
+          "endSec": 12.65,
+          "confidence": 0.93
+        },
+        {
+          "text": "dollars ",
+          "startSec": 12.65,
+          "endSec": 13.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "FOB ",
+          "startSec": 13.7,
+          "endSec": 14.05,
+          "confidence": 0.93
+        },
+        {
+          "text": "Shenzhen.",
+          "startSec": 14.05,
+          "endSec": 15.1,
+          "confidence": 0.93
+        }
+      ],
+      "text": "MOQ is five hundred pieces, unit price three point two dollars FOB Shenzhen."
+    },
+    {
+      "startSec": 12,
+      "endSec": 17.25,
+      "words": [
+        {
+          "text": "起订量",
+          "startSec": 12,
+          "endSec": 12.35,
+          "confidence": 0.93
+        },
+        {
+          "text": "500",
+          "startSec": 12.35,
+          "endSec": 12.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "个",
+          "startSec": 12.7,
+          "endSec": 13.05,
+          "confidence": 0.93
+        },
+        {
+          "text": "，",
+          "startSec": 13.05,
+          "endSec": 13.4,
+          "confidence": 0.93
+        },
+        {
+          "text": "交期",
+          "startSec": 13.4,
+          "endSec": 13.75,
+          "confidence": 0.93
+        },
+        {
+          "text": "20",
+          "startSec": 13.75,
+          "endSec": 14.1,
+          "confidence": 0.93
+        },
+        {
+          "text": "天",
+          "startSec": 14.1,
+          "endSec": 14.45,
+          "confidence": 0.93
+        },
+        {
+          "text": "，",
+          "startSec": 14.45,
+          "endSec": 14.8,
+          "confidence": 0.93
+        },
+        {
+          "text": "定金",
+          "startSec": 14.8,
+          "endSec": 15.15,
+          "confidence": 0.93
+        },
+        {
+          "text": "30%，",
+          "startSec": 15.15,
+          "endSec": 15.85,
+          "confidence": 0.93
+        },
+        {
+          "text": "尾款发货前付清",
+          "startSec": 15.85,
+          "endSec": 16.9,
+          "confidence": 0.93
+        },
+        {
+          "text": "。",
+          "startSec": 16.9,
+          "endSec": 17.25,
+          "confidence": 0.93
+        }
+      ],
+      "text": "起订量500个，交期20天，定金30%，尾款发货前付清。"
+    },
+    {
+      "startSec": 19,
+      "endSec": 21.1,
+      "words": [
+        {
+          "text": "如果一千个",
+          "startSec": 19,
+          "endSec": 19.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "，",
+          "startSec": 19.7,
+          "endSec": 20.05,
+          "confidence": 0.93
+        },
+        {
+          "text": "单价三块五",
+          "startSec": 20.05,
+          "endSec": 20.75,
+          "confidence": 0.93
+        },
+        {
+          "text": "。",
+          "startSec": 20.75,
+          "endSec": 21.1,
+          "confidence": 0.93
+        }
+      ],
+      "text": "如果一千个，单价三块五。"
+    },
+    {
+      "startSec": 25,
+      "endSec": 31.3,
+      "words": [
+        {
+          "text": "Twenty ",
+          "startSec": 25,
+          "endSec": 25.7,
+          "confidence": 0.93
+        },
+        {
+          "text": "four ",
+          "startSec": 25.7,
+          "endSec": 26.4,
+          "confidence": 0.93
+        },
+        {
+          "text": "pieces ",
+          "startSec": 26.4,
+          "endSec": 27.1,
+          "confidence": 0.93
+        },
+        {
+          "text": "per ",
+          "startSec": 27.1,
+          "endSec": 27.45,
+          "confidence": 0.93
+        },
+        {
+          "text": "carton, ",
+          "startSec": 27.45,
+          "endSec": 28.5,
+          "confidence": 0.93
+        },
+        {
+          "text": "CE ",
+          "startSec": 28.5,
+          "endSec": 28.85,
+          "confidence": 0.93
+        },
+        {
+          "text": "and ",
+          "startSec": 28.85,
+          "endSec": 29.2,
+          "confidence": 0.93
+        },
+        {
+          "text": "RoHS ",
+          "startSec": 29.2,
+          "endSec": 29.9,
+          "confidence": 0.93
+        },
+        {
+          "text": "no ",
+          "startSec": 29.9,
+          "endSec": 30.25,
+          "confidence": 0.93
+        },
+        {
+          "text": "problem.",
+          "startSec": 30.25,
+          "endSec": 31.3,
+          "confidence": 0.93
+        }
+      ],
+      "text": "Twenty four pieces per carton, CE and RoHS no problem."
+    },
+    {
+      "startSec": 31,
+      "endSec": 36.95,
+      "words": [
+        {
+          "text": "Actually ",
+          "startSec": 31,
+          "endSec": 32.05,
+          "confidence": 0.93
+        },
+        {
+          "text": "the ",
+          "startSec": 32.05,
+          "endSec": 32.4,
+          "confidence": 0.93
+        },
+        {
+          "text": "price ",
+          "startSec": 32.4,
+          "endSec": 33.1,
+          "confidence": 0.93
+        },
+        {
+          "text": "is ",
+          "startSec": 33.1,
+          "endSec": 33.45,
+          "confidence": 0.93
+        },
+        {
+          "text": "3.5 ",
+          "startSec": 33.45,
+          "endSec": 33.8,
+          "confidence": 0.93
+        },
+        {
+          "text": "dollars ",
+          "startSec": 33.8,
+          "endSec": 34.85,
+          "confidence": 0.93
+        },
+        {
+          "text": "for ",
+          "startSec": 34.85,
+          "endSec": 35.2,
+          "confidence": 0.93
+        },
+        {
+          "text": "the ",
+          "startSec": 35.2,
+          "endSec": 35.55,
+          "confidence": 0.93
+        },
+        {
+          "text": "one ",
+          "startSec": 35.55,
+          "endSec": 35.9,
+          "confidence": 0.93
+        },
+        {
+          "text": "thousand.",
+          "startSec": 35.9,
+          "endSec": 36.95,
+          "confidence": 0.93
+        }
+      ],
+      "text": "Actually the price is 3.5 dollars for the one thousand."
+    }
+  ]
+}
