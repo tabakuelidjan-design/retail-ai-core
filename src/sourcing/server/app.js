@@ -90,7 +90,7 @@ export function createSourcingApp({ backupStatus = null, token, gate = null, cor
     if (p === '/api/health' && m === 'GET') return json(res, 200, { ok: true, time: now().toISOString(), safetyGate: safety ? (await safety.get()).source : { mode: 'OFFLINE_VERIFICATION_REQUIRED', coverage: 'no Safety Gate adapter configured' } });
     if (p === '/api/cases' && m === 'GET') return json(res, 200, { cases: await store.list() });
     // ---- supplier audio (module OFF by default: `audio` is null unless NORDLA_SUPPLIER_AUDIO=1; then the routes live in server/supplier-audio.js)
-    if (audio?.enabled && await audio.handle(req, res, url, actor, { json })) return;
+    if (audio?.enabled && await audio.handle(req, res, url, actor, { json, secHeaders: SEC })) return;
     // ---- photos of a case (durable server copy; the phone keeps its own). No delete route: a photo is never removed through the API.
     const ph = /^\/api\/cases\/([A-Za-z0-9_-]{1,80})\/photos(?:\/([^/]{1,200}))?$/.exec(p);
     if (ph) {

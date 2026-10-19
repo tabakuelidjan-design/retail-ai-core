@@ -67,10 +67,10 @@ Aujourd'hui = 19/10 ; départ = 20/10. **Aucune démonstration sur le Xiaomi n'e
 
 **Chemin de repli utilisable pendant le voyage, sans toucher à A0** : enregistrer avec le magnétophone natif du Xiaomi (aucune dépendance à Nordla), conserver les fichiers, puis les traiter avec le CLI (`run.mjs` pour Soniox, ou le moteur local Whisper pour l'anglais en hors ligne sur PC, facteur temps réel 0,3). Le CLI écrit les faits par rubrique avec segments sources et horodatage ; l'accès du portable à Soniox depuis la Chine n'est pas vérifié. Ce repli ne remplit pas automatiquement le dossier Nordla : c'est un rapport de propositions à ressaisir ou importer ensuite.
 
-## 5. Module serveur audio — état au 2026-10-19 (soir)
+## 5. Module serveur audio — état au 2026-10-19 (soir) — **politique remplacée par le §6 (v2)**
 
 **Construit** (branche isolée, désactivé par défaut ; aucun déploiement, A0 inchangé) :
-- `src/sourcing/server/supplier-audio.js` : routes `GET /api/audio/status`, `GET /api/cases/:id/audio`, `GET|PUT /api/cases/:id/audio/:key`, `POST …/transcribe`. Actif seulement avec `NORDLA_SUPPLIER_AUDIO=1` ; un moteur n'est appelé que si `SONIOX_API_KEY` existe sur le serveur (option `SONIOX_API_BASE` pour l'UE). Sans clé : l'audio consenti est gardé et attend, rien ne sort.
+- `src/sourcing/server/supplier-audio.js` : routes `GET /api/audio/status`, `GET /api/cases/:id/audio`, `GET|PUT /api/cases/:id/audio/:key`, `POST …/transcribe`. Actif seulement avec `NORDLA_SUPPLIER_AUDIO=1` ; un moteur n'est appelé que si `SONIOX_API_KEY` existe sur le serveur (option `SONIOX_API_BASE` pour l'UE). Sans clé : tout nouvel envoi est refusé (503) avant lecture du corps ; **corrigé en v2, voir §6**.
 - `src/sourcing/store/audio-store.js` : stockage atomique par dossier (un répertoire de données par marchand, comme les photos), sans écrasement (`AUDIO_CONFLICT`), sans route de lecture de l'audio brut ni de suppression.
 - `src/sourcing/adapters/soniox.js` : adaptateur lot côté serveur (clé jamais journalisée ni dans une erreur ; suppression distante demandée après chaque passage, même en échec).
 - `src/sourcing/core/supplier-audio.js` : logique pure partagée (jetons → segments → extracteur existant → faits par rubrique ; `compareWithCase` ; `segmentsToEvents` pour que le téléphone applique les segments à son propre dossier). Ajouter ce fichier à `core/` agrandit d'environ 8 Ko la liste de l'enveloppe hors ligne (manifeste calculé automatiquement) : à savoir avant tout déploiement.
@@ -97,3 +97,39 @@ Pas de réécoute dans cette version. Texte de consentement proposé : « La per
 3. Interrogation de `GET …/audio/:key` jusqu'à `TRANSCRIBED`, puis application des segments au dossier local (`segmentsToEvents` + réducteur) et affichage des propositions avec phrase source, horodatage et état par rapport au dossier.
 4. Côté serveur : définir `NORDLA_SUPPLIER_AUDIO=1`, `SONIOX_API_KEY` (et région) sur l'environnement visé, après l'essai réel sur audio synthétique, la validation de la politique ci-dessus et un déploiement approuvé séparément.
 5. Test sur le Xiaomi depuis un réseau chinois (accès au serveur Nordla non vérifié).
+
+## 6. Conception corrigée (v2) — après la validation conditionnelle du propriétaire
+
+### 6.1 Conservation (constantes `POLICY.retention`, testées)
+| Élément | Durée maximale | Fin |
+|---|---|---|
+| Audio transcrit avec succès | supprimé aussitôt, sauf conservation demandée | suppression automatique |
+| Audio non transcrit (échec) | 7 jours ; **avertissement 2 jours avant** (`expiry.warning`, champ lu par le téléphone) | suppression + statut `EXPIRED` |
+| Audio conservé volontairement | 30 jours | suppression ; **réécoute** `GET …/audio` pendant ce temps (rôles écrivains, `no-store`) |
+| Transcription complète (segments, propositions) | 30 jours après traitement (proposée, supprimable) | contenu purgé, le résumé reste |
+| Enregistrement de preuve (consentement, empreintes, journal) | 365 jours | enregistrement supprimé |
+| Faits validés et extraits justificatifs | selon la politique du dossier fournisseur (ils sont copiés dans le dossier par le téléphone, pas gardés ici) | — |
+Aucune durée illimitée : chaque période se termine par une suppression (`sweep`, au démarrage puis toutes les 6 h). **Suppression à la demande** : `DELETE …?scope=audio|transcript|everything` (rôles écrivains) ; `everything` = demande d'effacement (audio, contenu, termes de recherche) en gardant seulement la preuve minimale (consentement, empreinte, qui a supprimé) jusqu'à 365 jours. Chez Soniox : fichier et transcription supprimés après chaque passage.
+
+### 6.2 Consentement (`supplier-informed-v2`)
+- **Deux consentements séparés** : (1) enregistrement + envoi à Soniox pour transcription (obligatoire, **tous les participants informés et d'accord**), (2) conservation de l'audio ≤ 30 jours (facultative, texte et empreinte distincts). Les textes exacts sont dans `/api/audio/status` (`policy.consent`).
+- **Preuve** : le téléphone envoie l'empreinte SHA-256 du texte **affiché** ; elle doit correspondre au texte en vigueur (sinon 428, rien n'est stocké). Sont conservés : version, empreintes, participants confirmés, transmission à Soniox, conservation oui/non, qui (compte, rôle), quand (serveur et horloge du téléphone).
+- **Demande de suppression** : traitée par `DELETE …?scope=everything` (voir 6.1). Procédure à écrire par le propriétaire : qui reçoit la demande, délai de réponse, comment retrouver l'enregistrement (dossier, date, empreinte).
+
+### 6.3 Sans clé Soniox
+Le serveur **refuse** tout nouvel enregistrement (503 `AUDIO_PROVIDER_NOT_CONFIGURED`) avant d'en lire le contenu : rien n'est stocké, rien ne sort. Le téléphone garde l'enregistrement et n'envoie que sur `GET /api/audio/status` → `accepting: true`.
+**Attente locale sécurisée sur le téléphone (spécification, à construire après autorisation de toucher l'interface)** : stockage privé de l'application (IndexedDB de l'origine, jamais la galerie ni un dossier partagé) ; chiffrement AES-GCM par WebCrypto avec une clé non exportable gardée dans IndexedDB ; consentement capturé à l'enregistrement et conservé avec la pièce (texte affiché + empreinte + heure) ; durée maximale sur le téléphone 7 jours avec avertissement avant suppression, suppression manuelle possible ; **envoi contrôlé** : bouton « Envoyer (N) » explicite quand le service est disponible, jamais d'envoi automatique ; suppression locale après accusé de réception de la transcription. Limite à dire au propriétaire : un chiffrement dans le navigateur protège contre la lecture directe des fichiers, pas contre un téléphone déverrouillé ou compromis.
+
+### 6.4 Confidentialité et protection des données : à vérifier avant tout usage réel (pas un avis juridique)
+Sources consultées le 2026-10-19 ; **rien ici n'a été validé par un juriste**.
+- **Belgique, enregistrement** : le droit belge n'interdit pas, selon des commentaires, à un participant d'enregistrer sa propre conversation ; l'art. 314bis du Code pénal vise l'enregistrement par un tiers ; un nouveau Code pénal serait applicable le 1er septembre 2026 (à confirmer à la source officielle). Au titre du RGPD, l'information préalable des personnes enregistrées est requise ; la décision n° 57/2023 de l'Autorité de protection des données (enregistrements téléphoniques) rappelle l'obligation de justifier finalité, durée et nécessité (arts. 5 et 6). Pistes : autoriteprotectiondonnees.be, dataprotectionauthority.be.
+- **Chine (PIPL)** : si des personnes se trouvant en Chine sont enregistrées et que leur voix (donnée personnelle) est transmise à l'étranger, les art. 38 et 39 imposent notamment une information sur le destinataire étranger et un **consentement séparé** ; une décision de justice de 2024 résumée par Paul Weiss juge qu'une simple case cochée groupée ne suffit pas ; une évaluation d'impact (art. 55) est évoquée. À faire confirmer par un conseil local : dans quelle mesure une conversation commerciale enregistrée à une foire est concernée, et si Nordla est « responsable du traitement ».
+- **Soniox** : documents publics annoncent SOC 2 Type 2, conformité RGPD, aucun entraînement sur le contenu client, stockage seulement pour l'API asynchrone et suppression possible par API ; **accord de traitement (DPA), liste des sous-traitants et mécanisme de transfert hors UE non vus** : à demander à support@soniox.com avant usage réel. Région : UE à demander dans la console (le défaut est US).
+- **À décider** : base légale (consentement vs intérêt légitime), mention dans le registre des traitements, analyse d'impact si nécessaire, durées ci-dessus, texte de consentement relu par un juriste, langue du texte montré au fournisseur (français seulement aujourd'hui : **un texte en anglais et en chinois est probablement nécessaire**).
+
+### 6.5 Blocages
+1. **Texte de consentement** non relu par un juriste et en français seulement ; version anglais/mandarin à produire.
+2. **DPA et région UE de Soniox** non obtenus ; compte et clé non créés (le propriétaire doit les créer).
+3. **Interface Xiaomi** : consentement, enregistreur, file locale chiffrée, envoi contrôlé, réécoute, suppression, avertissement d'expiration : hors périmètre tant qu'aucune autorisation distincte n'est donnée.
+4. Accès téléphone → Nordla depuis la Chine non testé.
+5. Mandarin de Soniox non mesuré (essai synthétique en attente de clé).

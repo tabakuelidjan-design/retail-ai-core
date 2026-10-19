@@ -60,6 +60,15 @@ export function createFileAudioStore(dir, { now = () => new Date() } = {}) {
         return meta;
       });
     },
+    /** Removes the whole record (and any remaining bytes): the end of the record retention period. */
+    removeRecord(caseId, key) {
+      return serial(`${caseId}|${key}`, async () => {
+        const meta = await readMeta(caseId, key); if (!meta) return false;
+        try { await unlink(join(caseDir(caseId), meta.file)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        try { await unlink(`${base(caseId, key)}.json`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        return true;
+      });
+    },
     /** Every record of the deployment (retention sweeps). */
     async listAll() {
       let cases; try { cases = await readdir(dir); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
