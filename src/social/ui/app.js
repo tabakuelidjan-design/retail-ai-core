@@ -37,7 +37,7 @@ const ALERTS = {
   MANUAL_ONLY: ["Ce post sera publié À LA MAIN (carrousel, story, ou visuel PNG pour Instagram) : Nordla ne l'enverra pas. Utilisez le pack manuel, puis « J'ai publié à la main ».", 'warn'],
 };
 const PLATFORM = { instagram: 'Instagram', facebook: 'Facebook' };
-const FORMAT = { IMAGE: 'Photo', REEL: 'Reel', TEXT: 'Texte' };
+const FORMAT = { IMAGE: 'Photo', REEL: 'Reel', TEXT: 'Texte', CAROUSEL: 'Carrousel', STORY: 'Story' };
 const fmtWhen = (w) => (w ? `${new Date(`${w.date}T12:00:00`).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' })} à ${w.time}` : 'sans date');
 
 async function api(path, { method = 'GET', body } = {}) {
