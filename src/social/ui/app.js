@@ -27,6 +27,7 @@ const PROBLEMS = {
 const ALERTS = {
   REMOTE_CANCEL_PENDING: ["ATTENTION : la suppression de la copie programmée chez la plateforme n'est pas confirmée. Elle peut encore se publier. Vérifiez dans Meta Business Suite.", 'bad'],
   PLATFORM_SCHEDULE_MISSING: ['La plateforme ne montre plus cette publication programmée. Vérifiez dans Meta Business Suite.', 'bad'],
+  PLATFORM_SCHEDULE_OVERDUE: ["La plateforme détient encore la copie programmée alors que l'heure est largement passée : elle ne s'est pas publiée. Vérifiez dans Meta Business Suite.", 'bad'],
   OUTCOME_UNKNOWN: ["Résultat inconnu : la publication a peut-être eu lieu. Regardez la page, puis indiquez ce que vous voyez.", 'bad'],
   NO_CONNECTION_USE_MANUAL: ["Aucune connexion active : cette publication ne partira pas toute seule. Utilisez le pack de publication manuelle.", 'warn'],
   MANUAL_CANCEL_REQUIRED: ["ATTENTION : vous aviez programmé ce post à la main chez Meta. Supprimez cette programmation dans Meta Business Suite, puis confirmez ici.", 'bad'],

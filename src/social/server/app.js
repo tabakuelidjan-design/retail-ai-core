@@ -55,6 +55,7 @@ export function describePost(post, { publishers = {}, nowMs = Date.now(), confir
   const alerts = [];
   if (post.publication?.remote_cancel_pending) alerts.push('REMOTE_CANCEL_PENDING');
   if (post.history.some((h) => h.detail?.alert === 'PLATFORM_SCHEDULE_MISSING') && post.state === S.SCHEDULED) alerts.push('PLATFORM_SCHEDULE_MISSING');
+  if (post.history.some((h) => h.detail?.alert === 'PLATFORM_SCHEDULE_OVERDUE') && post.state === S.SCHEDULED) alerts.push('PLATFORM_SCHEDULE_OVERDUE');
   if (post.state === S.PUBLICATION_UNKNOWN) alerts.push('OUTCOME_UNKNOWN');
   if (post.publication?.manual_cancel_required) alerts.push('MANUAL_CANCEL_REQUIRED');
   if (post.publication?.manual_schedule) alerts.push(post.publish_at && Date.parse(post.publish_at) < nowMs ? 'MANUAL_SCHEDULE_CHECK' : 'MANUAL_SCHEDULED');
