@@ -1,0 +1,37 @@
+{
+ "set": "SYNTHETIC-en-zh-conversation",
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "auto",
+ "synthetic_input": true,
+ "cjkChars": 17,
+ "english": {
+  "errors": 17,
+  "refWords": 59,
+  "rate": 0.288135593220339,
+  "identifiers": [
+   {
+    "id": "RB980HB",
+    "exact": true
+   },
+   {
+    "id": "ZF024",
+    "exact": true
+   }
+  ]
+ },
+ "mandarin": {
+  "errors": 60,
+  "refChars": 59,
+  "rate": 1.0169491525423728
+ },
+ "metrics": {
+  "audioSec": 54.62,
+  "wallSec": 16.01,
+  "realTimeFactor": 0.293,
+  "peakRamMB": 253,
+  "cpuSec": 59.25,
+  "threads": 4,
+  "cpuLoadAvgCores": 3.7
+ }
+}

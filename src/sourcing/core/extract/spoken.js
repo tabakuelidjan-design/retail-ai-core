@@ -7,7 +7,8 @@ const isNum = (w) => w in UNITS || w in TENS || w === 'hundred' || w === 'thousa
 const wordsToNumber = (ws) => { let total = 0; let cur = 0; for (const w of ws) { if (w in UNITS) cur += UNITS[w]; else if (w in TENS) cur += TENS[w]; else if (w === 'hundred') cur = (cur || 1) * 100; else if (w === 'thousand') { total += (cur || 1) * 1000; cur = 0; } } return total + cur; };
 
 export function normalizeSpoken(input) {
-  let s = String(input ?? '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  // a hyphen is only a word break inside a spoken number ("twenty-five"): in "RB-980HB", "ZF-024" or "20-25 days" it is part of the text and must survive
+  let s = String(input ?? '').replace(/\b(twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/gi, '$1 $2').replace(/\s+/g, ' ').trim();
   const t = s.split(' '); const out = []; let i = 0;
   const clean = (w) => w.toLowerCase().replace(/[.,;:!?]+$/g, '').replace(/^[(\[]/, '');
   const tail = (w) => (/[.,;:!?]+$/.exec(w) || [''])[0];
@@ -26,7 +27,8 @@ export function normalizeSpoken(input) {
   // spelled letters: "P B X 200" / "U N 38.3" -> "PBX200" / "UN38.3" (two or more single letters, optionally followed by a number)
   r = r.replace(/\b((?:[A-Za-z]\s+){1,}[A-Za-z])(?:\s+(\d+(?:\.\d+)?))?(?=[\s.,;:!?]|$)/g, (m, letters, num) => { const L = letters.split(/\s+/); if (L.some((x) => x.length !== 1) || L.length < 2) return m; if (/^(?:a|i)\s/i.test(letters) && !num) return m; return letters.replace(/\s+/g, '').toUpperCase() + (num ?? ''); });
   // prices: "$7 20", "7 dollars 20", "seven dollars twenty" (already digits here), "6 dollars and 80"
-  r = r.replace(/\$\s?(\d+)\s+(\d{2})\b/g, '$$$1.$2').replace(/(\d+)\s+dollars?\s+(?:and\s+)?(\d{1,2})\b(?!\s*(?:pieces|pcs|units|days|%))/gi, '$$$1.$2').replace(/(\d+)\s+dollars?\b/gi, '$$$1');
+  // the amount before "dollars" is the WHOLE number: a decimal ("3.2 dollars") must not be cut at its point (it used to become "3.$2", i.e. a price of 2)
+  r = r.replace(/\$\s?(\d+)\s+(\d{2})\b(?![.,]\d)/g, '$$$1.$2').replace(/(?<![\d.,])(\d+)\s+dollars?\s+(?:and\s+)?(\d{1,2})\b(?![.,]\d)(?!\s*(?:pieces|pcs|units|days|%))/gi, '$$$1.$2').replace(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s+dollars?\b/gi, '$$$1');
   // ASR punctuation noise inside lists: "black. White, Blue and pink," -> "black, White, Blue and pink," (sentence breaks between two colour words are list separators)
   const COL = '(?:black|white|blue|pink|red|green|grey|gray|silver|gold|yellow|orange|purple|brown)';
   r = r.replace(new RegExp('\\b(' + COL + ')\\.\\s+(?=' + COL + '\\b)', 'gi'), '$1, ');
@@ -35,7 +37,7 @@ export function normalizeSpoken(input) {
   // an Incoterm glued to its port by the recogniser ("Fobshensen"): split the Incoterm off (the port itself is NOT guessed)
   r = r.replace(/\b(fob|exw|cif|ddp|cfr|fca)(?=[a-z]{3,}\b)/gi, (m, a) => `${a.toUpperCase()} `);
   // a spoken model code after the word "model": "model number is X 25" -> "X25" (letters then digits, said as two words)
-  r = r.replace(/\b(model(?:\s+(?:number|no\.?|is|name))*\s+)([A-Za-z]{1,3})\s+(\d{1,4}[A-Za-z]?)\b/gi, '$1$2$3');
+  r = r.replace(/\b(model(?:\s+(?:number|no\.?|is|name))*\s+)(?!(?:is|no|name|number)\s)([A-Za-z]{1,3})\s+(\d{1,4}[A-Za-z]?)\b/gi, '$1$2$3');
   return r;
 }
 

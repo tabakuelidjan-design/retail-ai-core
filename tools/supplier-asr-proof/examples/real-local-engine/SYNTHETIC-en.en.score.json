@@ -1,0 +1,32 @@
+{
+ "set": "SYNTHETIC-en",
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "en",
+ "synthetic_input": true,
+ "cjkChars": 0,
+ "english": {
+  "errors": 0,
+  "refWords": 59,
+  "rate": 0,
+  "identifiers": [
+   {
+    "id": "RB980HB",
+    "exact": true
+   },
+   {
+    "id": "ZF024",
+    "exact": true
+   }
+  ]
+ },
+ "metrics": {
+  "audioSec": 38.9,
+  "wallSec": 11.48,
+  "realTimeFactor": 0.295,
+  "peakRamMB": 251,
+  "cpuSec": 40.36,
+  "threads": 4,
+  "cpuLoadAvgCores": 3.52
+ }
+}

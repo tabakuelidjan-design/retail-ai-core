@@ -1,0 +1,34 @@
+{
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "zh",
+ "simulated": false,
+ "synthetic_input": true,
+ "segments": [
+  {
+   "text": "旗定量500格淡+23元較720天",
+   "startSec": 0,
+   "endSec": 3.48
+  },
+  {
+   "text": "定近30%偉款發貨前付清氧品 30 塊錢",
+   "startSec": 4.68,
+   "endSec": 8.8
+  },
+  {
+   "text": "旗定量500格淡+23元較720天定近30%",
+   "startSec": 10.04,
+   "endSec": 14.52
+  }
+ ],
+ "rawText": "旗定量500格淡+23元較720天 定近30%偉款發貨前付清氧品 30 塊錢 旗定量500格淡+23元較720天定近30%",
+ "metrics": {
+  "audioSec": 15.72,
+  "wallSec": 8.26,
+  "realTimeFactor": 0.525,
+  "peakRamMB": 218,
+  "cpuSec": 24.11,
+  "threads": 4,
+  "cpuLoadAvgCores": 2.92
+ }
+}

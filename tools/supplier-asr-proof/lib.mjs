@@ -57,7 +57,7 @@ export function analyse(segs, { turnGapSec = 3, source = {} } = {}) {
   const facts = []; const covered = new Set(); const unparsed = []; const corruptedSegs = new Set();
   for (const turn of turnsOf(segs, turnGapSec)) {
     // RAW reading first (what the engine wrote, untouched). Then the same spoken-number normalisation as core/conversation.js, used ONLY to add facts the raw text did not give.
-    // Measured defect of the existing normaliser (spoken.js): it rewrites "3.2 dollars" into "3.$2" (a price of 3.5 is then read as 5) and drops the hyphen of identifiers.
+    // Defensive guard: the normaliser (spoken.js) used to rewrite "3.2 dollars" into "3.$2" (a price of 3.5 read as 5) and drop the hyphen of identifiers (fixed on this branch; the guard stays in case it regresses).
     // Raw readings always win, and a normalised segment showing that corruption is never used (it is reported as an uncertainty instead).
     const rawParts = turn.map(({ seg }) => seg.text.trim());
     const normParts = turn.map(({ seg, i }, k) => {

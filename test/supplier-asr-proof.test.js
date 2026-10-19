@@ -30,11 +30,11 @@ test('fake provider -> segments -> facts by section, every fact A_CONFIRMER with
   assert.match(md, /À CONFIRMER/); assert.doesNotMatch(md, /CONFIRMÉ(?!\s*PAR)/);
 });
 
-test('the existing normaliser would read 3.5 dollars as 5 and drop the hyphen of RB-980HB: the proof keeps the raw reading', () => {
+test('decimal prices and hyphenated references survive the whole chain (the normaliser used to turn 3.5 dollars into 5 and RB-980HB into RB 980HB)', () => {
   const res = analyse([seg('The model is RB-980HB.', 0), seg('Actually the price is 3.5 dollars for the one thousand.', 5)]);
   assert.equal(find(res, 'identifier.model')[0].value, 'RB-980HB');
   assert.deepEqual(find(res, 'quote.unitPrice').map((f) => f.value), ['3.5']);
-  assert.ok(res.uncertainties.some((u) => u.type === 'SPOKEN_DECIMAL_UNREADABLE'));
+  assert.ok(!res.uncertainties.some((u) => u.type === 'SPOKEN_DECIMAL_UNREADABLE'));
   assert.ok(find(res, 'identifier.model')[0].flags.includes('IDENTIFIER_VERIFY_ON_LABEL'));
 });
 
@@ -108,4 +108,15 @@ test('Soniox batch adapter: request shape, polling, token mapping, remote cleanu
   assert.equal(toTokens([{ text: 'a' }]).length, 1);
   await assert.rejects(() => soniox.transcribe({ audioPath, env: {}, fetchImpl }), /SONIOX_API_KEY/);
   rmSync(d, { recursive: true, force: true });
+});
+
+test('scoring helpers: WER/CER, identifier exactness, whisper JSON segments', async () => {
+  const { wer, cer, identifierExact } = await import('../tools/supplier-asr-proof/evaluate.mjs');
+  const { segmentsFromWhisperJson } = await import('../tools/supplier-asr-proof/transcribe-local.mjs');
+  assert.equal(wer('The price is 3.2 dollars', 'the price is $3.2').errors, 0);
+  assert.equal(wer('the model is RB-980HB', 'the model is RB980HB').errors, 0);
+  assert.equal(wer('one two three four', 'one two three').rate, 0.25);
+  assert.equal(cer('起订量五百个', '旗订量五百个').errors, 1);
+  assert.ok(identifierExact('model RB980HB.', 'RB-980HB') && !identifierExact('model RB98HB', 'RB-980HB'));
+  assert.deepEqual(segmentsFromWhisperJson({ transcription: [{ text: ' hi ', offsets: { from: 500, to: 1500 } }, { text: ' ', offsets: { from: 0, to: 1 } }] }), [{ text: 'hi', startSec: 0.5, endSec: 1.5 }]);
 });

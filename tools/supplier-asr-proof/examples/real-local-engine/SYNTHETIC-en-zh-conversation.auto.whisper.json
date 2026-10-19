@@ -1,0 +1,74 @@
+{
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "auto",
+ "simulated": false,
+ "synthetic_input": true,
+ "segments": [
+  {
+   "text": "Hello, the model is RB980HB.",
+   "startSec": 0,
+   "endSec": 5.24
+  },
+  {
+   "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+   "startSec": 5.24,
+   "endSec": 13.92
+  },
+  {
+   "text": "For 1000 pieces the price is $2.9.",
+   "startSec": 13.92,
+   "endSec": 19.32
+  },
+  {
+   "text": "Lead time is 25 days.",
+   "startSec": 19.32,
+   "endSec": 22.2
+  },
+  {
+   "text": "Payment is 30% deposit and 70% before shipment.",
+   "startSec": 22.2,
+   "endSec": 28.08
+  },
+  {
+   "text": "The other model is ZF024.",
+   "startSec": 28.08,
+   "endSec": 31.32
+  },
+  {
+   "text": "Each carton has 24 pieces.",
+   "startSec": 31.32,
+   "endSec": 34.24
+  },
+  {
+   "text": "The sample price is $3.5.",
+   "startSec": 34.24,
+   "endSec": 38.8
+  },
+  {
+   "text": "7.25 per egg, +23 yuan, +720天.",
+   "startSec": 38.8,
+   "endSec": 43.48
+  },
+  {
+   "text": "定境 30%付款, 发霍前付清洋品 30块钱.",
+   "startSec": 43.48,
+   "endSec": 48.88
+  },
+  {
+   "text": "7.25 per egg, +23 yuan, +720天定境 30%",
+   "startSec": 48.88,
+   "endSec": 52.6
+  }
+ ],
+ "rawText": "Hello, the model is RB980HB. The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen. For 1000 pieces the price is $2.9. Lead time is 25 days. Payment is 30% deposit and 70% before shipment. The other model is ZF024. Each carton has 24 pieces. The sample price is $3.5. 7.25 per egg, +23 yuan, +720天. 定境 30%付款, 发霍前付清洋品 30块钱. 7.25 per egg, +23 yuan, +720天定境 30%",
+ "metrics": {
+  "audioSec": 54.62,
+  "wallSec": 16.01,
+  "realTimeFactor": 0.293,
+  "peakRamMB": 253,
+  "cpuSec": 59.25,
+  "threads": 4,
+  "cpuLoadAvgCores": 3.7
+ }
+}

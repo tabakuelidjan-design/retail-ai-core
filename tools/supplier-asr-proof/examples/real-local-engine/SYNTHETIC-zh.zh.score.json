@@ -1,0 +1,22 @@
+{
+ "set": "SYNTHETIC-zh",
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "zh",
+ "synthetic_input": true,
+ "cjkChars": 31,
+ "mandarin": {
+  "errors": 36,
+  "refChars": 59,
+  "rate": 0.6101694915254238
+ },
+ "metrics": {
+  "audioSec": 15.72,
+  "wallSec": 8.26,
+  "realTimeFactor": 0.525,
+  "peakRamMB": 218,
+  "cpuSec": 24.11,
+  "threads": 4,
+  "cpuLoadAvgCores": 2.92
+ }
+}
