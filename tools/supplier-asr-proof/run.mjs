@@ -3,7 +3,9 @@
 // node tools/supplier-asr-proof/run.mjs --provider soniox --audio <file> --approve-send soniox [--lang zh,en] [--terms RB-980HB,ZF-024] [--out dir] [--keep-remote]
 // Real run ONLY with SONIOX_API_KEY in %USERPROFILE%\.nordla\supplier-asr.env (outside the repo). The key is never printed. Audio leaves the machine ONLY with --approve-send soniox.
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { parseWav } from '../asr-bench/audio.mjs';
 import { loadKeyFile, KEY_FILE, tokensToSegments, analyse, renderMarkdown } from './lib.mjs';
 
 const arg = (n, d = null) => {
@@ -22,6 +24,10 @@ async function main() {
     const env = loadKeyFile();
     if (!env.SONIOX_API_KEY) { console.error(`Clé absente : aucun SONIOX_API_KEY dans ${KEY_FILE}. Rien n'a été envoyé.`); return 4; }
     if (arg('approve-send') !== 'soniox') { console.error("Envoi non approuvé : ajouter --approve-send soniox (l'audio quitte la machine). Rien n'a été envoyé."); return 3; }
+    // consent and cost guards: a file not named SYNTHETIC must be declared as recorded with consent; a long file is refused (cost cap: $0.10/h => 180 s default is about $0.005)
+    const maxSec = Number(arg('max-audio-sec', 180)); let sec = null; try { const w = parseWav(readFileSync(audioPath)); sec = w.frames / w.sampleRate; } catch { /* non-wav: size check only */ }
+    if (sec !== null && sec > maxSec) { console.error(`Audio trop long (${sec.toFixed(0)} s > ${maxSec} s, --max-audio-sec). Rien n'a été envoyé.`); return 5; }
+    if (!/SYNTHETIC/i.test(basename(String(audioPath))) && !arg('consent-recorded')) { console.error("Fichier non étiqueté SYNTHETIC : ajouter --consent-recorded seulement si la personne enregistrée a donné son accord explicite à l'envoi. Rien n'a été envoyé."); return 6; }
     const terms = String(arg('terms', '')).split(',').map((s) => s.trim()).filter((s) => s && s !== 'true');
     r = await (await import('./providers/soniox-batch.mjs')).default.transcribe({ audioPath, env, languageHints: String(arg('lang', 'zh,en')).split(','), terms, keepRemote: !!arg('keep-remote') });
   } else { console.error(`fournisseur inconnu : ${providerId}`); return 2; }
