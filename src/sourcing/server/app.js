@@ -56,7 +56,7 @@ export function backupHealth(st, nowMs, { maxAgeH = 26, firstRunGraceMin = 30 } 
   return { ok: false, status: st.last_success_at == null ? 'NO_OFFSITE_COPY_YET' : 'STALE', ...base };
 }
 
-export function createSourcingApp({ backupStatus = null, token, gate = null, core = null, procurement = null, store, photos = null, workspace = null, merchantProfile = null, safety = null, ecb = null, ai = null, uiDir, coreDir, voiceDir = null, allowedHosts = null, now = () => new Date() }) {
+export function createSourcingApp({ backupStatus = null, token, gate = null, core = null, procurement = null, store, photos = null, audio = null, workspace = null, merchantProfile = null, safety = null, ecb = null, ai = null, uiDir, coreDir, voiceDir = null, allowedHosts = null, now = () => new Date() }) {
   if (!gate && (!token || String(token).length < 24)) throw new Error('a token of at least 24 characters is required'); // hosted: the session gate (Core identity) replaces the token
   // Host header allow-list (blocks DNS-rebinding on the loopback server). A tunnel's public host name must be added by the owner (SOURCING_ALLOWED_HOSTS).
   // `allowedHosts` may be a live array: the phone launcher adds the tunnel host name once it is known
@@ -89,6 +89,8 @@ export function createSourcingApp({ backupStatus = null, token, gate = null, cor
     if (procurement && p.startsWith('/api/procurement/')) { const user = procurementUserFor(actor); return user ? procurement.handleApi(req, res, url, user) : json(res, 403, { error: 'FORBIDDEN', message: 'your role has no access to Stock / Achats' }); } // Stock / Achats: same sign-in, same volume (src/procurement/server/hosted.js)
     if (p === '/api/health' && m === 'GET') return json(res, 200, { ok: true, time: now().toISOString(), safetyGate: safety ? (await safety.get()).source : { mode: 'OFFLINE_VERIFICATION_REQUIRED', coverage: 'no Safety Gate adapter configured' } });
     if (p === '/api/cases' && m === 'GET') return json(res, 200, { cases: await store.list() });
+    // ---- supplier audio (module OFF by default: `audio` is null unless NORDLA_SUPPLIER_AUDIO=1; then the routes live in server/supplier-audio.js)
+    if (audio?.enabled && await audio.handle(req, res, url, actor, { json })) return;
     // ---- photos of a case (durable server copy; the phone keeps its own). No delete route: a photo is never removed through the API.
     const ph = /^\/api\/cases\/([A-Za-z0-9_-]{1,80})\/photos(?:\/([^/]{1,200}))?$/.exec(p);
     if (ph) {

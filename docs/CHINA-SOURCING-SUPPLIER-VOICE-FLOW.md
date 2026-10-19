@@ -66,3 +66,34 @@ Aujourd'hui = 19/10 ; départ = 20/10. **Aucune démonstration sur le Xiaomi n'e
 | **Total réaliste** | | **≈ 4–6 jours ouvrés**, soit pas avant son retour d'un départ le 20/10 |
 
 **Chemin de repli utilisable pendant le voyage, sans toucher à A0** : enregistrer avec le magnétophone natif du Xiaomi (aucune dépendance à Nordla), conserver les fichiers, puis les traiter avec le CLI (`run.mjs` pour Soniox, ou le moteur local Whisper pour l'anglais en hors ligne sur PC, facteur temps réel 0,3). Le CLI écrit les faits par rubrique avec segments sources et horodatage ; l'accès du portable à Soniox depuis la Chine n'est pas vérifié. Ce repli ne remplit pas automatiquement le dossier Nordla : c'est un rapport de propositions à ressaisir ou importer ensuite.
+
+## 5. Module serveur audio — état au 2026-10-19 (soir)
+
+**Construit** (branche isolée, désactivé par défaut ; aucun déploiement, A0 inchangé) :
+- `src/sourcing/server/supplier-audio.js` : routes `GET /api/audio/status`, `GET /api/cases/:id/audio`, `GET|PUT /api/cases/:id/audio/:key`, `POST …/transcribe`. Actif seulement avec `NORDLA_SUPPLIER_AUDIO=1` ; un moteur n'est appelé que si `SONIOX_API_KEY` existe sur le serveur (option `SONIOX_API_BASE` pour l'UE). Sans clé : l'audio consenti est gardé et attend, rien ne sort.
+- `src/sourcing/store/audio-store.js` : stockage atomique par dossier (un répertoire de données par marchand, comme les photos), sans écrasement (`AUDIO_CONFLICT`), sans route de lecture de l'audio brut ni de suppression.
+- `src/sourcing/adapters/soniox.js` : adaptateur lot côté serveur (clé jamais journalisée ni dans une erreur ; suppression distante demandée après chaque passage, même en échec).
+- `src/sourcing/core/supplier-audio.js` : logique pure partagée (jetons → segments → extracteur existant → faits par rubrique ; `compareWithCase` ; `segmentsToEvents` pour que le téléphone applique les segments à son propre dossier). Ajouter ce fichier à `core/` agrandit d'environ 8 Ko la liste de l'enveloppe hors ligne (manifeste calculé automatiquement) : à savoir avant tout déploiement.
+- Câblage minimal : `app.js` (option `audio`, nulle par défaut) et `index.js` (création depuis l'environnement).
+
+**Contrôles** : session obligatoire ; rôles OWNER/ADMIN/COLLABORATOR pour envoyer ou transcrire (VIEWER/ACCOUNTANT : lecture de la liste seulement) ; le dossier doit exister sur le serveur (409 sinon) ; consentement obligatoire (en-tête `X-Nordla-Consent: supplier-informed-v1`, sinon 428 sans rien stocker) et consigné (qui, rôle, quand, conservation consentie ou non) ; format reconnu par les premiers octets (webm, ogg, wav, m4a/mp4, mp3, flac ; le type déclaré ne suffit pas) ; 20 Mo maximum ; durée maximale 30 min vérifiée sur WAV (autres formats : taille).
+
+**Propositions, jamais d'écrasement** : le serveur n'écrit **pas** dans le dossier. Il garde, par audio, les segments horodatés et les faits proposés (`A_CONFIRMER`, segment source, confiance plafonnée) et marque chaque fait `NEW`, `SAME` ou `DIFFERS_FROM_CONFIRMED` (avec la valeur déjà confirmée) par rapport au dossier. C'est le téléphone qui les applique à son dossier, puis le propriétaire décide.
+
+**Politique de conservation à valider (constantes dans `POLICY`)** :
+| Cas | Audio | Enregistrement + transcription |
+|---|---|---|
+| Transcrit, conservation non consentie (défaut) | supprimé aussitôt | gardés avec le dossier |
+| Transcrit, conservation consentie | 30 jours puis supprimé | gardés |
+| Non transcrit (pas de clé, échec) | 7 jours puis supprimé, statut `EXPIRED` | gardé (sans transcription) |
+| Fournisseur Soniox | fichier et transcription distants supprimés après chaque passage | durée de rétention chez Soniox non documentée |
+Pas de réécoute dans cette version. Texte de consentement proposé : « La personne enregistrée a été informée que la conversation est enregistrée et transcrite par un service tiers (Soniox) et a donné son accord. »
+
+**Testé** (`test/supplier-audio-server.test.js`, 12 tests ; + 32 tests de régression serveur/voix) : désactivé par défaut (route inexistante comme A0) ; branchement dans l'application derrière le jeton ; accès par rôle ; consentement ; dossier inconnu ; formats, taille, durée ; chemin complet avec fournisseur simulé (proposition par rubrique, deux langues, segments sources, dossier inchangé, audio supprimé) ; comparaison avec un fait confirmé ; absence de clé ; échec fournisseur puis reprise ; conservation consentie et balayage ; conflit d'octets ; adaptateur Soniox avec `fetch` simulé (codes d'erreur, aucune fuite de clé, suppression distante même après échec). **Non testé** : Soniox réel, tout audio de voix réelle, charge, redémarrage du serveur pendant un traitement (une tâche restée `TRANSCRIBING` se relance par `POST …/transcribe`).
+
+**Reste à connecter pour le bouton d'enregistrement sur le Xiaomi** (accord distinct pour toucher `src/sourcing/ui`) :
+1. Écran de consentement (texte ci-dessus) + enregistreur (`MediaRecorder`, webm/opus) + copie locale IndexedDB + file d'envoi hors ligne.
+2. Envoi `PUT /api/cases/:id/audio/:key` avec l'en-tête de consentement, après que le dossier est sur le serveur.
+3. Interrogation de `GET …/audio/:key` jusqu'à `TRANSCRIBED`, puis application des segments au dossier local (`segmentsToEvents` + réducteur) et affichage des propositions avec phrase source, horodatage et état par rapport au dossier.
+4. Côté serveur : définir `NORDLA_SUPPLIER_AUDIO=1`, `SONIOX_API_KEY` (et région) sur l'environnement visé, après l'essai réel sur audio synthétique, la validation de la politique ci-dessus et un déploiement approuvé séparément.
+5. Test sur le Xiaomi depuis un réseau chinois (accès au serveur Nordla non vérifié).
