@@ -28,3 +28,7 @@ benchmark/ask/adapters/configs/*.local.json
 
 # Sourcing backups made on the hosted server (encrypted archives; never committed)
 deploy/sourcing/backups/
+
+# Soniox trial key file (lives in %USERPROFILE%\.nordla, outside the repo; never commit)
+supplier-asr.env
+**/.nordla/

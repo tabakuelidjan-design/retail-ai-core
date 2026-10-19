@@ -17,19 +17,26 @@ export const toTokens = (apiTokens) => (apiTokens ?? [])
   .filter((t) => t.text !== undefined && t.text !== '<end>')
   .map((t) => ({ text: t.text, startSec: (t.start_ms ?? 0) / 1000, endSec: (t.end_ms ?? t.start_ms ?? 0) / 1000, confidence: t.confidence, language: t.language }));
 
+/** The key and the audio may only be sent to Soniox's own API hosts, over HTTPS: a mistyped or hostile SONIOX_API_BASE must never receive them. */
+export const ALLOWED_HOSTS = Object.freeze(['api.soniox.com', 'api.eu.soniox.com', 'api.jp.soniox.com', 'api.in.soniox.com']);
+export function assertAllowedBase(apiBase) {
+  let u; try { u = new URL(String(apiBase)); } catch { throw new TranscriptionError('PROVIDER_BASE_NOT_ALLOWED', 'the Soniox API address is not a valid URL'); }
+  if (u.protocol !== 'https:' || !ALLOWED_HOSTS.includes(u.hostname) || u.port || u.username || u.password || (u.pathname !== '/' && u.pathname !== '')) throw new TranscriptionError('PROVIDER_BASE_NOT_ALLOWED', `the Soniox API address must be https://<one of ${ALLOWED_HOSTS.join(', ')}>`);
+  return u.origin;
+}
 const codeOf = (status) => (status === 401 || status === 403 ? 'PROVIDER_AUTH' : status === 429 ? 'PROVIDER_LIMIT' : status >= 500 ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_REJECTED');
 
 /** @returns {{ id:string, model:string, transcribe: (a:{bytes:Buffer, filename?:string, languageHints?:string[], terms?:string[], text?:string, keepRemote?:boolean}) => Promise<{provider:string, model:string, tokens:object[]}> }} */
 export function createSonioxTranscriber({ apiKey, apiBase = 'https://api.soniox.com', fetchImpl = fetch, pollMs = 2000, timeoutMs = 600_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if (!apiKey) throw new TranscriptionError('PROVIDER_NOT_CONFIGURED', 'no Soniox key configured');
-  const base = String(apiBase).replace(/\/$/, ''); const H = { Authorization: `Bearer ${apiKey}` };
+  const base = assertAllowedBase(apiBase); const H = { Authorization: `Bearer ${apiKey}` };
   async function j(r) {
     if (!r.ok) { let t = null; try { t = (await r.json())?.error_type ?? null; } catch { /* no body */ } throw new TranscriptionError(codeOf(r.status), `Soniox HTTP ${r.status}${t ? ` ${t}` : ''}`); }
     return r.status === 204 ? null : r.json();
   }
   return {
     id: 'soniox', model: 'stt-async-v5',
-    async transcribe({ bytes, filename = 'audio', languageHints, terms, text, keepRemote = false }) {
+    async transcribe({ bytes, filename = 'audio', languageHints, terms, text, keepRemote = false, shouldStop = () => false }) {
       let file = null; let tr = null;
       try {
         const fd = new FormData(); fd.append('file', new Blob([bytes]), filename);
@@ -39,6 +46,7 @@ export function createSonioxTranscriber({ apiKey, apiBase = 'https://api.soniox.
         for (;;) {
           const st = await j(await fetchImpl(`${base}/v1/transcriptions/${tr.id}`, { headers: H }));
           if (st.status === 'completed') break;
+          if (shouldStop()) throw new TranscriptionError('ABORTED', 'stopped by the operator');
           if (st.status === 'error') throw new TranscriptionError('PROVIDER_JOB_FAILED', `Soniox transcription error: ${st.error_type ?? ''} ${st.error_message ?? ''}`.trim());
           if (Date.now() - t0 > timeoutMs) throw new TranscriptionError('PROVIDER_TIMEOUT', 'Soniox transcription timed out');
           await sleep(pollMs);
