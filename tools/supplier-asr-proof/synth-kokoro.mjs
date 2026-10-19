@@ -23,14 +23,16 @@ const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 const sherpa = createRequire(join(M, 'sherpa-node', 'package.json'))('sherpa-onnx-node');
 const rules = ['date-zh.fst', 'number-zh.fst', 'phone-zh.fst'].map((f) => join(K, f)).filter(existsSync).join(',');
-const tts = new sherpa.OfflineTts({
-  model: { kokoro: { model: join(K, 'model.int8.onnx'), voices: join(K, 'voices.bin'), tokens: join(K, 'tokens.txt'), dataDir: join(K, 'espeak-ng-data'), dictDir: join(K, 'dict'), lexicon: `${join(K, 'lexicon-us-en.txt')},${join(K, 'lexicon-zh.txt')}`, lengthScale: 1.0 }, debug: false, numThreads: 2, provider: 'cpu' },
-  ruleFsts: rules, maxNumSentences: 1,
+// TWO engines on the same model: the Chinese number/date/phone rules (ruleFsts) must apply to the Chinese lines ONLY, otherwise English digits ("500") are read in Chinese (observed on the first run)
+const mk = (ruleFsts) => new sherpa.OfflineTts({
+  model: { kokoro: { model: join(K, 'model.int8.onnx'), voices: join(K, 'voices.bin'), tokens: join(K, 'tokens.txt'), dataDir: join(K, 'espeak-ng-data'), dictDir: join(K, 'dict'), lexicon: `${join(K, 'lexicon-us-en.txt')},${join(K, 'lexicon-zh.txt')}`, lengthScale: 1.0 }, debug: false, numThreads: Number(process.env.KOKORO_THREADS ?? 4), provider: 'cpu' },
+  ...(ruleFsts ? { ruleFsts } : {}), maxNumSentences: 1,
 });
+const engines = { en: mk(''), zh: mk(rules) };
 console.error(`Voix utilisées : EN sid ${VOICES.en.sid} = ${VOICES.en.name} ; ZH sid ${VOICES.zh.sid} = ${VOICES.zh.name} (à vérifier dans le README de l'archive).`);
 
 const RATE = 16000; const gap = new Float32Array(Math.round(RATE * 1.2));
-const lines = SCRIPT.map((l) => { const a = tts.generate({ text: l.spoken, sid: VOICES[l.lang].sid, speed: 1.0 }); return { ...l, samples: resampleLinear(Float32Array.from(a.samples), a.sampleRate, RATE) }; });
+const lines = SCRIPT.map((l) => { const a = engines[l.lang].generate({ text: l.spoken, sid: VOICES[l.lang].sid, speed: 1.0 }); return { ...l, samples: resampleLinear(Float32Array.from(a.samples), a.sampleRate, RATE) }; });
 const parts = []; const index = []; let t = 0;
 for (const l of lines) { const start = t; parts.push(l.samples, gap); t += (l.samples.length + gap.length) / RATE; index.push({ lang: l.lang, ref: l.ref, startSec: +start.toFixed(2), endSec: +(start + l.samples.length / RATE).toFixed(2) }); }
 const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
