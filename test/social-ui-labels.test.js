@@ -8,7 +8,7 @@ const ui = await readFile(new URL('../src/social/ui/app.js', import.meta.url), '
 
 test('UL-1 the phone UI has a label for every post format (a Story or a carousel never shows an empty or "undefined" chip)', () => {
   const block = ui.match(/const FORMAT = \{([^}]*)\}/)?.[1] ?? '';
-  for (const format of Object.values(FORMAT)) assert.match(block, new RegExp(`\b${format}:`), `no label for ${format}`);
+  for (const format of Object.values(FORMAT)) assert.ok(block.includes(` ${format}:`), `no label for ${format}`);
 });
 
 test('UL-2 the narrow phone layout keeps the bottom tabs on one line', async () => {
