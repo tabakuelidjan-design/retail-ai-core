@@ -18,6 +18,7 @@ import { MIN_CANDIDATES, MAX_CANDIDATES } from '/core/comparison.js';
 import { getBlob, putBlob } from '../storage.js';
 import * as V from './salon-views.js';
 import * as N from './nx.js';
+import { createSupplierAudioUi } from './supplier-audio.js';
 import { fr } from './salon-fr.js';
 
 const VIEW_KEY = 'nordla.sourcing.salon.view'; const PROFILE_KEY = 'nordla.sourcing.merchantProfile'; const WS_BLOB = 'field-workspace'; const WS_DIRTY = 'nordla.sourcing.wsDirty'; const DRAFT_KEY = 'nordla.sourcing.nxdraft';
@@ -25,7 +26,7 @@ const num = (v) => (v === '' || v === undefined || v === null ? null : String(v)
 const FRIENDLY = [[/who spoke/, 'Dites d\'abord qui a écrit cette ligne (fournisseur ou vous).'], [/needs a correction/, 'Ce chiffre est ambigu : corrigez-le avant de le confirmer.'], [/planned quantity/, 'La quantité doit être un nombre entier supérieur à zéro.'], [/at least one value or some text/, 'Collez un texte ou saisissez au moins une valeur.'], [/text is required|needs some text/, 'Collez un texte.'], [/already rejected/, 'Cette information a déjà été rejetée.'], [/conflict/, 'Cette information contredit quelque chose du dossier : levez d\'abord la contradiction.'], [/finished/, 'Cette conversation est terminée : commencez-en une nouvelle.']];
 const friendly = (e) => (/^(Tapez|Utilisez|Valeurs possibles)/.test(String(e?.message ?? '')) ? e.message : (FRIENDLY.find(([rx]) => rx.test(String(e?.message ?? e))) ?? [null, `Impossible (${e?.message ?? e}).`])[1]);
 const CATEGORY_FR = { household_general: 'Article ménager (non électrique)', kitchenware_plastic: 'Ustensile / boîte alimentaire en plastique', water_bottle: 'Gourde / bouteille', tableware_glass_ceramic: 'Vaisselle verre / céramique', usb_charger: 'Chargeur ou adaptateur USB / secteur', power_bank: 'Batterie externe (power bank)', bluetooth_speaker: 'Enceinte Bluetooth / sans fil', bluetooth_earbuds: 'Écouteurs / casque Bluetooth', led_lamp_mains: 'Lampe LED (secteur)', usb_cable: 'Câble USB / de charge', phone_case: 'Coque / accessoire de téléphone (passif)', toy_plastic: 'Jouet (plastique / mécanique)', plush_toy: 'Peluche', textile_adult: 'Vêtement / textile adulte', textile_children: 'Vêtement / textile enfant', cosmetic_product: 'Cosmétique / soin', jewelry_costume: 'Bijou fantaisie / accessoire', ppe_item: 'Équipement de protection (EPI)', battery_standalone: 'Pile / accumulateur seul', small_appliance_mains: 'Petit appareil secteur', gift_decor_generic: 'Déco / cadeau / papeterie', pet_product: 'Article pour animaux' };
-const MAIN_NAV = { thread: 'suppliers', home: 'home', new: 'home', suppliers: 'suppliers', case: 'suppliers', review: 'suppliers', capture: 'suppliers', compare: 'suppliers', ask: 'suppliers', negotiate: 'suppliers', changed: 'suppliers', note: 'note', visits: 'visits', more: 'more', sync: 'more', live: 'suppliers', expert: 'suppliers' };
+const MAIN_NAV = { audio: 'suppliers', thread: 'suppliers', home: 'home', new: 'home', suppliers: 'suppliers', case: 'suppliers', review: 'suppliers', capture: 'suppliers', compare: 'suppliers', ask: 'suppliers', negotiate: 'suppliers', changed: 'suppliers', note: 'note', visits: 'visits', more: 'more', sync: 'more', live: 'suppliers', expert: 'suppliers' };
 const NAV_ITEMS = [['home', 'Accueil', 'home'], ['suppliers', 'Fournisseurs', 'suppliers'], ['note', 'Noter', 'note'], ['visits', 'Visites', 'visits'], ['more', 'Plus', 'more']];
 const CONFLICT_FR = { OLD: (l) => l.replace(/^Keep the earlier value/, 'Garder la valeur précédente'), NEW: (l) => l.replace(/^Use the new value/, 'Utiliser la nouvelle valeur') };
 const HELP_FR = { MODEL_MISMATCH: 'Vérifiez le modèle exact sur le produit ou sur le papier. Les modèles sont comparés caractère par caractère.', OTHER: 'L\'une des deux valeurs peut concerner un autre cas (par exemple avec votre logo). Demandez au fournisseur si vous hésitez.' };
@@ -71,6 +72,7 @@ export function createSalon(ctx) {
     try { ws = eng().record(ws, S.cases[id]).ws; saveWs(ws); } catch (e) { console.error(e); }
   };
   const go = (next) => { editing = null; view = { ...view, ...next }; if (view.caseId && S.cases[view.caseId] && S.currentId !== view.caseId) { S.currentId = view.caseId; ctx.persist(); } save(); flash = ''; remember(); ctx.render(); window.scrollTo(0, 0); };
+  const audioUi = createSupplierAudioUi({ S, ls, render: () => ctx.render(), go, commit, caseOf, authHeaders: () => ctx.authHeaders(), syncCase: () => ctx.syncNow() });
   const remember = () => { ws = eng().setView(ws, { lastCaseId: view.caseId ?? null, lastComparisonId: view.cmpId ?? null, lastScreen: view.name }); saveWs(ws); };
 
   // ---- what a case says about its own follow-ups (cached by case + revision: cheap on every render) ------------------------------------------------------------------------------------------------
@@ -181,6 +183,7 @@ export function createSalon(ctx) {
       if (name === 'sync') return N.syncHtml({ versions: ctx.conflictVersions(), confirmingServer, flash: takeFlash() });
       if (name === 'note') return noteScreen(cases);
       if (name === 'thread') { const c = caseOf(view.caseId); if (!c) return go({ name: 'suppliers' }); const sc = sync(); return N.threadHtml({ info: infoOf(c), items: c.conversations.flatMap((x) => x.items.map((it) => ({ it, convId: x.id }))).sort((a, b) => String(b.it.at).localeCompare(String(a.it.at))).map(({ it, convId }) => ({ ...itemViewOf(c, convId, it), panel: lastNote && lastNote.caseId === c.id && lastNote.itemId === it.id ? panelFor(c, it.id, 'Ce que Nordla a compris de cette phrase') : '' })), flash: takeFlash(), sync: sc, conflicts: Object.keys(S.conflicts ?? {}).length }); }
+      if (name === 'audio') { const ac = view.caseId && caseOf(view.caseId) ? view.caseId : null; return ac ? audioUi.html(ac) : homeFallback(); }
       if (name === 'live' || name === 'expert') return embeddedScreen(name);
       if (name === 'capture') { const info = view.caseId && caseOf(view.caseId) ? infoOf(caseOf(view.caseId)) : null; return V.captureHtml({ caseInfo: info, mode: capMode, flash, online: S.online }); }
       if (name === 'review') { const c = caseOf(view.caseId); const oid = view.offerId ?? c?.offers?.at(-1)?.id; if (!c || !oid) return homeFallback(); const d = offerDraft(c, oid); const groupable = classifyCandidates(c).group.filter((x) => x.offerId === oid).map((x) => x.id);
@@ -248,6 +251,8 @@ export function createSalon(ctx) {
   const lastCaseId = () => view.caseId && caseOf(view.caseId) ? view.caseId : (ws.views.lastCaseId && caseOf(ws.views.lastCaseId) ? ws.views.lastCaseId : allCases()[0]?.id ?? null);
   async function click(ev, t) {
     const act = t.dataset.act; const key = t.dataset.key; const val = t.dataset.val !== undefined ? JSON.parse(t.dataset.val) : undefined; const cid = t.dataset.case ?? key;
+    if (act === 'sa-open') return go({ name: 'audio', caseId: key }); // supplier audio: the whole screen lives in supplier-audio.js
+    if (act?.startsWith('sa-') && await audioUi.handle(act, key, t, val)) return undefined;
     try {
       switch (act) {
         case 'sl-nav': {

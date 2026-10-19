@@ -15,17 +15,16 @@
 // No route returns the raw audio of a case to a reader role, and none removes the consent proof before its retention ends.
 import { createHash } from 'node:crypto';
 import { StoreError } from '../store/file-store.js';
+import { CONSENT_VERSION, CONSENT_PARTICIPANTS, CONSENT_TRANSMISSION, RECORDING_TEXTS, RETAIN_TEXTS, LANGS, NOT_LEGAL_NOTE } from '../core/supplier-audio-consent.js';
 import { createFileAudioStore, EXT } from '../store/audio-store.js';
 import { createSonioxTranscriber, TranscriptionError } from '../adapters/soniox.js';
 import { tokensToSegments, analyse, compareWithCase } from '../core/supplier-audio.js';
 
-const RECORDING_TEXT = "Information : cette conversation va être enregistrée ; son audio sera envoyé à Soniox, un service tiers de transcription, pour être transcrit en texte. La transcription et les données commerciales qui en sont extraites (prix, quantités, délais, références) seront rangées dans le dossier fournisseur. Je confirme que toutes les personnes qui parlent dans cet enregistrement ont été informées de cet enregistrement et de cet envoi à Soniox, et qu'elles les ont acceptés. L'audio est supprimé du serveur après la transcription ; la transcription complète est gardée au plus 30 jours ; chaque personne peut demander la suppression à tout moment.";
-const RETAIN_TEXT = "Facultatif, séparé : je demande aussi que l'audio soit conservé sur le serveur au plus 30 jours pour pouvoir le réécouter, et je confirme que toutes les personnes enregistrées y consentent. Il peut être supprimé à tout moment.";
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 /** The policy submitted for the owner's validation (v2, after the owner's corrections). Constants, not configuration: changing one is a reviewed code change. */
 export const POLICY = Object.freeze({
-  consentVersion: 'supplier-informed-v2',
-  consent: Object.freeze({ recordingText: RECORDING_TEXT, recordingTextSha256: sha(RECORDING_TEXT), retainText: RETAIN_TEXT, retainTextSha256: sha(RETAIN_TEXT), participants: 'all-informed-and-agreed', transmission: 'soniox' }),
+  consentVersion: CONSENT_VERSION,
+  consent: Object.freeze({ recordingText: RECORDING_TEXTS.fr, recordingTextSha256: sha(RECORDING_TEXTS.fr), retainText: RETAIN_TEXTS.fr, retainTextSha256: sha(RETAIN_TEXTS.fr), recordingTexts: RECORDING_TEXTS, retainTexts: RETAIN_TEXTS, recordingHashes: Object.freeze(Object.fromEntries(LANGS.map((l) => [l, sha(RECORDING_TEXTS[l])]))), retainHashes: Object.freeze(Object.fromEntries(LANGS.map((l) => [l, sha(RETAIN_TEXTS[l])]))), notLegalNote: NOT_LEGAL_NOTE, participants: CONSENT_PARTICIPANTS, transmission: CONSENT_TRANSMISSION }),
   maxBytes: 20 * 1024 * 1024, maxSeconds: 30 * 60, // maxSeconds is enforced on WAV only (other containers: bytes cap)
   formats: Object.keys(EXT),
   // nothing is kept indefinitely: every period below ends in a deletion (the record itself after recordDays)
@@ -126,14 +125,14 @@ export function createSupplierAudio({ enabled = false, store, audioStore, transc
   function checkConsent(req, actor) {
     const C = POLICY.consent; const bad = [];
     if (h(req, 'x-nordla-consent') !== POLICY.consentVersion) bad.push('version');
-    if (h(req, 'x-nordla-consent-text-sha256') !== C.recordingTextSha256) bad.push('recording wording');
+    const shownLang = LANGS.find((l) => C.recordingHashes[l] === h(req, 'x-nordla-consent-text-sha256')); if (!shownLang) bad.push('recording wording');
     if (h(req, 'x-nordla-consent-participants') !== C.participants) bad.push('all participants informed and agreed');
     if (h(req, 'x-nordla-consent-transmission') !== C.transmission) bad.push('transmission to the transcription provider');
     const retain = h(req, 'x-nordla-retain-audio') === '1';
-    if (retain && h(req, 'x-nordla-retain-text-sha256') !== C.retainTextSha256) bad.push('retention wording');
-    if (bad.length) return { refusal: { error: 'CONSENT_REQUIRED', missing: bad, consentVersion: POLICY.consentVersion, recordingText: C.recordingText, recordingTextSha256: C.recordingTextSha256, retainText: C.retainText, retainTextSha256: C.retainTextSha256, note: 'nothing was stored and nothing was sent anywhere' } };
+    const retainLang = retain ? LANGS.find((l) => C.retainHashes[l] === h(req, 'x-nordla-retain-text-sha256')) : null; if (retain && !retainLang) bad.push('retention wording');
+    if (bad.length) return { refusal: { error: 'CONSENT_REQUIRED', missing: bad, consentVersion: POLICY.consentVersion, recordingTexts: C.recordingTexts, recordingHashes: C.recordingHashes, retainTexts: C.retainTexts, retainHashes: C.retainHashes, recordingText: C.recordingText, recordingTextSha256: C.recordingTextSha256, note: 'nothing was stored and nothing was sent anywhere' } };
     const clientAt = Date.parse(h(req, 'x-nordla-consent-at'));
-    return { consent: { version: POLICY.consentVersion, recordingTextSha256: C.recordingTextSha256, participants: C.participants, transmission: C.transmission, retainAudio: retain, retainTextSha256: retain ? C.retainTextSha256 : null, by: actor?.userId ?? actor?.label ?? 'unknown', role: actor?.role ?? null, at: now().toISOString(), clientAt: Number.isFinite(clientAt) ? iso(clientAt) : null } };
+    return { consent: { version: POLICY.consentVersion, recordingTextSha256: C.recordingHashes[shownLang], shownLang, participants: C.participants, transmission: C.transmission, retainAudio: retain, retainTextSha256: retain ? C.retainHashes[retainLang] : null, retainShownLang: retainLang, by: actor?.userId ?? actor?.label ?? 'unknown', role: actor?.role ?? null, at: now().toISOString(), clientAt: Number.isFinite(clientAt) ? iso(clientAt) : null } };
   }
 
   async function handle(req, res, url, actor, { json, secHeaders = {} }) {

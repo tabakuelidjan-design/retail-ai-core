@@ -92,7 +92,7 @@ test('consent v2: every element must match the CURRENT wording; transcription co
 
 test('the proof of the confirmation is kept: who, role, when, wording hash, participants, transmission, retention yes/no, client time', async () => {
   const t = await setup(); await t.put('a1', wav(1), consent({ retain: true })); await t.mod.idle(); const m = await t.audioStore.get('c1', 'a1');
-  assert.deepEqual(m.consent, { version: POLICY.consentVersion, recordingTextSha256: C.recordingTextSha256, participants: 'all-informed-and-agreed', transmission: 'soniox', retainAudio: true, retainTextSha256: C.retainTextSha256, by: 'u-1', role: 'OWNER', at: '2026-10-20T10:00:00.000Z', clientAt: '2026-10-20T09:59:00.000Z' });
+  assert.deepEqual(m.consent, { version: POLICY.consentVersion, recordingTextSha256: C.recordingTextSha256, shownLang: 'fr', participants: 'all-informed-and-agreed', transmission: 'soniox', retainAudio: true, retainTextSha256: C.retainTextSha256, retainShownLang: 'fr', by: 'u-1', role: 'OWNER', at: '2026-10-20T10:00:00.000Z', clientAt: '2026-10-20T09:59:00.000Z' });
   await t.put('a2', wav(2)); await t.mod.idle(); assert.equal((await t.audioStore.get('c1', 'a2')).consent.retainAudio, false, 'retention is OFF unless asked for separately'); await t.close();
 });
 
@@ -187,4 +187,14 @@ test('Soniox server adapter (mocked fetch): maps errors to codes without leaking
   m = mk(() => { throw new Error('socket hang up with Authorization: Bearer SECRET-KEY'); });
   await assert.rejects(() => createSonioxTranscriber({ apiKey: 'SECRET-KEY', fetchImpl: m.fetchImpl }).transcribe({ bytes: Buffer.from('x') }), (e) => e.code === 'PROVIDER_NETWORK' && !String(e.message).includes('SECRET-KEY'));
   assert.throws(() => createSonioxTranscriber({}), (e) => e.code === 'PROVIDER_NOT_CONFIGURED');
+});
+
+test('consent in English or Chinese is accepted (the language shown is recorded); an altered wording is not', async () => {
+  const t = await setup({ transcriber: okTranscriber() });
+  for (const l of ['en', 'zh']) {
+    const h = { ...consent(), 'x-nordla-consent-text-sha256': C.recordingHashes[l], 'x-nordla-retain-audio': '1', 'x-nordla-retain-text-sha256': C.retainHashes[l] };
+    const r = await t.put(`k${l}`, wav(1), h); assert.equal(r.status, 202, l); await t.mod.idle();
+    const m = await t.audioStore.get('c1', `k${l}`); assert.equal(m.consent.shownLang, l); assert.equal(m.consent.retainShownLang, l); assert.equal(m.consent.recordingTextSha256, C.recordingHashes[l]);
+  }
+  assert.equal((await t.put('bad', wav(1), { 'x-nordla-consent-text-sha256': 'a'.repeat(64) })).status, 428); await t.close();
 });
