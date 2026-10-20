@@ -6,8 +6,9 @@ h1{font-size:19px;margin:0;color:var(--nd-text)}h2{font-size:17px;margin:20px 0 
 main{padding:12px 16px;max-width:720px;margin:0 auto}
 .banner{margin:0;padding:10px 16px;font-weight:600}.banner.warn{background:var(--nd-warning-tint);color:var(--nd-warning)}.banner.bad{background:var(--nd-error-tint);color:var(--nd-error)}
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--nd-card);border-top:var(--nd-line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
-.tabs button{flex:1;border:0;background:none;color:var(--nd-text-2);padding:10px 2px;font:inherit;font-size:12px;min-height:56px;position:relative}
+.tabs button{flex:1 1 auto;white-space:nowrap;border:0;background:none;color:var(--nd-text-2);padding:10px 2px;font:inherit;font-size:12px;min-height:56px;position:relative}
 .tabs button[aria-current=true]{color:var(--nd-bronze-strong);font-weight:700;box-shadow:inset 0 3px 0 var(--nd-bronze)}
+@media (max-width:380px){.tabs button{font-size:11px;padding:10px 1px}}
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--nd-bronze);color:var(--nd-on-accent);font-size:11px;font-weight:700;margin-left:4px}
 .card{background:var(--nd-card);border:var(--nd-line);border-radius:var(--nd-r-md);padding:12px;margin:10px 0;box-shadow:var(--nd-shadow)}
 .card img.visual{width:100%;max-height:420px;object-fit:contain;background:var(--nd-neutral-tint);border-radius:var(--nd-r-sm);display:block}
