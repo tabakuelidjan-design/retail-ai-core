@@ -1,0 +1,20 @@
+{
+  "product": {
+    "image": "C:/Users/etaba/nordla-private/matting/audit/cache/lifestyle_318_1000.jpg"
+  },
+  "palette": "NAVY",
+  "formats": [
+    "FEED_4_5",
+    "STORY_9_16"
+  ],
+  "slides": [
+    {
+      "type": "PHOTO",
+      "align": "BOTTOM",
+      "footer": false,
+      "headline": "Huit coloris. Une seule envie.",
+      "subline": "Gourde TYESO à paille · 750 ml",
+      "price": "29,90 €"
+    }
+  ]
+}
