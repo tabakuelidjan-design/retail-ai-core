@@ -1,0 +1,9 @@
+{
+  "product": { "image": "C:/Users/etaba/Desktop/website habb/hero-assets/cut_tumbler_andrra.png" },
+  "palette": "NAVY",
+  "formats": ["FEED_4_5", "STORY_9_16"],
+  "footer": "HABB · Rue de Bruxelles 18, Namur",
+  "slides": [
+    { "type": "HERO", "headline": "Votre café, partout avec vous.", "subline": "Gourde à café · 580 ml", "price": "22,50 €" }
+  ]
+}

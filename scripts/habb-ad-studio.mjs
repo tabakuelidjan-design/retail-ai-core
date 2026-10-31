@@ -4,22 +4,27 @@
 // No provider, no network, no cost. The real product pixels are cut out locally and placed UNCHANGED (no relight, no regeneration); the background is a flat brand-token plate;
 // text is drawn from real font outlines (Playfair Display / Montserrat). A slide is refused, not adjusted, when a gate fails (matte, placement, artifacts, contrast, glyphs, text fit).
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import {
-  existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createRealFont } from '../src/creative-intelligence/production-typography.js';
 import { createResvgRasterizer, pngDimensions, rasterizeToPixels } from '../src/creative-intelligence/production-render.js';
-import { integrateProduct, pngOf, segmentProduct } from '../src/creative-integration/index.js';
+import {
+  hasMeaningfulAlpha, integrateProduct, pngOf, segmentNativeAlpha, segmentProduct,
+} from '../src/creative-integration/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const FORMATS = { FEED_4_5: [1080, 1350], STORY_9_16: [1080, 1920], SQUARE: [1080, 1080] };
 const PALETTES = {
+  BLANC: { wall: '#ffffff', floor: '#e9edf2', ink: '#0f2a52', accent: '#c0392b' },
   CREME: { wall: '#fbf8f3', floor: '#efe9e1', ink: '#0f2a52', accent: '#c0392b' },
-  NAVY: { wall: '#0f2a52', floor: '#183247', ink: '#fbf8f3', accent: '#e8a58f' },
+  NAVY: { wall: '#0f2a52', floor: '#183247', ink: '#fbf8f3', accent: '#c56e54' },
 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const lum = (h) => { const [r, g, b] = hex(h).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -58,25 +63,42 @@ function flatPlate(w, h, horizon, p) {
   return { width: w, height: h, pixels: px };
 }
 
+const PREP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'habb_prep.py');
+const py = (...a) => {
+  const r = spawnSync('python', [PREP, ...a], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`IMAGE_HELPER_FAILED ${a[0]}: ${(r.stderr || '').trim().split('\n').pop()}`);
+  return r.stdout;
+};
+const tmp = mkdtempSync(path.join(tmpdir(), 'habb-ad-'));
+let tmpN = 0;
+/** Any readable format (PNG/JPG/WebP/AVIF...) -> lossless PNG bytes (alpha kept, nothing resampled). */
+function toPng(file) { const out = path.join(tmp, `in${tmpN++}.png`); py('convert', file, out); return readFileSync(out); }
+
 const productCache = new Map();
+/** The product as RGBA at <= 1400 px plus its segmentation: NATIVE_ALPHA when the file has a real alpha (validated, never repainted), else the local plain-ground segmenter. */
 function loadProduct(file) {
   if (productCache.has(file)) return productCache.get(file);
-  const bytes = readFileSync(file); const d = pngDimensions(bytes); const k = Math.min(1, 1400 / Math.max(d.width, d.height));
+  const bytes = toPng(file); const d = pngDimensions(bytes); const k = Math.min(1, 1400 / Math.max(d.width, d.height));
   const w = Math.round(d.width * k); const h = Math.round(d.height * k);
-  const rgba = rasterizeToPixels(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#ffffff"/><image width="${w}" height="${h}" preserveAspectRatio="none" href="data:image/png;base64,${bytes.toString('base64')}"/></svg>`);
-  const seg = segmentProduct({ rgba });
-  const entry = { rgba, seg, source_sha256: sha(bytes) }; productCache.set(file, entry); return entry;
+  const svg = (bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${bg ? `<rect width="${w}" height="${h}" fill="#ffffff"/>` : ''}<image width="${w}" height="${h}" preserveAspectRatio="none" href="data:image/png;base64,${bytes.toString('base64')}"/></svg>`;
+  const withAlpha = rasterizeToPixels(svg(false));
+  const native = hasMeaningfulAlpha(withAlpha);
+  const rgba = native ? withAlpha : rasterizeToPixels(svg(true));
+  const seg = native ? segmentNativeAlpha(rgba) : segmentProduct({ rgba });
+  const entry = { rgba, seg, native, source_sha256: sha(readFileSync(file)) }; productCache.set(file, entry); return entry;
 }
 
 function buildSlide(slide, brief, [W, H]) {
-  const p = PALETTES[slide.palette ?? brief.palette ?? 'CREME']; const margin = 90; const innerW = W - 2 * margin;
+  const p = { ...PALETTES[slide.palette ?? brief.palette ?? 'NAVY'] }; const margin = 90; const innerW = W - 2 * margin;
   const report = { type: slide.type, checks: [] };
   const check = (name, ok, detail) => { report.checks.push({ name, ok, detail }); if (!ok) throw new Error(`${name}: ${detail}`); };
   const horizon = Math.round(H * (slide.type === 'HERO' ? 0.6 : 2));
-  let plate = flatPlate(W, H, horizon, p); let body = '';
+  let plate = flatPlate(W, H, horizon, p); let body = ''; let photo = null;
   if (slide.type === 'HERO') {
-    const prod = loadProduct(path.resolve(brief.product.image));
-    check('SEGMENTATION', prod.seg.accepted === true, prod.seg.failure_reason ?? `confidence ${prod.seg.confidence}`);
+    const prod = loadProduct(path.resolve((slide.product ?? brief.product).image));
+    const why = prod.seg.native ? prod.seg.native.findings.filter((f) => !f.ok).map((f) => f.code).join(',') : '';
+    check('SEGMENTATION', prod.seg.accepted === true, `${prod.seg.failure_reason ?? 'ok'} ${why} [${prod.seg.source?.kind ?? 'LOCAL'}] - use type PHOTO to publish the full photograph without cut-out`);
+    report.cutout_source = prod.seg.source?.kind ?? 'LOCAL_PLAIN_GROUND';
     const contactY = Math.round(H * 0.7); const targetH = Math.round(H * (slide.product_height_share ?? 0.42));
     const scale = targetH / (prod.seg.bounds.y1 - prod.seg.bounds.y0 + 1);
     const scene = {
@@ -88,9 +110,28 @@ function buildSlide(slide, brief, [W, H]) {
     check('PRODUCT_INTEGRATION', r.state === 'READY_FOR_COMPOSITE' || waived, `${r.state} ${r.reasons.join(',')}`);
     if (waived) report.waived_gates = [...r.reasons];
     const outPng = r.png ?? pngOf(r.composite); const hashes = r.hashes ?? { composite: sha(outPng) };
-    report.product = { source_sha256: prod.source_sha256, product_pixels: 'UNCHANGED (no relight, no regeneration)', hashes, scale };
+    report.product = { cutout_source: report.cutout_source, source_sha256: prod.source_sha256, product_pixels: 'UNCHANGED (no relight, no regeneration)', hashes, scale };
     const b64 = Buffer.from(outPng).toString('base64');
     body += `<image width="${W}" height="${H}" href="data:image/png;base64,${b64}"/>`;
+  } else if (slide.type === 'PHOTO' && slide.fit !== 'BLEND') {
+    // FULL PHOTOGRAPH, NO CUT-OUT: the whole photo is only scaled uniformly (no crop, no filter, no relight) and framed by flat brand-colour panels that carry the text.
+    const photoFile = path.resolve((slide.product ?? brief.product).image); const png = toPng(photoFile); const dm = pngDimensions(png);
+    const pw = W; const ph = Math.round(W * dm.height / dm.width); const free = H - ph;
+    check('PHOTO_FITS', free >= 420, `canvas ${W}x${H} leaves ${free}px for text around a ${pw}x${ph} photo`);
+    photo = { y: Math.round(free * 0.5), w: pw, h: ph, file: photoFile };
+    body += `<rect width="${W}" height="${H}" fill="${p.wall}"/><image x="0" y="${photo.y}" width="${pw}" height="${ph}" preserveAspectRatio="none" href="data:image/png;base64,${png.toString('base64')}"/>`;
+    report.product = { source_sha256: sha(readFileSync(photoFile)), product_pixels: 'WHOLE PHOTO, uniform scale only (no crop, no cut-out, no relight)', scale: pw / dm.width };
+  } else if (slide.type === 'PHOTO' && slide.fit === 'BLEND') {
+    // FULL PHOTOGRAPH ON ITS OWN GROUND: the studio photo (flat ground) is only scaled uniformly and the canvas takes the ground colour measured on the photo border, so the photo has no visible edge. No cut-out, no relight, no pixel edited.
+    const photoFile = path.resolve((slide.product ?? brief.product).image); const png = toPng(photoFile); const info = JSON.parse(py('bbox', photoFile));
+    check('GROUND_UNIFORM', info.ring_std <= 2.5 && info.ring_range <= 8, `ground ${info.ground.join(',')} std ${info.ring_std.toFixed(2)} range ${info.ring_range.toFixed(0)} (a ground that is not flat would show a seam)`);
+    const [bx0, by0, bx1, by1] = info.bbox; const s0 = (H * (slide.product_height_share ?? 0.5)) / (by1 - by0 + 1); const contactY = Math.round(H * 0.7);
+    const x = Math.round(W / 2 - ((bx0 + bx1) / 2) * s0); const y = Math.round(contactY - (by1 + 1) * s0); const pw = Math.round(info.width * s0); const ph = Math.round(info.height * s0);
+    check('PRODUCT_INSIDE_CANVAS', x + bx0 * s0 >= 20 && x + bx1 * s0 <= W - 20 && y + by0 * s0 >= 0, `photo ${pw}x${ph} at ${x},${y}`);
+    const g = `#${info.ground.map((v) => v.toString(16).padStart(2, '0')).join('')}`; p.wall = g; p.floor = g;
+    photo = { x, y, w: pw, h: ph, file: photoFile, blend: true, region: [Math.round(x + bx0 * s0) + 4, Math.round(y + by0 * s0) + 4, Math.round((bx1 - bx0) * s0) - 8, Math.round((by1 - by0) * s0) - 8] };
+    body += `<rect width="${W}" height="${H}" fill="${g}"/><image x="${x}" y="${y}" width="${pw}" height="${ph}" preserveAspectRatio="none" href="data:image/png;base64,${png.toString('base64')}"/>`;
+    report.product = { source_sha256: sha(readFileSync(photoFile)), product_pixels: 'WHOLE PHOTO on a canvas of its own ground colour, uniform scale only (no cut-out, no relight)', scale: s0, ground: g };
   } else {
     body += `<rect width="${W}" height="${H}" fill="${p.wall}"/>`;
   }
@@ -100,18 +141,39 @@ function buildSlide(slide, brief, [W, H]) {
     const c = contrast(spec.color, bg); check(`CONTRAST_${id}`, c >= min, `${c.toFixed(2)}:1 (min ${min})`);
     texts.push(t.svg); report.text.push({ id, lines: t.lines, size: t.size, contrast: Number(c.toFixed(2)) }); return t;
   };
-  if (slide.type === 'HERO') {
+  if (slide.type === 'HERO' || (slide.type === 'PHOTO' && slide.fit === 'BLEND')) {
     put('HEADLINE', { font: FONTS.serif, text: slide.headline, color: p.ink, y: 110, size: 84, minSize: 56, maxLines: 2, lineHeight: 1.12 }, p.wall, 4.5);
     let y = Math.round(H * 0.7) + 70;
     if (slide.subline) { const t = put('SUBLINE', { font: FONTS.sans, text: slide.subline, color: p.ink, y, size: 38, minSize: 30, maxLines: 2 }, p.floor, 4.5); y += t.height + 24; }
     if (slide.price) put('PRICE', { font: FONTS.sansBold, text: slide.price, color: p.accent, y, size: 64, minSize: 44, maxLines: 1, tracking: 0.02 }, p.floor, 3);
+  } else if (slide.type === 'PHOTO') {
+    const topH = photo.y; const botTop = photo.y + photo.h; const botH = H - botTop;
+    const head = drawText({ font: FONTS.serif, text: slide.headline, color: p.ink, anchor: 'middle', x: W / 2, maxWidth: innerW, y: 0, size: 84, minSize: 52, maxLines: 2, lineHeight: 1.12 });
+    const ch = contrast(p.ink, p.wall); check('CONTRAST_HEADLINE', ch >= 4.5, ch.toFixed(2));
+    texts.push(`<g transform="translate(0 ${Math.round((topH - head.height) / 2)})">${head.svg}</g>`); report.text.push({ id: 'HEADLINE', lines: head.lines, size: head.size, contrast: Number(ch.toFixed(2)) });
+    const parts = [];
+    if (slide.subline) parts.push({ ...drawText({ font: FONTS.sans, text: slide.subline, color: p.ink, anchor: 'middle', x: W / 2, maxWidth: innerW, y: 0, size: 38, minSize: 28, maxLines: 2 }), id: 'SUBLINE', colour: p.ink });
+    if (slide.price) parts.push({ ...drawText({ font: FONTS.sansBold, text: slide.price, color: p.accent, anchor: 'middle', x: W / 2, maxWidth: innerW, y: 0, size: 64, minSize: 44, maxLines: 1, tracking: 0.02 }), id: 'PRICE', colour: p.accent });
+    const gap = 22; const total = parts.reduce((n, t) => n + t.height, 0) + gap * Math.max(0, parts.length - 1);
+    let yy = botTop + Math.max(24, Math.round((botH - (brief.footer ? 90 : 0) - total) / 2));
+    parts.forEach((t) => {
+      const c = contrast(t.colour, p.wall); check(`CONTRAST_${t.id}`, c >= (t.id === 'PRICE' ? 3 : 4.5), `${c.toFixed(2)}:1`);
+      texts.push(`<g transform="translate(0 ${yy})">${t.svg}</g>`); report.text.push({ id: t.id, lines: t.lines, size: t.size, contrast: Number(c.toFixed(2)) }); yy += t.height + gap;
+    });
+    if (brief.footer && slide.footer !== false) put('FOOTER', { font: FONTS.sans, text: brief.footer, color: p.ink, y: H - 84, size: 26, minSize: 22, maxLines: 1, tracking: 0.04 }, p.wall, 4.5);
   } else {
     put('HEADLINE', { font: FONTS.serif, text: slide.headline, color: p.ink, y: Math.round(H * 0.3), size: 92, minSize: 60, maxLines: 4, lineHeight: 1.14 }, p.wall, 4.5);
     if (slide.subline) put('SUBLINE', { font: FONTS.sans, text: slide.subline, color: p.ink, y: Math.round(H * 0.62), size: 42, minSize: 30, maxLines: 4 }, p.wall, 4.5);
   }
-  if (brief.footer) put('FOOTER', { font: FONTS.sans, text: brief.footer, color: p.ink, y: H - 110, size: 28, minSize: 22, maxLines: 1, tracking: 0.04 }, slide.type === 'HERO' ? p.floor : p.wall, 4.5);
+  if (brief.footer && (slide.type !== 'PHOTO' || slide.fit === 'BLEND') && slide.footer !== false) put('FOOTER', { font: FONTS.sans, text: brief.footer, color: p.ink, y: H - 110, size: 28, minSize: 22, maxLines: 1, tracking: 0.04 }, slide.type === 'HERO' || slide.fit === 'BLEND' ? p.floor : p.wall, 4.5);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}${texts.join('')}</svg>`;
   const png = createResvgRasterizer()(svg, { width: W, height: H });
+  if (photo) {
+    const f = path.join(tmp, `final${tmpN++}.png`); writeFileSync(f, png);
+    const d = JSON.parse(py(photo.blend ? 'diff2' : 'diff', photo.file, f, String(photo.x ?? 0), String(photo.y), String(photo.w), String(photo.h), ...(photo.region ?? []).map(String)));
+    check('PHOTO_PIXEL_FIDELITY', d.mean_abs_diff <= 2.5 && d.p99_abs_diff <= 24, `mean ${d.mean_abs_diff.toFixed(2)} p99 ${d.p99_abs_diff.toFixed(1)} vs the source resized`);
+    report.fidelity = d;
+  }
   return { png, report };
 }
 
