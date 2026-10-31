@@ -1,0 +1,10 @@
+{
+  "product": { "image": "C:/Users/etaba/Desktop/website habb/HABB_coque_MILA_fond_blanc_4K.png", "name": "Coque personnalisée" },
+  "palette": "CREME",
+  "formats": ["FEED_4_5", "STORY_9_16"],
+  "footer": "HABB · Rue de Bruxelles 18, Namur",
+  "slides": [
+    { "type": "HERO", "headline": "Votre prénom, votre photo, votre coque.", "subline": "Coque personnalisée pour votre téléphone", "price": "25,00 €" },
+    { "type": "TEXT", "palette": "NAVY", "headline": "Créez la vôtre en ligne ou en boutique.", "subline": "habb.be" }
+  ]
+}
