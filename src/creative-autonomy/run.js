@@ -31,6 +31,7 @@ import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, co
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
+import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
 
 const run$ = promisify(execFile);
@@ -58,7 +59,7 @@ export const MAX_REFINE_ROUNDS = 2;
 export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION]));
 // A forbidden-content refusal carries the exact words found (error.detail.words): the repair must name them, or the model has no way to know which word to drop.
 const refusedWords = (error) => (Array.isArray(error.detail?.words) && error.detail.words.length ? ` The refused word(s) in that field: ${error.detail.words.map((w) => `"${String(w).slice(0, 40)}"`).join(', ')}. Rewrite the field without them or any synonym: describe only what is seen, never a phone, a device or the product.` : '');
-export const repairHint = (error, scoped = false, violations = null, concept = null) => `Your previous answer was REFUSED by Nordla's contract: ${error.code} at ${error.field ?? 'unknown field'}: ${String(error.message).slice(0, 240)}.${violations?.length ? repairRequest(violations, concept) : refusedWords(error)} Return the whole answer again with ${violations?.length ? 'EVERY listed field' : 'this field'} corrected.${scoped ? ` ONLY ${violations?.length ? 'the listed fields' : error.field} will be taken from your new answer: every other field is kept exactly as in your previous answer, and any change elsewhere is discarded. Fix ${violations?.length ? 'those fields themselves' : `${error.field} itself`}; do not move the problem to another field.` : ' Keep everything else that was valid.'}`;
+export const repairHint = (error, scoped = false, violations = null, concept = null) => `Your previous answer was REFUSED by Nordla's contract: ${error.code} at ${error.field ?? 'unknown field'}: ${String(error.message).slice(0, 240)}.${violations?.length ? repairRequest(violations, concept) : refusedWords(error)}${scoped ? patchInstruction(violations?.length ? violations.map((v) => v.field) : [error.field]) : ' Return the whole answer again with this field corrected. Keep everything else that was valid.'}`;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // SCOPED REPAIR. A repair may only change the field the contract refused. The model's new answer contributes ONLY that field (by its path); everything else is
@@ -92,16 +93,24 @@ function diffPaths(a, b, prefix = '', out = []) {
   out.push(prefix || '(whole answer)');
   return out;
 }
-/** The repaired answer actually normalised: the previous answer with ONLY the refused field taken from the new one. */
+/** True when every field names a precise place of the previous answer whose container exists (the repair can then be a patch). */
+function addressable(originalText, field) {
+  let original; try { original = JSON.parse(originalText); } catch { return false; }
+  if (!original || typeof original !== 'object') return false;
+  return [].concat(field).every((f) => { const p = fieldPath(f, original); const parent = getAt(original, p.slice(0, -1)); return p.length > 0 && parent !== null && typeof parent === 'object' && (!Array.isArray(parent) || p.at(-1) < parent.length); });
+}
+/** The repaired answer actually normalised: the previous answer with ONLY the refused fields replaced, through validated patches (see repair-patch.js). A reply that breaks the repair contract is REJECTED, never half-applied. */
 export function scopedMerge(originalText, repairText, field) {
-  let original; let repair;
-  try { original = JSON.parse(originalText); repair = JSON.parse(repairText); } catch { return { text: repairText, applied: false, scope: null, discarded: [], reason: 'UNPARSEABLE' }; }
+  let original; try { original = JSON.parse(originalText); } catch { return { text: repairText, applied: false, scope: null, discarded: [], reason: 'UNPARSEABLE' }; }
+  const reply = parseReply(repairText);
+  if (!reply.ok) return { text: repairText, applied: false, scope: null, discarded: [], reason: 'UNPARSEABLE' };
   const fields = Array.isArray(field) ? field : [field];
   const paths = fields.map((f) => fieldPath(f, original));
   if (!paths.length || paths.some((p) => !p.length) || !original || typeof original !== 'object') return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'NO_PRECISE_FIELD' };
-  const merged = structuredClone(original);
-  for (const path of paths) if (!setAt(merged, path, structuredClone(getAt(repair, path)))) return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'FIELD_NOT_ADDRESSABLE' };
-  return { text: JSON.stringify(merged), applied: true, scope: fields.join(', '), discarded: diffPaths(merged, repair) };
+  const plan = planPatches({ original, reply: reply.value, required: fields.map((f, i) => ({ field: f, path: paths[i] })), resolve: (f) => fieldPath(f, original) });
+  if (!plan.ok) return { text: repairText, applied: false, scope: fields.join(', '), discarded: [], reason: 'REPAIR_REJECTED', rejected: plan.reject };
+  const merged = applyPatches(original, plan.patches);
+  return { text: JSON.stringify(merged), applied: true, scope: fields.join(', '), form: plan.form, patches: plan.patches.length, discarded: plan.form === 'PATCHES' ? [] : diffPaths(merged, reply.value) };
 }
 
 /** Default local engines: real processes, zero cost. Tests may replace them. */
@@ -263,7 +272,8 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     lastModel = reply.model ?? null; lastCost = reply.cost_eur ?? 0; textCost += lastCost;
     if (repairScope) {
       const m = scopedMerge(repairScope.originalText, String(reply.text ?? ''), repairScope.field);
-      lastMerge = { scope: m.scope, applied: m.applied, discarded_outside_scope: m.discarded, reason: m.reason ?? null };
+      lastMerge = { scope: m.scope, applied: m.applied, form: m.form ?? null, patches: m.patches ?? null, discarded_outside_scope: m.discarded, reason: m.reason ?? null, rejected: m.rejected ?? null };
+      if (m.rejected) throw Object.assign(new Error(`the repair was REJECTED, nothing applied: ${m.rejected.code} ${JSON.stringify(m.rejected.detail).slice(0, 200)}`), { code: m.rejected.code, field: m.rejected.detail?.field ?? null, detail: m.rejected.detail });
       if (m.applied) { writeFileSync(join(brainDir, `${tag}.merged.txt`), m.text); lastReplyText = m.text; return { ...reply, text: m.text }; }
     }
     lastReplyText = String(reply.text ?? '');
@@ -294,14 +304,19 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       if (collect && error.field && !violations.some((v) => v.field === error.field || v.field.startsWith(`${error.field}.`) || v.field.startsWith(`${error.field}[`))) violations = [...violations, { field: error.field, issues: [{ rule: error.code, message: String(error.message).slice(0, 240) }] }];
       violations = violations.length ? violations : null;
       const repairFields = violations ? violations.map((v) => v.field) : error.field;
-      const scoped = Boolean(originalText) && scopedMerge(originalText, originalText, repairFields).applied;
+      const scoped = Boolean(originalText) && addressable(originalText, repairFields);
       repairNote = repairHint(error, scoped, scoped ? violations : null, collect?.concept ?? null);
       repairScope = scoped ? { originalText, field: repairFields } : null; lastMerge = null;
       const repairRec = { ...rec, step: `${rec.step}_REPAIR`, repair_of: { code: error.code, field: error.field ?? null }, repair_scope: scoped ? [].concat(repairFields).join(', ') : 'WHOLE_ANSWER', repairs_used: repairsUsed, repairs_allowed: maxRepairCalls };
       try {
         return await step(repairRec, call);
+      } catch (e) {
+        // the Brain wraps whatever its port throws into BRAIN_PORT_FAILED: a rejected repair is reported under its own, exact code
+        const r = lastMerge?.rejected;
+        if (r) throw Object.assign(new Error(`the repair was REJECTED and nothing was applied: ${r.code} ${JSON.stringify(r.detail).slice(0, 200)}`), { code: r.code, field: r.detail?.field ?? null, detail: r.detail });
+        throw e;
       } finally {
-        const entry = trace.at(-1); if (entry && entry.step === repairRec.step) entry.repair_merge = lastMerge;
+        const entry = trace.at(-1); if (entry && entry.step === repairRec.step) { entry.repair_merge = lastMerge; if (lastMerge?.rejected) Object.assign(entry, { outcome: 'REPAIR_REJECTED', detail: { code: lastMerge.rejected.code, message: 'the repair was REJECTED, nothing applied', field: lastMerge.rejected.detail?.field ?? null, ...lastMerge.rejected.detail } }); }
         repairNote = null; repairScope = null;
       }
     }

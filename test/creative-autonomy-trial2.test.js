@@ -39,6 +39,14 @@ const CAUSES = [
 ];
 const firstFor = (cause, c) => { const s = FIRST(c, cause.breakFirst ?? {}); if (cause.breakProps) cause.breakProps(s.props, c); return s; };
 
+// a model that OBEYS the repair format: it answers one patch per listed field, taking each value from the answer it would have given
+const PATCH_MARK = 'ANSWER FORMAT OF THIS REPAIR';
+function asPatches(system, body) {
+  const fields = [...(/EXACTLY one patch for each of these \d+ field\(s\): ([^]*?)\. /.exec(system)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const at = (f) => f.replace(/^stage\./, '').split(/\.|\[(\d+)\]/).filter((t) => t).reduce((x, t) => x?.[/^\d+$/.test(t) ? Number(t) : t], body);
+  return { patches: fields.map((f) => (at(f) === undefined ? { path: f, delete: true } : { path: f, value: at(f) })) };
+}
+
 function port(stageAnswers) {
   const calls = []; let stageN = 0;
   const complete = async ({ system, user }) => {
@@ -50,7 +58,7 @@ function port(stageAnswers) {
     else if (kind === 'SELECT') body = evaluationsAnswer(normalizeConceptSet(CONCEPTS), []);
     else if (kind === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element', reason: c.story, zone: 'FOREGROUND' }] }); }
     else { const c = JSON.parse(user).concept; stageN += 1; body = (stageAnswers[stageN - 1] ?? ((x) => stageOf(x, [prop('PLINTH', 'BENEATH', OK(x))])))(c); }
-    return { text: JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
+    return { text: JSON.stringify(system.includes(PATCH_MARK) ? asPatches(system, body) : body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
   return { complete, calls };
 }
@@ -76,8 +84,8 @@ for (const cause of CAUSES) {
     const repairStep = r.trace.find((t) => t.step === 'STAGE_REPAIR');
     assert.equal(repairStep.repair_scope, cause.field);
     assert.ok(repairStep.repair_merge.applied);
-    assert.ok(repairStep.repair_merge.discarded_outside_scope.includes('props[0].shape') && repairStep.repair_merge.discarded_outside_scope.includes('props[2].shape'), 'the model\'s structural changes are recorded as discarded');
-    assert.match(p.calls.filter((c) => c.kind === 'STAGE')[1].system, new RegExp(`ONLY ${cause.field.replace(/[[\]().]/g, '\\$&')} will be taken from your new answer`));
+    assert.equal(repairStep.repair_merge.form, 'PATCHES', 'the repair was a patch, not a regenerated answer');
+    assert.ok(p.calls.filter((c) => c.kind === 'STAGE')[1].system.includes(`EXACTLY one patch for each of these 1 field(s): "${cause.field}"`));
   });
 }
 
@@ -94,9 +102,9 @@ test('merge mechanics: path parsing, envelopes, removal of an optional field, un
   assert.deepEqual(fieldPath('concepts[1].story', { concepts: [] }), ['concepts', 1, 'story']);
   assert.deepEqual(fieldPath('art_direction.narrative_elements[0].reason', {}), ['narrative_elements', 0, 'reason']);
   const a = JSON.stringify({ props: [{ shape: 'PANEL', word: 'NAMUR' }], x: 1 }); const b = JSON.stringify({ props: [{ shape: 'SPHERE' }], x: 2 });
-  const m = scopedMerge(a, b, 'stage.props[0].word');
-  assert.deepEqual(JSON.parse(m.text), { props: [{ shape: 'PANEL' }], x: 1 }, 'the word removed, nothing else changed');
-  assert.deepEqual(m.discarded.sort(), ['props[0].shape', 'x']);
+  const m = scopedMerge(a, JSON.stringify({ patches: [{ path: 'stage.props[0].word', delete: true }] }), 'stage.props[0].word');
+  assert.deepEqual(JSON.parse(m.text), { props: [{ shape: 'PANEL' }], x: 1 }, 'the word removed by an explicit delete patch, nothing else changed');
+  assert.equal(scopedMerge(a, b, 'stage.props[0].word').reason, 'REPAIR_REJECTED', 'a regenerated answer without the key is a missing answer, never a deletion');
   assert.equal(scopedMerge('{bad', b, 'stage.x').applied, false);
   assert.equal(scopedMerge(a, b, 'stage').reason, 'NO_PRECISE_FIELD');
 });
@@ -136,7 +144,7 @@ test('interrupted run report: mode, concepts, evaluations, attempted stage with 
   assert.match(md, /### `cnc_[0-9a-f]+`\n- \*\*DISTINCTIVENESS\*\*/, 'the evaluations are present');
   assert.match(md, /Tentative STAGE : REFUSÉE : BRAIN_RULE_VIOLATION sur `stage\.props\[2\]\.reason`/);
   assert.match(md, /Tentative STAGE_REPAIR \(réparation limitée à `stage\.props\[2\]\.reason`\) : ACCEPTÉE/);
-  assert.match(md, /HORS du champ réparé, écartés : .*`props\[0\]\.shape`/);
+  assert.match(md, /Réparation par correctifs de champs \(1 correctif\(s\) validé\(s\), aucun autre champ modifié\)/);
   assert.match(md, /Tentative STAGE : REFUSÉE : BRAIN_TEXT_INVALID sur `stage\.rationale`/);
   assert.match(md, /Mise en scène tentée \(réponse brute\) : .*justification : 351 caractères/);
   assert.match(md, /Réparations : 1 utilisée\(s\) sur 1 autorisée\(s\)/);

@@ -190,7 +190,7 @@ test('foliage in the art direction is refused (no repair authorised: the run sto
 });
 
 test('foliage with one authorised repair: ART_DIRECT is asked again with the exact violation and the run completes', async () => {
-  const p = port({ art: (c, n) => (n === 1 ? { narrative_elements: [{ element: 'dry leaves on the stone', reason: c.visual_metaphor, zone: 'FOREGROUND' }] } : {}) });
+  const p = port({ art: (c, n) => (n === 1 ? { narrative_elements: [{ element: 'dry leaves on the stone', reason: c.visual_metaphor, zone: 'FOREGROUND' }] } : { narrative_elements: [{ element: 'bare stone steps', reason: c.visual_metaphor, zone: 'FOREGROUND' }] }) });
   const r = await run(p, 1);
   assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
   assert.match(p.calls.filter((c) => c.kind === 'ART_DIRECT')[1].system, /HABB forbids: leaves/);

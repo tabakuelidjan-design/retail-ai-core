@@ -76,8 +76,9 @@ for (const cid of conceptIds) {
   for (const t of trace.trace.filter((x) => x.concept_id === cid && /^(ART_DIRECT|STAGE)/.test(x.step))) {
     const isStage = t.step.startsWith('STAGE');
     const rec = recorded(t.step, cid)[0];
-    const attempt = t.outcome === 'ERROR' ? `REFUSÉE : ${t.detail?.code ?? ''} sur \`${t.detail?.field ?? '?'}\` (« ${q(t.detail?.message)} »)` : 'ACCEPTÉE';
+    const attempt = t.outcome === 'ERROR' || t.outcome === 'REPAIR_REJECTED' ? `REFUSÉE : ${t.detail?.code ?? ''} sur \`${t.detail?.field ?? '?'}\` (« ${q(t.detail?.message)} »)` : 'ACCEPTÉE';
     L.push(`- Tentative ${t.step}${t.repair_scope ? ` (réparation limitée à \`${t.repair_scope}\`)` : ''} : ${attempt}`);
+    if (t.repair_merge?.applied && t.repair_merge.form === 'PATCHES') L.push(`  - Réparation par correctifs de champs (${t.repair_merge.patches} correctif(s) validé(s), aucun autre champ modifié)`);
     if (t.repair_merge?.applied && t.repair_merge.discarded_outside_scope?.length) L.push(`  - Changements du modèle HORS du champ réparé, écartés : ${t.repair_merge.discarded_outside_scope.map((d) => `\`${d}\``).join(', ')}`);
     if (isStage && rec?.raw && t.outcome === 'ERROR') L.push(`  - Mise en scène tentée (réponse brute) : ${stageLine(rec.raw)} ; accessoires : ${propsLine(rec.raw)} ; titre : « ${q(rec.raw.headline)} » ; justification : ${String(rec.raw.rationale ?? '').length} caractères`);
   }

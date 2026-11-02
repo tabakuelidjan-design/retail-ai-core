@@ -67,9 +67,9 @@ function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_
     if (stage === 'FRAME') body = frameAnswer();
     else if (stage === 'IDEATE') body = { concepts: conceptsRaw };
     else if (stage === 'SELECT') body = evaluationsAnswer(concepts, perConcept);
-    else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system) }); }
+    else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; const { __reply, ...over } = artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system); body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...over }); if (__reply) body = __reply(system, body); }
     else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, stageOver); } else throw new Error('unknown stage');
-    return { text: JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
+    return { text: typeof body === 'string' ? body : JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
   return { complete, calls, concepts };
 }
@@ -417,3 +417,61 @@ test('mixed rules: a repair whose reason ignores the concept’s words stops saf
   assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
   assert.equal(s.provider.posts.length, 0);
 });
+
+// ---- THE REPAIR CONTRACT (after trial-66252cf3e6c1cfdd): field patches, never a regenerated array merged by position
+// 4 narrative elements, two of them refused for the product vocabulary ("screen", "phone"), optionally a third for REASON_IN_THE_CONCEPT. The double answers the repair in every
+// way a real model did, or could: a faithful patch list, a whole answer with a deleted / reordered / duplicated / incomplete element, a malformed patch, a patch that fixes nothing.
+const listedFields = (system) => [...(/EXACTLY one patch for each of these \d+ field\(s\): ([^]*?)\. /.exec(system)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+const EL = { 1: 'A weathered railing catching a little light', 3: 'A soft glow resting against the chest', 5: 'A patch of damp pavement reflecting the sky' };
+const bad4 = ({ reasonBad = false } = {}) => () => [
+  el('A hand reaching toward a suspended object', FR_REASON_OK, 'FOREGROUND'),
+  el('A glowing screen resting on the bench', FR_REASON_OK, 'MIDGROUND'),
+  el('A thin cable arcing mid-air in a blur of motion', reasonBad ? 'Grounds the scene without travel clichés' : FR_REASON_OK, 'BACKGROUND'),
+  el('A blurred phone held near the chest', FR_REASON_OK, 'FOREGROUND')];
+const goodValue = (system, field) => (field.endsWith('.reason') ? (anchorsIn(system)[0] ? `Fait écho à ${anchorsIn(system)[0]} dans l’idée du concept` : undefined) : EL[/narrative_elements\[(\d)\]/.exec(field)?.[1]] ?? 'A quiet detail of the street');
+const patchesOf = (system, over = (p) => p) => ({ patches: over(listedFields(system).map((f) => ({ path: f, value: goodValue(system, f) }))) });
+const wholeOf = (mutate = () => {}) => (system, full) => {
+  const out = structuredClone(full); const n = out.narrative_elements;
+  for (const f of listedFields(system)) { const m = /narrative_elements\[(\d)\]\.(\w+)/.exec(f); if (m && n[m[1]]) n[m[1]][m[2]] = goodValue(system, f); }
+  mutate(n, out); return out;
+};
+const MATRIX = [
+  // [name, first-answer options, reply(system, full answer), expected: 'IMAGE' or the exact stop code]
+  ['patch list, one patch per listed field', {}, (s) => patchesOf(s), 'IMAGE'],
+  ['patch list inside a json code fence', {}, (s) => '```json\n' + JSON.stringify(patchesOf(s)) + '\n```', 'IMAGE'],
+  ['patch list + the text sibling (reason) of a listed item', {}, (s) => patchesOf(s, (p) => [...p, { path: 'art_direction.narrative_elements[1].reason', value: 'Fait écho à la main ouverte et au geste tenu' }]), 'IMAGE'],
+  ['three violations (vocabulary x2 + REASON) in patch form', { reasonBad: true }, (s) => patchesOf(s), 'IMAGE'],
+  ['whole answer, same length, faithful (tolerated form)', {}, wholeOf(), 'IMAGE'],
+  ['whole answer, same length, the model also rewrote another element (discarded, not applied)', {}, wholeOf((n) => { n[0].element = 'Something entirely different'; }), 'IMAGE'],
+  ['REAL FAILURE 4: whole answer, element 3 deleted (4 -> 3)', {}, wholeOf((n) => { n.pop(); }), 'REPAIR_ARRAY_LENGTH_CHANGED'],
+  ['whole answer, the middle element deleted', {}, wholeOf((n) => { n.splice(2, 1); }), 'REPAIR_ARRAY_LENGTH_CHANGED'],
+  ['whole answer, an element ADDED (4 -> 5)', {}, wholeOf((n) => { n.push(el('Another detail of the street', FR_REASON_OK, 'BACKGROUND')); }), 'REPAIR_ARRAY_LENGTH_CHANGED'],
+  ['whole answer, items 0 and 1 swapped (reordered)', {}, wholeOf((n) => { [n[0], n[1]] = [n[1], n[0]]; }), 'REPAIR_ITEM_IDENTITY_LOST'],
+  ['whole answer, the refused item lacks its "element" key (incomplete object)', {}, wholeOf((n) => { delete n[3].element; }), 'REPAIR_MISSING_PATCH'],
+  ['whole answer, the refused item replaced by null', {}, wholeOf((n) => { n[3] = null; }), 'REPAIR_ITEM_MISSING'],
+  ['whole answer, narrative_elements is no longer a list', {}, wholeOf((n, out) => { out.narrative_elements = { a: 1 }; }), 'REPAIR_PATH_NOT_ADDRESSABLE'],
+  ['whole answer, the fix duplicates a neighbour element', {}, wholeOf((n) => { n[3].element = n[0].element; }), 'REPAIR_DUPLICATED_ITEM'],
+  ['patch list missing one of the two patches', {}, (s) => patchesOf(s, (p) => p.slice(0, 1)), 'REPAIR_MISSING_PATCH'],
+  ['patch for a field that was not listed (zone of item 0)', {}, (s) => patchesOf(s, (p) => [...p, { path: 'art_direction.narrative_elements[0].zone', value: 'BACKGROUND' }]), 'REPAIR_UNEXPECTED_PATH'],
+  ['patch for an unrelated top-level field', {}, (s) => patchesOf(s, (p) => [...p, { path: 'art_direction.atmosphere', value: 'A calm street in the afternoon' }]), 'REPAIR_UNEXPECTED_PATH'],
+  ['patch for an item that does not exist (index 7)', {}, (s) => patchesOf(s, (p) => [...p, { path: 'art_direction.narrative_elements[7].element', value: 'A ghost' }]), 'REPAIR_UNEXPECTED_PATH'],
+  ['the same path patched twice', {}, (s) => patchesOf(s, (p) => [...p, p[0]]), 'REPAIR_DUPLICATE_PATH'],
+  ['empty replacement text', {}, (s) => patchesOf(s, (p) => [{ ...p[0], value: '  ' }, p[1]]), 'REPAIR_MALFORMED_PATCH'],
+  ['null replacement', {}, (s) => patchesOf(s, (p) => [{ ...p[0], value: null }, p[1]]), 'REPAIR_MALFORMED_PATCH'],
+  ['replacement of the wrong kind (object instead of text)', {}, (s) => patchesOf(s, (p) => [{ ...p[0], value: { element: 'x' } }, p[1]]), 'REPAIR_VALUE_KIND_CHANGED'],
+  ['delete of an array item', {}, () => ({ patches: [{ path: 'art_direction.narrative_elements[3]', delete: true }, { path: 'art_direction.narrative_elements[1].element', value: EL[1] }] }), 'REPAIR_UNEXPECTED_PATH'],
+  ['patch list with an extra top-level key', {}, (s) => ({ ...patchesOf(s), narrative_elements: [] }), 'REPAIR_ARRAY_LENGTH_CHANGED'],
+  ['the patch copies a neighbour element', {}, (s) => patchesOf(s, (p) => [{ ...p[0], value: 'A hand reaching toward a suspended object' }, p[1]]), 'REPAIR_DUPLICATED_ITEM'],
+  ['patch that leaves the refused word in (still refused by the unchanged contract)', {}, (s) => patchesOf(s, (p) => [{ ...p[0], value: 'A glowing screen resting on the bench again' }, p[1]]), BRAIN_ERROR.FORBIDDEN_CONTENT],
+  ['patch of a REASON without any word of the concept (REASON_IN_THE_CONCEPT stays strict)', { reasonBad: true }, (s) => patchesOf(s, (p) => p.map((x) => (x.path.endsWith('.reason') ? { ...x, value: 'Grounds the scene without travel clichés' } : x))), BRAIN_ERROR.RULE_VIOLATION],
+];
+for (const [name, first, reply, expected] of MATRIX) {
+  test(`repair contract: ${name} -> ${expected === 'IMAGE' ? 'the image stage is reached' : `safe stop ${expected}, no image call`}`, SLOW, async () => {
+    const bad = bad4(first);
+    const x = await runScenario((c, n) => (n === 1 ? { narrative_elements: bad(c) } : { narrative_elements: bad(c), __reply: (system, full) => reply(system, full) }), FR_CONCEPTS);
+    if (expected === 'IMAGE') return reachedImage(x);
+    assert.equal(x.r.status, RUN_STATUS.STOPPED_ERROR, `expected a stop with ${expected}`);
+    assert.equal(x.r.error.code, expected, JSON.stringify(x.r.error));
+    assert.equal(x.s.provider.posts.length, 0, 'nothing reaches the image provider'); assert.equal(x.s.budget.snapshot().images, 0);
+  });
+}
