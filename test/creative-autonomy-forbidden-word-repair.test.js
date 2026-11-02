@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runAutonomous, RUN_STATUS, repairHint } from '../src/creative-autonomy/run.js';
+import { runAutonomous, RUN_STATUS, repairHint, collectForbidden } from '../src/creative-autonomy/run.js';
 import { normalizeConceptSet } from '../src/creative-brain/concept.js';
 import { BRAIN_ERROR, BrainError } from '../src/creative-brain/validation.js';
 import { substituteWordsIn } from '../src/creative-brain/substitutes.js';
@@ -84,4 +84,28 @@ test('strict retry limit: a model that repeats the refused word after the repair
   assert.equal(r.error.code, BRAIN_ERROR.FORBIDDEN_CONTENT);
   assert.equal(p.calls.filter((c) => c.kind === 'ART_DIRECT').length, 2);
   assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 0, 'nothing reaches the stage (and so never the paid image) with a refused direction');
+});
+
+test('vocabulary: a garment sleeve is harmless, the product and its parts are not (product protection unchanged)', () => {
+  assert.deepEqual(substituteWordsIn('Soft edge of a coat sleeve implying active wear'), []);
+  assert.deepEqual(substituteWordsIn('the sleeve of a jacket'), ['sleeve'], 'only "<garment> sleeve" is let through, not "sleeve of a jacket"');
+  for (const t of ['a phone sleeve', 'a protective sleeve', 'a sleeve on the bench', 'fingers on the battery casing', 'cable unfurling from its housing']) assert.ok(substituteWordsIn(t).length > 0, t);
+});
+
+test('collectForbidden finds EVERY violation of an ART_DIRECT answer, in document order, with its field and words', () => {
+  const answer = artDirectionAnswer({
+    narrative_elements: [
+      { element: 'fingers on the battery casing', reason: 'x'.repeat(30), zone: 'FOREGROUND' },
+      { element: 'a lit numeric glow', reason: 'x'.repeat(30), zone: 'MIDGROUND' },
+      { element: 'cable from its housing', reason: 'x'.repeat(30), zone: 'BACKGROUND' },
+    ],
+    permitted_secondary_elements: ['a coat sleeve', 'a protective sleeve'],
+  });
+  assert.deepEqual(collectForbidden('ART_DIRECT', JSON.stringify(answer)), [
+    { field: 'art_direction.narrative_elements[0].element', words: ['casing'] },
+    { field: 'art_direction.narrative_elements[2].element', words: ['housing'] },
+    { field: 'art_direction.permitted_secondary_elements[1]', words: ['sleeve'] },
+  ]);
+  assert.deepEqual(collectForbidden('STAGE', JSON.stringify(answer)), [], 'no spec for another stage: nothing collected');
+  assert.deepEqual(collectForbidden('ART_DIRECT', 'not json'), []);
 });

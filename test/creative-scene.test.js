@@ -10,6 +10,7 @@ import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { runAutonomous, RUN_STATUS, localEngines } from '../src/creative-autonomy/run.js';
+import { BRAIN_ERROR } from '../src/creative-brain/validation.js';
 import { createSceneEngine, buildSceneRequest, SCENE_PURPOSE, SCENE_ERROR, SCENE_NEGATIVE } from '../src/creative-autonomy/scene-engine.js';
 
 import { PROVIDER_STATE } from '../src/creative-autonomy/providers.js';
@@ -57,7 +58,7 @@ const stageAnswer = (c, over = {}) => ({
   props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: c.visual_metaphor }],
   headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'test double', ...over,
 });
-function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {} } = {}) {
+function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}) } = {}) {
   const calls = []; const concepts = normalizeConceptSet(CONCEPTS);
   const complete = async ({ system, user }) => {
     const stage = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : system.includes('set designer') ? 'STAGE' : '?';
@@ -66,7 +67,7 @@ function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_
     if (stage === 'FRAME') body = frameAnswer();
     else if (stage === 'IDEATE') body = { concepts: CONCEPTS };
     else if (stage === 'SELECT') body = evaluationsAnswer(concepts, perConcept);
-    else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }] }); }
+    else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system) }); }
     else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, stageOver); } else throw new Error('unknown stage');
     return { text: JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
@@ -95,7 +96,7 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'] }) {
   return { fetchImpl, posts, gets };
 }
 
-function setup({ answer, authorization, perConcept, stageOver, variants = 3, injectDefects = null } = {}) {
+function setup({ answer, authorization, perConcept, stageOver, artOver, variants = 3, injectDefects = null } = {}) {
   const photo = syntheticPhoto();
   const workdir = mkdtempSync(join(tmpdir(), 'scene-run-'));
   const provider = simulatedProvider({ workdir, answer });
@@ -109,7 +110,7 @@ function setup({ answer, authorization, perConcept, stageOver, variants = 3, inj
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
     budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY,
   });
-  const port = textPort({ perConcept, stageOver });
+  const port = textPort({ perConcept, stageOver, artOver });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
     photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' } };
   const ports = { text: port.complete, vision: null, state: { text: PROVIDER_STATE.TEST_DOUBLE, vision: PROVIDER_STATE.NOT_CONNECTED } };
@@ -327,4 +328,39 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   const before = readFileSync(log, 'utf8').trim().split('\n').length;
   const second = run(join(out, 'again'), { NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE: granted, NORDLA_MEDIA_AUTHORIZATION_FILE: criticGranted });
   assert.equal(second.status, 2); assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, before);
+});
+
+// ---- ART_DIRECT with SEVERAL forbidden-content violations (trial-c22941c889c823b0: casing, housing, sleeve): ONE collective repair, then the image stage
+const BAD_ELEMENTS = ['A hand mid-reach, fingers just contacting the battery casing', 'A lit numeric display glowing at the instant of contact', 'USB-C cable unfurling naturally from its housing due to motion'];
+const BAD_SECONDARY = ['Blurred pedestrian silhouettes suggesting urban flow', 'Soft edge of a coat sleeve implying active wear', 'a protective sleeve resting on a bench'];
+const FIELDS = ['art_direction.narrative_elements[0].element', 'art_direction.narrative_elements[2].element', 'art_direction.permitted_secondary_elements[2]'];
+const artWith = (c, elements, secondary) => ({ narrative_elements: elements.map((element, i) => ({ element, reason: c.visual_metaphor, zone: ['FOREGROUND', 'MIDGROUND', 'BACKGROUND'][i] })), permitted_secondary_elements: secondary });
+// the double obeys a repair only for the fields the repair instruction names (as a real model could only do)
+const multiViolationArt = ({ fixAll }) => (c, n, system) => {
+  if (n === 1) return artWith(c, BAD_ELEMENTS, BAD_SECONDARY);
+  const named = FIELDS.filter((f) => system.includes(f));
+  const fixed = (f, good, bad) => (fixAll ? (named.includes(f) ? good : bad) : (f === FIELDS[2] ? bad : (named.includes(f) ? good : bad)));
+  return artWith(c, [fixed(FIELDS[0], 'A hand mid-reach, fingers closing around a suspended object', BAD_ELEMENTS[0]), BAD_ELEMENTS[1], fixed(FIELDS[1], 'A thin cable arcing mid-air in a blur of motion', BAD_ELEMENTS[2])], [BAD_SECONDARY[0], BAD_SECONDARY[1], fixed(FIELDS[2], 'a bench edge catching a little light', BAD_SECONDARY[2])]);
+};
+
+test('several forbidden-content violations in different fields: ONE collective repair names them all, the run reaches the image stage and finishes', SLOW, async () => {
+  const s = setup({ artOver: multiViolationArt({ fixAll: true }) });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.deepEqual(r.repairs, { used: 1, allowed: 2 }, 'exactly ONE repair for the stage call, although three fields were refused');
+  assert.equal(s.provider.posts.length, 1, 'the paid image stage was reached, once');
+  const repairStep = r.trace.find((t) => t.step === 'ART_DIRECT_REPAIR');
+  assert.equal(repairStep.repair_scope, FIELDS.join(', '));
+  assert.equal(s.port.calls.filter((c) => c === 'ART_DIRECT').length, 2, 'one ART_DIRECT + one repair');
+});
+
+test('a collective repair that leaves ONE violation stops the run safely: no image call, no second repair', SLOW, async () => {
+  const s = setup({ artOver: multiViolationArt({ fixAll: false }) });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
+  assert.equal(r.error.code, BRAIN_ERROR.FORBIDDEN_CONTENT);
+  assert.equal(r.error.field, FIELDS[2]);
+  assert.deepEqual(r.repairs, { used: 1, allowed: 2 });
+  assert.equal(s.provider.posts.length, 0, 'nothing reaches the image provider');
+  assert.equal(s.budget.snapshot().images, 0);
 });

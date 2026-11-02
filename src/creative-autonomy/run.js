@@ -30,6 +30,8 @@ import { createStageDirector, normalizeStage } from './stage-contract.js';
 import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
+import { forbiddenViolations } from '../creative-brain/contract.js';
+import { ART_SPEC } from '../creative-brain/art-direction.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
 
 const run$ = promisify(execFile);
@@ -57,7 +59,16 @@ export const MAX_REFINE_ROUNDS = 2;
 export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION]));
 // A forbidden-content refusal carries the exact words found (error.detail.words): the repair must name them, or the model has no way to know which word to drop.
 const refusedWords = (error) => (Array.isArray(error.detail?.words) && error.detail.words.length ? ` The refused word(s) in that field: ${error.detail.words.map((w) => `"${String(w).slice(0, 40)}"`).join(', ')}. Rewrite the field without them or any synonym: describe only what is seen, never a phone, a device or the product.` : '');
-export const repairHint = (error, scoped = false) => `Your previous answer was REFUSED by Nordla's contract: ${error.code} at ${error.field ?? 'unknown field'}: ${String(error.message).slice(0, 240)}.${refusedWords(error)} Return the whole answer again with this field corrected.${scoped ? ` ONLY ${error.field} will be taken from your new answer: every other field is kept exactly as in your previous answer, and any change elsewhere is discarded. Fix ${error.field} itself; do not move the problem to another field.` : ' Keep everything else that was valid.'}`;
+// ALL the forbidden-content violations of the refused answer, found before the repair (the validator stops at the first): the one repair names each field and its words.
+const STAGE_FORBID_SPECS = Object.freeze({ ART_DIRECT: { spec: ART_SPEC, where: 'art_direction' } });
+export function collectForbidden(stage, answerText) {
+  const entry = STAGE_FORBID_SPECS[stage]; if (!entry) return [];
+  let answer; try { answer = JSON.parse(answerText); } catch { return []; }
+  if (answer && typeof answer === 'object' && Object.hasOwn(answer, entry.where)) answer = answer[entry.where];
+  return forbiddenViolations(entry.spec, answer, entry.where);
+}
+const listViolations = (violations) => ` EVERY refused item of your previous answer, all to be fixed in this one reply: ${violations.map((v) => `${v.field} (${v.words.map((w) => `"${String(w).slice(0, 40)}"`).join(', ')})`).join('; ')}. Those words name the product, a part of it or a device: the real product is placed by Nordla and is never named or described. Rewrite each of these fields without them or any synonym: say only what is seen around the product (a hand, light, a trace, a motion, a place), and change no other field.`;
+export const repairHint = (error, scoped = false, violations = null) => `Your previous answer was REFUSED by Nordla's contract: ${error.code} at ${error.field ?? 'unknown field'}: ${String(error.message).slice(0, 240)}.${violations?.length > 1 ? listViolations(violations) : refusedWords(error)} Return the whole answer again with this field corrected.${scoped ? ` ${violations?.length > 1 ? 'ONLY the fields listed above' : `ONLY ${error.field}`} will be taken from your new answer: every other field is kept exactly as in your previous answer, and any change elsewhere is discarded. Fix ${violations?.length > 1 ? 'those fields' : `${error.field} itself`}; do not move the problem to another field.` : ' Keep everything else that was valid.'}`;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // SCOPED REPAIR. A repair may only change the field the contract refused. The model's new answer contributes ONLY that field (by its path); everything else is
@@ -95,11 +106,12 @@ function diffPaths(a, b, prefix = '', out = []) {
 export function scopedMerge(originalText, repairText, field) {
   let original; let repair;
   try { original = JSON.parse(originalText); repair = JSON.parse(repairText); } catch { return { text: repairText, applied: false, scope: null, discarded: [], reason: 'UNPARSEABLE' }; }
-  const path = fieldPath(field, original);
-  if (!path.length || !original || typeof original !== 'object') return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'NO_PRECISE_FIELD' };
+  const fields = Array.isArray(field) ? field : [field];
+  const paths = fields.map((f) => fieldPath(f, original));
+  if (!paths.length || paths.some((p) => !p.length) || !original || typeof original !== 'object') return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'NO_PRECISE_FIELD' };
   const merged = structuredClone(original);
-  if (!setAt(merged, path, structuredClone(getAt(repair, path)))) return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'FIELD_NOT_ADDRESSABLE' };
-  return { text: JSON.stringify(merged), applied: true, scope: field, discarded: diffPaths(merged, repair) };
+  for (const path of paths) if (!setAt(merged, path, structuredClone(getAt(repair, path)))) return { text: repairText, applied: false, scope: 'WHOLE_ANSWER', discarded: [], reason: 'FIELD_NOT_ADDRESSABLE' };
+  return { text: JSON.stringify(merged), applied: true, scope: fields.join(', '), discarded: diffPaths(merged, repair) };
 }
 
 /** Default local engines: real processes, zero cost. Tests may replace them. */
@@ -287,10 +299,14 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       if (!REPAIRABLE.has(error?.code) || repairsUsed >= maxRepairCalls) throw error;
       repairsUsed += 1;
       const originalText = lastReplyText;
-      const scoped = Boolean(originalText) && scopedMerge(originalText, originalText, error.field).applied;
-      repairNote = repairHint(error, scoped);
-      repairScope = scoped ? { originalText, field: error.field } : null; lastMerge = null;
-      const repairRec = { ...rec, step: `${rec.step}_REPAIR`, repair_of: { code: error.code, field: error.field ?? null }, repair_scope: scoped ? error.field : 'WHOLE_ANSWER', repairs_used: repairsUsed, repairs_allowed: maxRepairCalls };
+      // a forbidden-content refusal names the FIRST bad field only: every violation of the answer is collected now, so this ONE repair can fix them all
+      const found = error.code === BRAIN_ERROR.FORBIDDEN_CONTENT && originalText ? collectForbidden(rec.step, originalText) : [];
+      const violations = found.length > 1 && found.some((v) => v.field === error.field) ? found : null;
+      const repairFields = violations ? violations.map((v) => v.field) : error.field;
+      const scoped = Boolean(originalText) && scopedMerge(originalText, originalText, repairFields).applied;
+      repairNote = repairHint(error, scoped, scoped ? violations : null);
+      repairScope = scoped ? { originalText, field: repairFields } : null; lastMerge = null;
+      const repairRec = { ...rec, step: `${rec.step}_REPAIR`, repair_of: { code: error.code, field: error.field ?? null }, repair_scope: scoped ? [].concat(repairFields).join(', ') : 'WHOLE_ANSWER', repairs_used: repairsUsed, repairs_allowed: maxRepairCalls };
       try {
         return await step(repairRec, call);
       } finally {

@@ -1,7 +1,7 @@
 import {
   BRAIN_ERROR, enumOf, fail, isPlain, listOf, noNumbers, oneLine, TEXT_MAX,
 } from './validation.js';
-import { assertNoSubstitute } from './substitutes.js';
+import { assertNoSubstitute, substituteWordsIn } from './substitutes.js';
 
 // THE CONTRACT LAYER of the Creative Brain. A model's structured answer is described by ONE declarative spec per stage. The same spec (1) validates the answer, (2) is rendered into the instruction the
 // model receives, (3) drives the near-miss normalization, and (4) generates the valid and the mutated structures of the property tests. A rule that the validator enforces is therefore a rule that the
@@ -25,6 +25,19 @@ export const map = (keyVocab, value, { min = 1, max = 12, doc = null } = {}) => 
 export const obj = (fields, { optional = [], doc = null } = {}) => node('object', { fields, optional, doc });
 
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
+
+/** EVERY refused-lexicon violation of an answer, not only the first: [{ field, words }] in document order, for the text nodes flagged `forbid`. Read-only; the validator below is the authority. */
+export function forbiddenViolations(spec, value, where, out = []) {
+  if (value == null) return out;
+  switch (spec.kind) {
+    case 'text': if (spec.forbid && typeof value === 'string') { const words = substituteWordsIn(value); if (words.length) out.push({ field: where, words }); } break;
+    case 'list': if (Array.isArray(value)) value.forEach((v, i) => forbiddenViolations(spec.item, v, `${where}[${i}]`, out)); break;
+    case 'map': if (isPlain(value)) for (const k of Object.keys(value)) forbiddenViolations(spec.value, value[k], `${where}.${k}`, out); break;
+    case 'object': if (isPlain(value)) for (const k of Object.keys(spec.fields)) forbiddenViolations(spec.fields[k], value[k], `${where}.${k}`, out); break;
+    default: break;
+  }
+  return out;
+}
 
 /** Validates `value` against a spec. Throws a BrainError naming the field; returns the value (normalized as the helpers do: trimmed single-line text). */
 export function validateSpec(spec, value, where) {
