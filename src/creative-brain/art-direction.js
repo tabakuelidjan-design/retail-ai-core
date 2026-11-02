@@ -47,10 +47,12 @@ export const ART_SPEC = obj({
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
 
 /** Each narrative element must be argued in the concept: its reason shares a significant word with the concept's own text. */
-function reasonInConcept(element, where, concept) {
+export function reasonInConcept(element, where, concept) {
   const conceptWords = new Set(conceptualWords([concept.central_idea, concept.visual_metaphor, concept.story, concept.emotional_intent].join(' ')));
   if (!conceptualWords(element.reason).some((w) => conceptWords.has(w))) fail(BRAIN_ERROR.RULE_VIOLATION, `${where} has no reason in the concept`, where, { problem: 'ELEMENT_WITHOUT_REASON_IN_THE_CONCEPT' });
 }
+/** The significant words of the concept a reason may reuse (any language the concept is written in): what REASON_IN_THE_CONCEPT matches against. */
+export const conceptAnchorWords = (concept, max = 10) => [...new Set(conceptualWords([concept.central_idea, concept.visual_metaphor, concept.story, concept.emotional_intent].join(' ')))].filter((w) => w.length >= 5).slice(0, max);
 export const ART_RULES = Object.freeze([
   { id: 'REASON_IN_THE_CONCEPT', statement: 'every narrative element needs a reason in the concept: the reason must contain at least one significant word that also appears in the concept\'s central_idea, visual_metaphor, story or emotional_intent (not a stop word), or the answer is refused.', check: (v, ctx) => v.narrative_elements.forEach((e, i) => reasonInConcept(e, `art_direction.narrative_elements[${i}]`, ctx.concept)) },
   { enforcedBy: 'art-direction.js#normalizeArtDirection (appends SCENE_FORBIDDEN)', id: 'MANDATORY_NOISE', statement: 'Nordla always adds its own prohibitions (a substitute for the product, a phone, a case or any device, a competing hero object, a misleading commercial object, text, letters, logos or watermarks) to forbidden_decorative_noise: you do not need to repeat them.' },
@@ -97,6 +99,7 @@ export function buildArtDirectionInstruction({ frame, concept, hints = [] }) {
     `Nordla REFUSES the whole answer if any narrative element or permitted secondary element contains one of these words (whole words, plurals included, English or French): product and devices: ${SUBSTITUTE_LEXICON.product_and_devices.join(', ')}; branding, price and text: ${SUBSTITUTE_LEXICON.branding_price_and_text.join(', ')}; objects that could be taken for the product or for an earlier or unfinished version of it: ${SUBSTITUTE_LEXICON.product_look_alikes.join(', ')}; competing hero: ${SUBSTITUTE_LEXICON.competing_hero.join(', ')}. This is about the WORD, even in a metaphor ("suggesting a screen" is refused).`,
     'If the concept\'s idea involves such an object (a screen, a device, a case, a label), express it WITHOUT naming it: through light, material, gesture, a trace, or an empty place where the system will add the real product.',
     ...renderRules(ART_RULES),
+    'Write every narrative element "reason" in the SAME language as the concept (its central_idea, story and emotional_intent) and reuse at least one significant word of the concept in it: Nordla matches the words themselves, a reason in another language is refused.',
     ...(hints.length ? ['This is a REVISION of an earlier art direction for the same concept. Improve it on these points (intents only, never coordinates or sizes):', ...hints.map((h) => `- ${h}`)] : []),
     'Reason with these principles of art direction:',
     principlesAsText(principlesFor({ stage: REASONING_STAGE.ART_DIRECT })),

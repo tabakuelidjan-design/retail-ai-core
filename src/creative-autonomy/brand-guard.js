@@ -4,7 +4,7 @@
 //      leak-proof, unbreakable, BPA-free...). Allowed only if the SAME capability appears in the verified product text.
 // Refusals are Brain contract refusals (BRAIN_FORBIDDEN_CONTENT / BRAIN_RULE_VIOLATION with the exact field): they stop the run, or feed the bounded repair the
 // owner authorised. Nothing is rewritten, removed or softened by this guard.
-import { BRAIN_ERROR, fail } from '../creative-brain/validation.js';
+import { BRAIN_ERROR, BrainError, fail } from '../creative-brain/validation.js';
 import { hasForbidden } from './stage-contract.js';
 import { resolveBrandProfile } from './brand-profile.js';
 
@@ -110,14 +110,24 @@ export function assertConceptsBrandRules(concepts, facts, profile = resolveBrand
   return concepts;
 }
 
+// every field of an ART_DIRECT answer that describes what is seen, with its exact path (forbidden_decorative_noise is exempt: it names what must NOT appear)
+const artFields = (art) => [
+  ['art_direction.atmosphere', art.atmosphere], ['art_direction.material_language', art.material_language], ['art_direction.lighting_intent', art.lighting_intent], ['art_direction.rationale', art.rationale],
+  ...(art.narrative_elements ?? []).flatMap((e, i) => [[`art_direction.narrative_elements[${i}].element`, e?.element], [`art_direction.narrative_elements[${i}].reason`, e?.reason]]),
+  ...(art.permitted_secondary_elements ?? []).map((e, i) => [`art_direction.permitted_secondary_elements[${i}]`, e]),
+];
 /** ART_DIRECT: every field that describes what is seen (forbidden_decorative_noise is exempt: it names what must NOT appear). */
 export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({})) {
-  check([
-    ['art_direction.atmosphere', art.atmosphere], ['art_direction.material_language', art.material_language], ['art_direction.lighting_intent', art.lighting_intent], ['art_direction.rationale', art.rationale],
-    ...(art.narrative_elements ?? []).flatMap((e, i) => [[`art_direction.narrative_elements[${i}].element`, e.element], [`art_direction.narrative_elements[${i}].reason`, e.reason]]),
-    ...(art.permitted_secondary_elements ?? []).map((e, i) => [`art_direction.permitted_secondary_elements[${i}]`, e]),
-  ], verifiedTextOf(facts), profile);
+  check(artFields(art), verifiedTextOf(facts), profile);
   return art;
+}
+/** The same checks, collecting EVERY refusal instead of stopping at the first: [{ field, code, message, detail }]. Read-only; used to name all the violations in one repair. */
+export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfile({})) {
+  const out = []; const verified = verifiedTextOf(facts);
+  for (const f of artFields(art)) {
+    try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
+  }
+  return out;
 }
 
 /** STAGE: headline, rationale, light purposes and prop reasons (the stage contract already refuses decor words and figures; this adds invented capabilities). */

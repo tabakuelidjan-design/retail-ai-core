@@ -1,7 +1,7 @@
 import {
-  BRAIN_ERROR, enumOf, fail, isPlain, listOf, noNumbers, oneLine, TEXT_MAX,
+  BRAIN_ERROR, BrainError, enumOf, fail, isPlain, listOf, noNumbers, oneLine, TEXT_MAX,
 } from './validation.js';
-import { assertNoSubstitute, substituteWordsIn } from './substitutes.js';
+import { assertNoSubstitute } from './substitutes.js';
 
 // THE CONTRACT LAYER of the Creative Brain. A model's structured answer is described by ONE declarative spec per stage. The same spec (1) validates the answer, (2) is rendered into the instruction the
 // model receives, (3) drives the near-miss normalization, and (4) generates the valid and the mutated structures of the property tests. A rule that the validator enforces is therefore a rule that the
@@ -26,15 +26,29 @@ export const obj = (fields, { optional = [], doc = null } = {}) => node('object'
 
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
 
-/** EVERY refused-lexicon violation of an answer, not only the first: [{ field, words }] in document order, for the text nodes flagged `forbid`. Read-only; the validator below is the authority. */
-export function forbiddenViolations(spec, value, where, out = []) {
-  if (value == null) return out;
+/**
+ * EVERY contract violation of an answer, not only the first: [{ field, code, message, detail }] in document order. The validator below stays the authority (it throws at the first
+ * refusal); this walks the same spec, validating each leaf on its own, so that ONE repair can name them all. Read-only. A structure that is not an object or a list of the expected
+ * shape is reported at its own field and not walked further.
+ */
+export function collectSpecViolations(spec, value, where, out = []) {
+  const leaf = (s, v, w) => { try { validateSpec(s, v, w); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? w, code: e.code, message: e.message, detail: e.detail ?? null }); } };
   switch (spec.kind) {
-    case 'text': if (spec.forbid && typeof value === 'string') { const words = substituteWordsIn(value); if (words.length) out.push({ field: where, words }); } break;
-    case 'list': if (Array.isArray(value)) value.forEach((v, i) => forbiddenViolations(spec.item, v, `${where}[${i}]`, out)); break;
-    case 'map': if (isPlain(value)) for (const k of Object.keys(value)) forbiddenViolations(spec.value, value[k], `${where}.${k}`, out); break;
-    case 'object': if (isPlain(value)) for (const k of Object.keys(spec.fields)) forbiddenViolations(spec.fields[k], value[k], `${where}.${k}`, out); break;
-    default: break;
+    case 'list': {
+      try { listOf(value, where, { min: spec.min, max: spec.max }); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: where, code: e.code, message: e.message, detail: null }); if (!Array.isArray(value)) break; }
+      value.forEach((v, i) => collectSpecViolations(spec.item, v, `${where}[${i}]`, out));
+      break;
+    }
+    case 'object': {
+      if (!isPlain(value)) { leaf(spec, value, where); break; }
+      const keys = Object.keys(spec.fields);
+      for (const key of Object.keys(value)) if (!keys.includes(key)) out.push({ field: `${where}.${key}`, code: BRAIN_ERROR.UNKNOWN_KEY, message: `${where}.${key} is not part of this contract`, detail: null });
+      for (const key of keys) {
+        if (!(key in value)) { if (!spec.optional.includes(key)) out.push({ field: `${where}.${key}`, code: BRAIN_ERROR.MISSING_KEY, message: `${where}.${key} is missing`, detail: null }); } else collectSpecViolations(spec.fields[key], value[key], `${where}.${key}`, out);
+      }
+      break;
+    }
+    default: leaf(spec, value, where); // text, word, map
   }
   return out;
 }

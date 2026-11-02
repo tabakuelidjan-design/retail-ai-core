@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runAutonomous, RUN_STATUS, repairHint, collectForbidden } from '../src/creative-autonomy/run.js';
+import { runAutonomous, RUN_STATUS, repairHint } from '../src/creative-autonomy/run.js';
+import { collectArtViolations } from '../src/creative-autonomy/art-violations.js';
 import { normalizeConceptSet } from '../src/creative-brain/concept.js';
 import { BRAIN_ERROR, BrainError } from '../src/creative-brain/validation.js';
 import { substituteWordsIn } from '../src/creative-brain/substitutes.js';
@@ -92,7 +93,7 @@ test('vocabulary: a garment sleeve is harmless, the product and its parts are no
   for (const t of ['a phone sleeve', 'a protective sleeve', 'a sleeve on the bench', 'fingers on the battery casing', 'cable unfurling from its housing']) assert.ok(substituteWordsIn(t).length > 0, t);
 });
 
-test('collectForbidden finds EVERY violation of an ART_DIRECT answer, in document order, with its field and words', () => {
+test('collectArtViolations finds EVERY product-vocabulary violation of an ART_DIRECT answer, in document order, with its field and words', () => {
   const answer = artDirectionAnswer({
     narrative_elements: [
       { element: 'fingers on the battery casing', reason: 'x'.repeat(30), zone: 'FOREGROUND' },
@@ -101,11 +102,29 @@ test('collectForbidden finds EVERY violation of an ART_DIRECT answer, in documen
     ],
     permitted_secondary_elements: ['a coat sleeve', 'a protective sleeve'],
   });
-  assert.deepEqual(collectForbidden('ART_DIRECT', JSON.stringify(answer)), [
-    { field: 'art_direction.narrative_elements[0].element', words: ['casing'] },
-    { field: 'art_direction.narrative_elements[2].element', words: ['housing'] },
-    { field: 'art_direction.permitted_secondary_elements[1]', words: ['sleeve'] },
+  const found = collectArtViolations(JSON.stringify(answer), {});
+  assert.deepEqual(found.map((v) => [v.field, v.issues[0].rule, v.issues[0].words]), [
+    ['art_direction.narrative_elements[0].element', 'PRODUCT_VOCABULARY', ['casing']],
+    ['art_direction.narrative_elements[2].element', 'PRODUCT_VOCABULARY', ['housing']],
+    ['art_direction.permitted_secondary_elements[1]', 'PRODUCT_VOCABULARY', ['sleeve']],
   ]);
-  assert.deepEqual(collectForbidden('STAGE', JSON.stringify(answer)), [], 'no spec for another stage: nothing collected');
-  assert.deepEqual(collectForbidden('ART_DIRECT', 'not json'), []);
+  assert.deepEqual(collectArtViolations('not json', {}), []);
+});
+
+// ---- REASON_IN_THE_CONCEPT with a concept written in another language than the model's reasons (trial-e978153cba57d9ce)
+const FR = { central_idea: 'Une main attrape la batterie suspendue au cou d’une personne assise sur un banc public.', visual_metaphor: 'La batterie est une source autonome, posée contre le corps comme un petit soleil portable.', story: 'Après une pause brève, la personne tend la main vers la batterie.', emotional_intent: 'Un soulagement discret, presque intime.' };
+const artWithReasons = (...reasons) => JSON.stringify(artDirectionAnswer({ narrative_elements: reasons.map((reason, i) => ({ element: `an element of the set ${'abc'[i]}`, reason, zone: 'FOREGROUND' })) }));
+
+test('REASON_IN_THE_CONCEPT stays strict: an English reason for a French concept is refused, a reason that reuses a word of the concept passes, an unrelated one is refused', () => {
+  const found = collectArtViolations(artWithReasons('Grounds the scene in a real urban moment without travel clichés', 'Souligne le soulagement discret du moment', 'A completely unrelated explanation of the lighting'), { concept: FR });
+  assert.deepEqual(found.map((v) => [v.field, v.issues[0].rule]), [['art_direction.narrative_elements[0].reason', 'REASON_IN_THE_CONCEPT'], ['art_direction.narrative_elements[2].reason', 'REASON_IN_THE_CONCEPT']]);
+});
+
+test('the repair request names the rule of each field and offers the concept’s own words for a reason (the rule is met, never relaxed)', () => {
+  const found = collectArtViolations(artWithReasons('Grounds the scene in a real urban moment'), { concept: FR });
+  const text = repairHint({ code: 'BRAIN_RULE_VIOLATION', field: 'art_direction.narrative_elements[0]', message: 'has no reason in the concept' }, true, found, FR);
+  assert.match(text, /art_direction\.narrative_elements\[0\]\.reason: rule REASON_IN_THE_CONCEPT/);
+  assert.match(text, /SAME language as the concept/);
+  assert.match(text, /words of the concept: [^\n]*batterie/);
+  assert.match(text, /there is no second repair/);
 });

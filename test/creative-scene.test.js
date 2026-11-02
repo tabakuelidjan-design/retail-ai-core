@@ -58,14 +58,14 @@ const stageAnswer = (c, over = {}) => ({
   props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: c.visual_metaphor }],
   headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'test double', ...over,
 });
-function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}) } = {}) {
-  const calls = []; const concepts = normalizeConceptSet(CONCEPTS);
+function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw = CONCEPTS } = {}) {
+  const calls = []; const concepts = normalizeConceptSet(conceptsRaw);
   const complete = async ({ system, user }) => {
     const stage = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : system.includes('set designer') ? 'STAGE' : '?';
     calls.push(stage);
     let body;
     if (stage === 'FRAME') body = frameAnswer();
-    else if (stage === 'IDEATE') body = { concepts: CONCEPTS };
+    else if (stage === 'IDEATE') body = { concepts: conceptsRaw };
     else if (stage === 'SELECT') body = evaluationsAnswer(concepts, perConcept);
     else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system) }); }
     else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, stageOver); } else throw new Error('unknown stage');
@@ -96,7 +96,7 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'] }) {
   return { fetchImpl, posts, gets };
 }
 
-function setup({ answer, authorization, perConcept, stageOver, artOver, variants = 3, injectDefects = null } = {}) {
+function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null } = {}) {
   const photo = syntheticPhoto();
   const workdir = mkdtempSync(join(tmpdir(), 'scene-run-'));
   const provider = simulatedProvider({ workdir, answer });
@@ -110,7 +110,7 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, variants
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
     budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY,
   });
-  const port = textPort({ perConcept, stageOver, artOver });
+  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
     photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' } };
   const ports = { text: port.complete, vision: null, state: { text: PROVIDER_STATE.TEST_DOUBLE, vision: PROVIDER_STATE.NOT_CONNECTED } };
@@ -330,37 +330,90 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   assert.equal(second.status, 2); assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, before);
 });
 
-// ---- ART_DIRECT with SEVERAL forbidden-content violations (trial-c22941c889c823b0: casing, housing, sleeve): ONE collective repair, then the image stage
-const BAD_ELEMENTS = ['A hand mid-reach, fingers just contacting the battery casing', 'A lit numeric display glowing at the instant of contact', 'USB-C cable unfurling naturally from its housing due to motion'];
-const BAD_SECONDARY = ['Blurred pedestrian silhouettes suggesting urban flow', 'Soft edge of a coat sleeve implying active wear', 'a protective sleeve resting on a bench'];
-const FIELDS = ['art_direction.narrative_elements[0].element', 'art_direction.narrative_elements[2].element', 'art_direction.permitted_secondary_elements[2]'];
-const artWith = (c, elements, secondary) => ({ narrative_elements: elements.map((element, i) => ({ element, reason: c.visual_metaphor, zone: ['FOREGROUND', 'MIDGROUND', 'BACKGROUND'][i] })), permitted_secondary_elements: secondary });
-// the double obeys a repair only for the fields the repair instruction names (as a real model could only do)
-const multiViolationArt = ({ fixAll }) => (c, n, system) => {
-  if (n === 1) return artWith(c, BAD_ELEMENTS, BAD_SECONDARY);
-  const named = FIELDS.filter((f) => system.includes(f));
-  const fixed = (f, good, bad) => (fixAll ? (named.includes(f) ? good : bad) : (f === FIELDS[2] ? bad : (named.includes(f) ? good : bad)));
-  return artWith(c, [fixed(FIELDS[0], 'A hand mid-reach, fingers closing around a suspended object', BAD_ELEMENTS[0]), BAD_ELEMENTS[1], fixed(FIELDS[1], 'A thin cable arcing mid-air in a blur of motion', BAD_ELEMENTS[2])], [BAD_SECONDARY[0], BAD_SECONDARY[1], fixed(FIELDS[2], 'a bench edge catching a little light', BAD_SECONDARY[2])]);
+// ---- ART_DIRECT: every pre-image rule, ONE collective repair (trial-17dc8f264f54f107, trial-c22941c889c823b0, trial-e978153cba57d9ce)
+// The double obeys a repair only for the fields the repair instruction NAMES, as a real model could only do; for a REASON it needs the concept words the instruction offers.
+const FR_CONCEPTS = CONCEPTS.map((c, i) => (i !== 1 ? c : { ...c,
+  central_idea: 'Le souvenir quitte l’écran et rejoint le quotidien : l’image que l’on regarde sans cesse devient un objet que l’on garde sur soi.',
+  visual_metaphor: 'Une poignée de petits instants privés se rassemble en un objet tangible tenu dans une main ouverte.',
+  story: 'Des instants vécus seulement sur une surface de verre sont rassemblés, pesés puis rendus à la personne à qui ils appartiennent.',
+  emotional_intent: 'Une reconnaissance tendre de ce qui compte le plus.' }));
+const setPath = (o, field, value) => {
+  const tokens = field.replace(/^art_direction\./, '').split(/\.|\[(\d+)\]/).filter((t) => t !== undefined && t !== '').map((t) => (/^\d+$/.test(t) ? Number(t) : t));
+  let x = o; tokens.slice(0, -1).forEach((t) => { x = x[t]; }); x[tokens.at(-1)] = value;
+};
+const anchorsIn = (system) => (/words of the concept: ([^\n|]+)/.exec(system)?.[1] ?? '').split(',').map((w) => w.trim()).filter(Boolean);
+/** First ART_DIRECT call: `bad(c)`; later calls (the repair): each field named in the instruction is replaced by its fix. */
+const scenario = ({ bad, fixes }) => (c, n, system) => {
+  const answer = bad(c);
+  if (n > 1) for (const [field, fix] of Object.entries(fixes)) if (system.includes(field)) { const v = fix(system, c); if (v !== undefined) setPath(answer, field, v); }
+  return answer;
+};
+const el = (element, reason, zone) => ({ element, reason, zone });
+const EN = (c) => c.visual_metaphor; // an English concept: its own metaphor is a valid reason
+const FR_REASON_OK = 'Une main ouverte, tenue dans la lumière du soir';
+const NE = 'narrative_elements'; const P = 'art_direction.';
+const reasonFix = (system) => { const w = anchorsIn(system)[0]; return w ? `Fait écho à ${w} dans l’idée du concept` : undefined; };
+
+const SCENARIOS = {
+  // trial-17dc8f264f54f107: "... toward an out-of-frame device"
+  attempt1: { concepts: undefined, art: scenario({
+    bad: (c) => ({ [NE]: [el('A hand releasing the card from its holder in mid-motion', EN(c), 'FOREGROUND'), el('A faint arc of the cable unfurling toward an out-of-frame device', EN(c), 'MIDGROUND')] }),
+    fixes: { [`${P}${NE}[1].element`]: () => 'A faint arc of thin cable extending mid-air toward the edge of the frame' } }) },
+  // trial-c22941c889c823b0: casing + housing + sleeve (a coat sleeve is harmless, a protective sleeve is not)
+  attempt2: { concepts: undefined, art: scenario({
+    bad: (c) => ({ [NE]: [el('A hand mid-reach, fingers just contacting the battery casing', EN(c), 'FOREGROUND'), el('A lit display glowing at the instant of contact', EN(c), 'MIDGROUND'), el('Cable unfurling naturally from its housing due to motion', EN(c), 'BACKGROUND')],
+      permitted_secondary_elements: ['Blurred pedestrian silhouettes suggesting urban flow', 'Soft edge of a coat sleeve implying active wear', 'a protective sleeve resting on a bench'] }),
+    fixes: { [`${P}${NE}[0].element`]: () => 'A hand mid-reach, fingers closing around a suspended object', [`${P}${NE}[2].element`]: () => 'A thin cable arcing mid-air in a blur of motion', [`${P}permitted_secondary_elements[2]`]: () => 'a bench edge catching a little light' } }) },
+  // trial-e978153cba57d9ce: "screen" in an element, and an English reason for a French concept (REASON_IN_THE_CONCEPT, latent behind the first refusal)
+  attempt3: { concepts: FR_CONCEPTS, art: scenario({
+    bad: () => ({ [NE]: [el('A slightly worn public bench with subtle grain', 'Grounds the scene in a real urban moment without travel clichés', 'FOREGROUND'), el('The hand mid-reach toward the object', FR_REASON_OK, 'MIDGROUND'), el('A faint reflection on the screen showing ambient light', FR_REASON_OK, 'BACKGROUND')] }),
+    fixes: { [`${P}${NE}[0].reason`]: reasonFix, [`${P}${NE}[2].element`]: () => 'A faint reflection of ambient light on a wet pavement' } }) },
+};
+// ONE answer that breaks FOUR different rules in FOUR fields: product vocabulary, REASON_IN_THE_CONCEPT, the contract (a digit), the merchant's forbidden decor
+const MIXED = {
+  bad: () => ({ atmosphere: 'A calm street at 3 pm where movement is constant but not chaotic',
+    [NE]: [el('A slightly worn public bench with subtle grain', 'Grounds the scene in a real urban moment without travel clichés', 'FOREGROUND'), el('The hand mid-reach toward the object', FR_REASON_OK, 'MIDGROUND'), el('A glowing screen resting on the bench', FR_REASON_OK, 'BACKGROUND')],
+    permitted_secondary_elements: ['a coat sleeve brushing past', 'dry leaves on the pavement'] }),
+  fixes: { [`${P}atmosphere`]: () => 'A calm street in the afternoon where movement is constant but not chaotic', [`${P}${NE}[0].reason`]: reasonFix, [`${P}${NE}[2].element`]: () => 'A bench edge catching a little light', [`${P}permitted_secondary_elements[1]`]: () => 'bare pavement after rain' },
+};
+const MIXED_FIELDS = [`${P}atmosphere`, `${P}${NE}[0].reason`, `${P}${NE}[2].element`, `${P}permitted_secondary_elements[1]`];
+const runScenario = async (art, concepts, maxRepairCalls = 2) => {
+  const s = setup({ artOver: art, conceptsRaw: concepts });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls });
+  return { s, r };
+};
+const reachedImage = ({ s, r }) => {
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.deepEqual(r.repairs, { used: 1, allowed: 2 }, 'exactly ONE repair');
+  assert.equal(s.provider.posts.length, 1, 'the image provider was reached, once');
+  const steps = r.trace.map((t) => t.step);
+  assert.ok(steps.indexOf('ART_DIRECT_REPAIR') > steps.indexOf('ART_DIRECT') && steps.indexOf('STAGE') > steps.indexOf('ART_DIRECT_REPAIR'), steps.join(','));
+  assert.deepEqual(pngSize(readFileSync(r.proposals[0].image)), { w: 1080, h: 1350 }, 'a finished image at the exact format');
+  assert.equal(s.port.calls.filter((c) => c === 'ART_DIRECT').length, 2, 'one ART_DIRECT + exactly one repair');
 };
 
-test('several forbidden-content violations in different fields: ONE collective repair names them all, the run reaches the image stage and finishes', SLOW, async () => {
-  const s = setup({ artOver: multiViolationArt({ fixAll: true }) });
-  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
-  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
-  assert.deepEqual(r.repairs, { used: 1, allowed: 2 }, 'exactly ONE repair for the stage call, although three fields were refused');
-  assert.equal(s.provider.posts.length, 1, 'the paid image stage was reached, once');
-  const repairStep = r.trace.find((t) => t.step === 'ART_DIRECT_REPAIR');
-  assert.equal(repairStep.repair_scope, FIELDS.join(', '));
-  assert.equal(s.port.calls.filter((c) => c === 'ART_DIRECT').length, 2, 'one ART_DIRECT + one repair');
+for (const [name, sc] of Object.entries(SCENARIOS)) {
+  test(`real failure reproduced (${name}): ONE repair, then the image provider is reached and a finished image comes out`, SLOW, async () => reachedImage(await runScenario(sc.art, sc.concepts)));
+}
+
+test('mixed rules (vocabulary + REASON_IN_THE_CONCEPT + contract + brand) in four fields: ONE repair names them all, the run reaches the image stage', SLOW, async () => {
+  const x = await runScenario(scenario(MIXED), FR_CONCEPTS);
+  reachedImage(x);
+  const repair = x.r.trace.find((t) => t.step === 'ART_DIRECT_REPAIR');
+  assert.deepEqual(repair.repair_scope.split(', ').sort(), [...MIXED_FIELDS].sort(), 'every violating field, and only those, were repaired (a coat sleeve is not one)');
 });
 
-test('a collective repair that leaves ONE violation stops the run safely: no image call, no second repair', SLOW, async () => {
-  const s = setup({ artOver: multiViolationArt({ fixAll: false }) });
-  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+test('mixed rules: a repair that leaves ONE violation (the merchant’s forbidden decor) stops safely: no image call, no second repair', SLOW, async () => {
+  const { s, r } = await runScenario(scenario({ ...MIXED, fixes: { ...MIXED.fixes, [`${P}permitted_secondary_elements[1]`]: () => 'dry leaves on the pavement' } }), FR_CONCEPTS);
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
   assert.equal(r.error.code, BRAIN_ERROR.FORBIDDEN_CONTENT);
-  assert.equal(r.error.field, FIELDS[2]);
   assert.deepEqual(r.repairs, { used: 1, allowed: 2 });
-  assert.equal(s.provider.posts.length, 0, 'nothing reaches the image provider');
-  assert.equal(s.budget.snapshot().images, 0);
+  assert.equal(s.provider.posts.length, 0, 'nothing reaches the image provider'); assert.equal(s.budget.snapshot().images, 0);
+});
+
+test('mixed rules: a repair whose reason ignores the concept’s words stops safely (REASON_IN_THE_CONCEPT is never relaxed)', SLOW, async () => {
+  const { s, r } = await runScenario(scenario({ ...MIXED, fixes: { ...MIXED.fixes, [`${P}${NE}[0].reason`]: () => 'Grounds the scene in a real urban moment without travel clichés' } }), FR_CONCEPTS);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
+  assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(s.provider.posts.length, 0);
 });

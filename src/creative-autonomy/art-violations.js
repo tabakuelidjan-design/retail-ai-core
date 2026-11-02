@@ -1,0 +1,65 @@
+// ART_DIRECT: EVERY rule that can refuse an answer before the image stage, checked on the COMPLETE answer, so that ONE authorised repair can name all the violations.
+// The validators keep their authority (each throws at its first refusal, which is what stops a run); this module only reads the same answer through the same rules and collects.
+// Rules, in the order the pipeline applies them:
+//   1 CONTRACT            art-direction.js ART_SPEC via contract.js: keys, enums, list sizes, text length, no digit / colour code / unit, product vocabulary (SUBSTITUTE_LEXICON)
+//   2 REASON_IN_THE_CONCEPT  art-direction.js ART_RULES: each narrative reason shares a significant word with the concept
+//   3 BRAND               brand-guard.js: the merchant's forbidden decor, capabilities the verified facts do not state
+// Hard stops (never repaired, never collected): an unreadable answer (the Brain's own single protocol re-ask), a provider failure, an exhausted repair or spend budget.
+import { ART_SPEC, reasonInConcept, conceptAnchorWords } from '../creative-brain/art-direction.js';
+import { collectSpecViolations } from '../creative-brain/contract.js';
+import { BrainError } from '../creative-brain/validation.js';
+import { collectArtDirectionGuard } from './brand-guard.js';
+
+const WHERE = 'art_direction';
+
+const ruleOf = (v) => {
+  const problem = v.detail?.problem;
+  if (problem === 'SCENE_ELEMENT_SUBSTITUTES_THE_PRODUCT') return 'PRODUCT_VOCABULARY';
+  if (problem === 'ELEMENT_WITHOUT_REASON_IN_THE_CONCEPT') return 'REASON_IN_THE_CONCEPT';
+  if (problem === 'BRAND_FORBIDDEN_DECOR') return 'BRAND_FORBIDDEN_DECOR';
+  if (problem === 'INVENTED_CAPABILITY') return 'INVENTED_CAPABILITY';
+  return v.code;
+};
+
+/** Every violation of an ART_DIRECT answer, grouped by field: [{ field, issues: [{ rule, message, words?, capabilities? }] }], in document order. [] when the answer is not readable JSON. */
+export function collectArtViolations(answerText, { concept, facts, profile } = {}) {
+  let answer; try { answer = JSON.parse(answerText); } catch { return []; }
+  if (answer && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, WHERE)) answer = answer[WHERE];
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
+  const raw = collectSpecViolations(ART_SPEC, answer, WHERE);
+  if (concept) {
+    (Array.isArray(answer.narrative_elements) ? answer.narrative_elements : []).forEach((e, i) => {
+      if (typeof e?.reason !== 'string' || !e.reason.trim()) return;
+      try { reasonInConcept(e, `${WHERE}.narrative_elements[${i}]`, concept); } catch (err) {
+        if (!(err instanceof BrainError)) throw err;
+        raw.push({ field: `${WHERE}.narrative_elements[${i}].reason`, code: err.code, message: err.message, detail: err.detail ?? null });
+      }
+    });
+  }
+  if (profile) raw.push(...collectArtDirectionGuard(answer, facts, profile));
+  const byField = new Map();
+  for (const v of raw) {
+    const issue = { rule: ruleOf(v), message: String(v.message).slice(0, 240), ...(v.detail?.words ? { words: v.detail.words } : {}), ...(v.detail?.word ? { words: [v.detail.word] } : {}), ...(v.detail?.capabilities ? { capabilities: v.detail.capabilities } : {}) };
+    if (!byField.has(v.field)) byField.set(v.field, []);
+    const issues = byField.get(v.field);
+    if (!issues.some((x) => x.rule === issue.rule && x.message === issue.message)) issues.push(issue);
+  }
+  return [...byField].map(([field, issues]) => ({ field, issues }));
+}
+
+const quoted = (words) => words.map((w) => `"${String(w).slice(0, 40)}"`).join(', ');
+const correction = (issue, concept) => {
+  switch (issue.rule) {
+    case 'PRODUCT_VOCABULARY': return `remove ${quoted(issue.words ?? [])} and any synonym: the real product is placed by Nordla and is never named or described (nor a device, a phone or a part of the product); say only what is seen around it`;
+    case 'REASON_IN_THE_CONCEPT': return `write this reason in the SAME language as the concept and include at least one of these words of the concept: ${(concept ? conceptAnchorWords(concept) : []).join(', ')}`;
+    case 'BRAND_FORBIDDEN_DECOR': return `remove ${quoted(issue.words ?? [])}: the merchant forbids it`;
+    case 'INVENTED_CAPABILITY': return `remove the claim(s) ${(issue.capabilities ?? []).join(', ')}: the verified facts do not state them`;
+    default: return issue.message;
+  }
+};
+
+/** The ONE structured repair request: each field, the rule it breaks and the exact correction. */
+export function repairRequest(violations, concept) {
+  const lines = violations.map((v, i) => `${i + 1}. field ${v.field}: ${v.issues.map((x) => `rule ${x.rule} (${x.message}) -> ${correction(x, concept)}`).join(' | ')}`);
+  return ` ALL the violations of your previous answer, to be fixed together in this one reply (there is no second repair):\n${lines.join('\n')}`;
+}
