@@ -30,6 +30,18 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 export const SCENE_PURPOSE = 'NORDLA_SCENE_PRODUCTION';
 export const SCENE_BACKEND = 'SCENE_AROUND_PRODUCT';
 export const SCENE_DEFAULTS = Object.freeze({ variants: 3, image_calls: 1 });
+
+// BILLING FACT (Alibaba Model Studio image FAQ, checked 2026-11-03): only successfully GENERATED images are billed; a failed request is not. A retry is therefore safe only when
+// the provider ANSWERED with a definitive failure BEFORE generating: an HTTP 429 rate throttle, or a 500 / 502 / 503 error response. NEVER retried (generation may have completed and be
+// billed): a client timeout, a 504, a dropped connection, any failure after the response (download, validation, storage), and the 429 codes that are not throttles (free quota
+// exhausted, overdue bill, invalid key).
+const NOT_A_THROTTLE = /(AllocationQuota|Overdue|InvalidApiKey|AccessDenied|Arrearage|Unauthorized)/i;
+export function isRetrySafeImageError(error) {
+  if (error?.name !== 'AlibabaProviderError') return false;
+  const status = error.status;
+  if (status === 429) return !NOT_A_THROTTLE.test(String(error.code ?? ''));
+  return status === 500 || status === 502 || status === 503;
+}
 export const SCENE_ERROR = Object.freeze({
   NO_VARIANT_PASSED: 'SCENE_NO_VARIANT_PASSED',
   GEOMETRY_CHANGED: 'SCENE_GEOMETRY_CHANGED_NEEDS_NEW_SCENE',
@@ -112,7 +124,7 @@ export function integrationZones(png, meta) {
  *  variants      images in the ONE call (default 3)        maxImageCalls  default 1
  */
 export function createSceneEngine({ baseEngines, config, authorization, photoSha256, budget, journal = null, outputStore, fetchImpl = globalThis.fetch, profile = resolveBrandProfile({}),
-  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, edit = editProductImage,
+  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
   python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), exec = run$ } = {}) {
   if (typeof baseEngines?.examine !== 'function' || typeof baseEngines?.compose !== 'function') throw new TypeError('the real local examination and compositor are required');
   if (config?.imageModel !== IMAGE_EDIT_MODEL || config?.region !== 'eu-central-1') throw new Error('the scene engine runs qwen-image-3.0-pro in Frankfurt only');
@@ -141,20 +153,35 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     const plateSha = sha(plateBytes);
     // the plate is an image DERIVED from the authorised photo: its clearance is the owner's record, bound to the plate's own bytes (refused otherwise)
     const clearance = deriveCandidateAuthorization({ authorization, source_asset_sha256: photoSha256, candidate_ref: `scene-plate://${plateSha}`, candidate_sha256: plateSha });
-    const request = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile });
-    calls += 1; // counted BEFORE the call: a failed call still consumed the authorised call
-    const result = await edit({ config, authorization: clearance, asset: { ref: `scene-plate://${plateSha}`, bytes: plateBytes, media_type: 'image/png' }, request, budget, journal, outputStore, fetchImpl });
+    const baseRequest = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile });
+    let retried = false;
+    // ROUND 0 is the authorised scene. A further round exists only when the owner's plan allows more image calls AND `regenerate` is on: it is a FRESH generation (another seed) judged
+    // by exactly the same checks; no threshold is ever relaxed. The spend guard refuses any call the remaining budget cannot cover.
+    for (let round = 0; ; round += 1) {
+    const request = round === 0 ? baseRequest : { ...baseRequest, seed: 7000 + round };
+    const tag = round === 0 ? '' : `regen${round}_`;
+    let result;
+    for (;;) {
+      calls += 1; // counted BEFORE the call: a failed call still consumed the authorised call
+      try {
+        result = await edit({ config, authorization: clearance, asset: { ref: `scene-plate://${plateSha}`, bytes: plateBytes, media_type: 'image/png' }, request, budget, journal, outputStore, fetchImpl });
+        break;
+      } catch (error) {
+        if (!(retryTransient && !retried && calls < maxImageCalls && isRetrySafe(error))) throw error; // ONE retry, only when billing can be ruled out
+        retried = true;
+      }
+    }
     const outputs = result.outputs ?? [result.output];
     const reports = []; const jobs = []; const providerSha = [];
     for (let i = 0; i < outputs.length; i += 1) {
       const bytes = await outputStore.readBytes(outputs[i]);
       const ext = result.output_infos?.[i]?.media_type === 'image/jpeg' ? 'jpg' : 'png';
-      const rawPath = join(dir, `scene_v${i + 1}.provider.${ext}`); writeFileSync(rawPath, bytes);
+      const rawPath = join(dir, `${tag}scene_v${i + 1}.provider.${ext}`); writeFileSync(rawPath, bytes);
       providerSha.push(sha(bytes));
-      jobs.push([rawPath, `${platePath}.json`, rgbaPath, examPath, stagePath, join(dir, `scene_v${i + 1}.png`)]);
+      jobs.push([rawPath, `${platePath}.json`, rgbaPath, examPath, stagePath, join(dir, `${tag}scene_v${i + 1}.png`)]);
     }
     // ALL variants checked in ONE Python process (measured: 3 sequential processes 7.2-8.3 s -> 3.7-3.9 s, reports byte-identical)
-    const jobsPath = join(dir, 'scene_check_jobs.json'); writeFileSync(jobsPath, JSON.stringify(jobs));
+    const jobsPath = join(dir, `${tag}scene_check_jobs.json`); writeFileSync(jobsPath, JSON.stringify(jobs));
     let batch;
     try { batch = await py('scene_check.py', ['--batch', jobsPath]); } catch (batchError) {
       // the LOCAL measure crashed or timed out as a whole (a technical failure, not a verdict on the images, which are already paid for): measure each variant again ON ITS OWN, locally and at no cost,
@@ -175,9 +202,11 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       variant, pass, rejections, warnings, provider_sha256: psha,
       alignment: alignment && { dx: alignment.dx, dy: alignment.dy, scale: alignment.scale, edge_ncc: alignment.edge_ncc }, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone,
     }));
-    writeFileSync(join(dir, 'scene_variants.json'), JSON.stringify({ request: { ...request, prompt_note: 'the provider prompt is built from this request by qwen-image-edit.js#buildProductEditPrompt' }, plate: { ...plate, sha256: plateSha }, model: result.model, negative_dropped: result.negative_dropped ?? [], request_id: result.request_id, cost_eur: result.cost_eur_estimated, variants: summary }, null, 1));
+    writeFileSync(join(dir, `${tag}scene_variants.json`), JSON.stringify({ request: { ...request, prompt_note: 'the provider prompt is built from this request by qwen-image-edit.js#buildProductEditPrompt' }, plate: { ...plate, sha256: plateSha }, model: result.model, negative_dropped: result.negative_dropped ?? [], request_id: result.request_id, cost_eur: result.cost_eur_estimated, variants: summary }, null, 1));
     const passing = reports.filter((r) => r.pass);
     if (!passing.length) {
+      const measurable = reports.some((r) => r.rejections.some((x) => x !== 'SCENE_NOT_MEASURABLE')); // a purely local measuring failure is not a reason to buy again
+      if (regenerate && measurable && calls < maxImageCalls) continue;
       throw Object.assign(new Error(`${SCENE_ERROR.NO_VARIANT_PASSED}: ${summary.map((v) => `v${v.variant} ${v.rejections.join('+')}`).join('; ')}`), { code: SCENE_ERROR.NO_VARIANT_PASSED, evidence: { variants: summary } });
     }
     // the best passing variant: the product where the model drew it, no ghost, then fewer realism warnings, then a measured contact shadow
@@ -192,6 +221,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     });
     cache = { key, scenePath: chosen.path, info };
     return info;
+    }
   }
 
   return Object.freeze({

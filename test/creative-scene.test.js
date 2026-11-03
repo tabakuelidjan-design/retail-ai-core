@@ -76,12 +76,16 @@ function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_
 }
 
 /** The SIMULATED provider: it reads the plate Nordla really sent, builds scenes around it (helpers/scene_fixtures.py) and serves them like DashScope. */
-function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'] }) {
-  const posts = []; const gets = []; const files = new Map();
+function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'], plan = null }) {
+  const posts = []; const gets = []; const files = new Map(); const answerDefault = answer;
   const find = (dir) => { for (const e of readdirSync(dir)) { const p = join(dir, e); if (statSync(p).isDirectory()) { const f = find(p); if (f) return f; } else if (e === 'scene_plate.png.json') return p; } return null; };
   const fetchImpl = async (url, init = {}) => {
     if (init.method === 'POST' || init.body) {
       const body = JSON.parse(init.body); posts.push({ url, body });
+      const step = plan?.[posts.length - 1] ?? null; // a scripted provider: the nth call may fail the way the real one does
+      if (step?.abort) throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+      if (step?.status) return { ok: false, status: step.status, text: async () => JSON.stringify({ code: step.code ?? `HTTP_${step.status}`, request_id: 'req-scripted-failure' }) };
+      const answer = step?.answer ?? answerDefault;
       const metaPath = find(workdir); const platePath = metaPath.replace(/\.json$/, '');
       const sent = Buffer.from(body.input.messages[0].content[0].image.split(',')[1], 'base64');
       assert.deepEqual(sent, readFileSync(platePath), 'the request carries exactly the plate (the authorised derived image), nothing else');
@@ -97,11 +101,11 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'] }) {
   return { fetchImpl, posts, gets };
 }
 
-function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null, exec = null } = {}) {
-  const photo = syntheticPhoto();
-  const workdir = mkdtempSync(join(tmpdir(), 'scene-run-'));
-  const provider = simulatedProvider({ workdir, answer });
-  const budget = new SpendGuard({ maxSpendEur: 0.5, maxImages: variants, maxVideoSeconds: 0 });
+function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null, exec = null, plan = null, limits = null, budget: givenBudget = null, sceneOpts = {}, photo: givenPhoto = null, workdir: givenWorkdir = null } = {}) {
+  const photo = givenPhoto ?? syntheticPhoto();
+  const workdir = givenWorkdir ?? mkdtempSync(join(tmpdir(), 'scene-run-'));
+  const provider = simulatedProvider({ workdir, answer, plan });
+  const budget = givenBudget ?? new SpendGuard({ maxSpendEur: limits?.maxSpendEur ?? 0.5, maxImages: limits?.maxImages ?? variants, maxVideoSeconds: 0 });
   const journal = { rows: [], append: async (e) => { journal.rows.push(e); } };
   const base = localEngines({ python: PY });
   // the REAL compositor; a test may add a defect to its report for a given round, to exercise the refinement rules
@@ -109,7 +113,7 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, concepts
   const baseEngines = injectDefects ? { ...base, compose: async (a) => { const rep = await base.compose(a); const extra = injectDefects[composed] ?? []; composed += 1; return { ...rep, technical: { ...rep.technical, defects: [...rep.technical.defects, ...extra] } }; } } : base;
   const engines = createSceneEngine({ profile: HABB,
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
-    budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}),
+    budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}), ...sceneOpts,
   });
   const port = textPort({ perConcept, stageOver, artOver, conceptsRaw });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
@@ -660,4 +664,100 @@ test('pipeline e2e, STAGE headline still too long after its ONE repair: an hones
   const x = await runPipe({ stageOver: { headline: 'La batterie qui répond avant que vous ne demandiez' } });
   stoppedBeforeAnyImage(x, BRAIN_ERROR.RULE_VIOLATION);
   assert.equal(x.r.error.field, 'stage.headline');
+});
+
+// ---- COMMERCIAL V1: billing-safe image retry, bounded regeneration, and the JOB LAYER around the REAL pipeline (real local engines, simulated provider, no network, no cost).
+import { createJobService, createCreatorRunner } from '../src/creative-jobs/service.js';
+import { createMemoryStore as __memStore } from '../src/creative-jobs/store.js';
+import { createCreditLedger as __ledger } from '../src/creative-jobs/credits.js';
+import { JOB_POLICY as __POLICY } from '../src/creative-jobs/policy.js';
+
+const LIMITS = { maxSpendEur: 0.25, maxImages: 6 }; // the job envelope: EUR 0.25, two image calls of three variants
+const RETRY = { retryTransient: true, regenerate: true, maxImageCalls: 2 };
+const ALL_FAIL = ['moved', 'moved', 'double'];
+const GOOD = ['good', 'moved', 'double'];
+const stoppedAfter = ({ s, r }, posts, text) => {
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(s.provider.posts.length, posts, `${posts} image request(s) reached the provider`);
+  if (text) assert.match(JSON.stringify(r.error), text);
+};
+
+test('commercial V1, transient 429 THEN success: ONE billing-safe retry inside the EUR 0.25 envelope, a finished image', SLOW, async () => {
+  const x = await runPipe({ plan: [{ status: 429, code: 'Throttling.RateQuota' }, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY });
+  assert.equal(x.r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(x.r.error)); assert.equal(x.s.provider.posts.length, 2);
+  const b = x.s.budget.snapshot(); assert.ok(b.reserved_eur + b.settled_eur <= 0.25, JSON.stringify(b)); assert.ok(b.reserved_eur > 0, 'the failed call stays counted (held) even though billing is unlikely');
+  assert.deepEqual(pngSize(readFileSync(x.r.proposals[0].image)), { w: 1080, h: 1350 }); assert.equal(x.r.proposals[0].technical_quality.product_fidelity.pass, true);
+});
+
+test('commercial V1, retry is OFF unless enabled; and NEVER for a timeout, a 504, a dropped request or a quota/overdue 429 (generation may have been billed)', SLOW, async () => {
+  stoppedAfter(await runPipe({ plan: [{ status: 429, code: 'Throttling.RateQuota' }], limits: LIMITS, sceneOpts: { maxImageCalls: 2 } }), 1, /Throttling\.RateQuota/);
+  for (const [step, code] of [[{ abort: true }, /TIMEOUT/], [{ status: 504 }, /HTTP_504/], [{ status: 429, code: 'Throttling.AllocationQuota' }, /AllocationQuota/], [{ status: 429, code: 'PostpaidBillOverdue' }, /Overdue/]]) {
+    stoppedAfter(await runPipe({ plan: [step, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY }), 1, code);
+  }
+});
+
+test('commercial V1, a retry that fails again is not a loop: exactly two requests, then a stop', SLOW, async () => {
+  stoppedAfter(await runPipe({ plan: [{ status: 503 }, { status: 503 }, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY }), 2, /HTTP_503/);
+});
+
+test('commercial V1, ALL variants rejected, budget allows: ONE regeneration (another seed, the SAME checks), a finished image', SLOW, async () => {
+  const x = await runPipe({ plan: [{ answer: ALL_FAIL }, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY });
+  assert.equal(x.r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(x.r.error)); assert.equal(x.s.provider.posts.length, 2);
+  assert.notEqual(x.s.provider.posts[0].body.parameters.seed, x.s.provider.posts[1].body.parameters.seed, 'a fresh sample, not the same request again');
+  const b = x.s.budget.snapshot(); assert.ok(b.reserved_eur + b.settled_eur <= 0.25 && b.images === 6, JSON.stringify(b));
+  const p = x.r.proposals[0]; assert.equal(p.technical_quality.product_fidelity.pass, true);
+  assert.ok(readdirSync(dirname(p.image)).some((n) => n.startsWith('regen1_scene_v')), 'the second round is kept on disk as evidence');
+});
+
+test('commercial V1, regeneration is bounded: both rounds rejected -> exactly TWO paid calls; budget too low -> no second call; local measure failure -> no purchase; default -> none', SLOW, async () => {
+  stoppedAfter(await runPipe({ plan: [{ answer: ALL_FAIL }, { answer: ALL_FAIL }, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY }), 2, /SCENE_NO_VARIANT_PASSED/);
+  stoppedAfter(await runPipe({ plan: [{ answer: ALL_FAIL }, { answer: GOOD }], limits: { maxSpendEur: 0.15, maxImages: 6 }, sceneOpts: RETRY }), 1, /BUDGET_EXCEEDED/);
+  const exec = (bin, args, opts) => (String(args[0]).endsWith('scene_check.py') ? Promise.reject(new Error('measure unavailable')) : __run(bin, args, opts));
+  stoppedAfter(await runPipe({ plan: [{ answer: GOOD }, { answer: GOOD }], limits: LIMITS, sceneOpts: RETRY, exec }), 1, /SCENE_NO_VARIANT_PASSED/);
+  stoppedAfter(await runPipe({ plan: [{ answer: ALL_FAIL }, { answer: GOOD }], limits: LIMITS }), 1, /SCENE_NO_VARIANT_PASSED/);
+});
+
+// ---- the job layer around the real pipeline
+function jobWorld(opts = {}) {
+  const photo = syntheticPhoto(); const root = mkdtempSync(join(tmpdir(), 'job-root-')); const builds = [];
+  const ledger = __ledger({ store: __memStore() });
+  const runner = createCreatorRunner({ build: async ({ job, budget, workdir }) => { const s = setup({ photo, budget, workdir, ...opts }); builds.push(s); return { input: { ...s.input, photoPath: job.request.photo_path }, ports: s.ports, engines: s.engines }; } });
+  const service = createJobService({ jobs: __memStore(), credits: ledger, runner, root });
+  const request = (over = {}) => ({ category: 'TUMBLER', locale: 'fr', objective: 'Donner envie aux habitants de Namur de découvrir la gourde noire chez HABB', run_input: { product: GOURDE.product }, photo_path: photo.path, ...over });
+  return { service, ledger, builds, request, submit: (key = 'k1', over = {}) => service.submit({ tenant: 'habb', idempotency_key: key, request: request(over) }) };
+}
+const deliveredJob = (j) => {
+  assert.equal(j.state, 'DELIVERED', JSON.stringify(j.failure)); assert.equal(j.credit_state, 'COMMITTED'); assert.deepEqual([j.deliverable.width, j.deliverable.height], [1080, 1350]); assert.equal(j.deliverable.fidelity.pass, true);
+  assert.deepEqual(pngSize(readFileSync(j.deliverable.image_path)), { w: 1080, h: 1350 }); assert.ok(j.cost.spent_eur <= __POLICY.max_cost_eur, `spent ${j.cost.spent_eur}`);
+};
+
+test('job e2e, completion: request -> durable job -> REAL pipeline -> compliant 1080x1350 deliverable -> credit committed once', SLOW, async () => {
+  const w = jobWorld({ limits: LIMITS, sceneOpts: RETRY }); await w.ledger.grant('habb', 2);
+  const job = await w.submit(); const done = await w.service.execute(job.job_id);
+  deliveredJob(done); assert.deepEqual(await w.ledger.summary('habb'), { balance: 1, available: 1, held: 0 }); assert.equal(w.builds[0].provider.posts.length, 1);
+  assert.ok(readFileSync(`${done.attempts[0].workdir}/trace.json`, 'utf8').includes('PROPOSALS_READY_FOR_OWNER'), 'the trace of the run is kept with the job');
+});
+
+test('job e2e, recovery: a transient provider error is retried once, all-variants-rejected is regenerated once; both deliver inside EUR 0.25 and charge one credit', SLOW, async () => {
+  for (const plan of [[{ status: 429, code: 'Throttling.RateQuota' }, { answer: GOOD }], [{ answer: ALL_FAIL }, { answer: GOOD }]]) {
+    const w = jobWorld({ plan, limits: LIMITS, sceneOpts: RETRY }); await w.ledger.grant('habb', 1);
+    const done = await w.service.execute((await w.submit()).job_id);
+    deliveredJob(done); assert.equal(done.attempts.length, 1); assert.equal(w.builds[0].provider.posts.length, 2); assert.equal((await w.ledger.summary('habb')).balance, 0);
+  }
+});
+
+test('job e2e, failure: every variant rejected twice -> FAILED (quality), credit released, cost within EUR 0.25, no third paid call, no extra attempt, input kept', SLOW, async () => {
+  const w = jobWorld({ plan: [{ answer: ALL_FAIL }, { answer: ALL_FAIL }], limits: LIMITS, sceneOpts: RETRY }); await w.ledger.grant('habb', 1);
+  const failed = await w.service.execute((await w.submit()).job_id);
+  assert.equal(failed.state, 'FAILED'); assert.equal(failed.failure.category, 'QUALITY'); assert.equal(failed.credit_state, 'RELEASED'); assert.deepEqual(await w.ledger.summary('habb'), { balance: 1, available: 1, held: 0 });
+  assert.equal(w.builds.length, 1, 'the remaining budget cannot cover another attempt'); assert.equal(w.builds[0].provider.posts.length, 2); assert.ok(failed.cost.spent_eur > 0.2 && failed.cost.spent_eur <= 0.25, String(failed.cost.spent_eur));
+  assert.match(failed.customer_message, /Aucun crédit/); assert.equal(readFileSync(failed.request.photo_path).length, failed.request.photo_bytes);
+  await assert.rejects(w.service.retry(failed.job_id), (e) => e.code === 'JOB_BUDGET_EXHAUSTED');
+});
+
+test('job e2e, duplicates: ten identical submissions and five parallel executions of the real pipeline reach the image provider ONCE and charge ONE credit', SLOW, async () => {
+  const w = jobWorld({ limits: LIMITS, sceneOpts: RETRY }); await w.ledger.grant('habb', 3);
+  const jobs = await Promise.all(Array.from({ length: 10 }, () => w.submit('dup')));
+  assert.equal(new Set(jobs.map((j) => j.job_id)).size, 1);
+  const outs = await Promise.all(Array.from({ length: 5 }, () => w.service.execute(jobs[0].job_id)));
+  outs.forEach(deliveredJob); assert.equal(w.builds.length, 1); assert.equal(w.builds[0].provider.posts.length, 1); assert.equal((await w.ledger.summary('habb')).balance, 2);
 });
