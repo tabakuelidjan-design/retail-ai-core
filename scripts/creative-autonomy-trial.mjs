@@ -121,7 +121,9 @@ const MAX_REPAIR_CALLS = 2;
 // hard rules (60 characters, 8 words, ...). Nordla only CHOOSES among the model's own candidates; part of what the owner authorises; 0 = none.
 const MAX_HEADLINE_CALLS = 1; // one: two such calls would push the provable worst case 0.007 EUR above the 0.50 EUR ceiling (the owner may raise the ceiling to about 0.55 for two)
 // the call cap equals the worst case shown to the owner: 9 planned calls + every authorised repair (protocol re-asks included)
-const IDEATION_LIMITS = { mode: 'IDEATION_ONLY', max_spend_eur: TRIAL_LIMITS.max_spend_eur, max_text_calls_per_product: 9 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: 0, max_output_tokens_per_text_call: TRIAL_LIMITS.max_output_tokens_per_text_call, images_sent: 0, attempts: 1 };
+// the text-only rehearsal's ceiling: just above its provable worst case (every call at its caps, ledger prices) instead of the 1.5 EUR of a full trial; the real cost is a few cents
+const IDEATION_CEILING_EUR = 0.6;
+const IDEATION_LIMITS = { mode: 'IDEATION_ONLY', max_spend_eur: IDEATION_CEILING_EUR, max_text_calls_per_product: 9 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: 0, max_output_tokens_per_text_call: TRIAL_LIMITS.max_output_tokens_per_text_call, images_sent: 0, attempts: 1 };
 // the code that a live attempt would execute is part of the plan (CRLF-normalised: same fingerprint on Windows and Linux)
 const CODE = codeFingerprint();
 // SCENE: FRAME, IDEATE, SELECT, then ART_DIRECT + STAGE of the selected concept only (5 calls) + the authorised repairs; ONE critique; ONE image edit with n variants.
@@ -243,7 +245,7 @@ const PNG_1080x1350 = Buffer.alloc(24); PNG_1080x1350.set([0x89, 0x50, 0x4e, 0x4
 // the scene's image call: n variants + the reference image, at the Frankfurt list price (USD); the ledger counts USD = EUR, the estimate converts at 0.92
 const imageUsd = scene ? priceImagesEur({ n: SCENE_TRIAL.image.variants, size: '1080x1350', usdToEur: 1, inputImages: SCENE_TRIAL.image.reference_images }) : 0;
 const provableMax = Math.round((calls.reduce((n, c) => n + worstCaseCallEur({ texts: ['x'.repeat(c.input_bytes ?? c.input_chars * 2)], images: c.images ? [PNG_1080x1350] : [], maxOutputTokens: c.kind === 'VISION' ? VISION_MAX_TOKENS : (c.max_output_tokens ?? BRAIN_PORT_LIMITS.max_output_tokens), usdToEur: 1 }).eur, 0) + imageUsd) * 10000) / 10000;
-const ceiling = scene ? SCENE_TRIAL.max_spend_eur : TRIAL_LIMITS.max_spend_eur;
+const ceiling = scene ? SCENE_TRIAL.max_spend_eur : ideation ? IDEATION_CEILING_EUR : TRIAL_LIMITS.max_spend_eur;
 const plan = {
   plan_id: planId, code_sha256: CODE.code_sha256, code_files: CODE.files, attempt_registry: registryDir, runtime_injections: limits.runtime_injections.length, objective: P.objective, mode: ideation ? 'IDEATION_ONLY (texte seulement, aucune image, PAS une production visuelle)' : scene ? 'SCENE_AROUND_PRODUCT (concept sélectionné par Nordla, une scène générée autour du vrai produit, pixels authentiques restaurés)' : 'FULL', product: productKey, model, scope, region: 'eu-central-1', photo_sha256: photoSha, photo_rights: rights,
   ...(scene ? { image: { ...SCENE_TRIAL.image, workspace: env.ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID ? 'DEDICATED_IMAGE_WORKSPACE' : 'SAME_WORKSPACE_AS_TEXT' } } : {}),

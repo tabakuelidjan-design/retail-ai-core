@@ -116,3 +116,15 @@ test('the scene trial plan authorises exactly ONE dedicated headline call, sizes
   assert.equal(plan.money.CEILING_application_eur, 0.5); assert.equal(plan.money.CEILING_provable_max_fits, true); assert.ok(plan.money.CEILING_provable_max_ledger_eur <= 0.5, String(plan.money.CEILING_provable_max_ledger_eur));
   assert.ok(plan.money.ESTIMATE_worst_case_eur < 0.2 && plan.money.ESTIMATE_expected_eur < 0.15, JSON.stringify(plan.money));
 });
+
+test('the text-only rehearsal plan: no photo, no image, 12 text calls with ONE headline call, a ceiling just above its provable worst case, and a real cost of a few cents', () => {
+  const work = mkdtempSync(join(tmpdir(), 'plan-rehearsal-'));
+  const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ALIBABA_|NORDLA_)/.test(k)) delete env[k]; delete env.NODE_OPTIONS;
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/creative-autonomy-trial.mjs'), '--plan', '--ideation', '--out', join(work, 'out'), '--product', 'batterie-noire'], { env, cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr.slice(0, 400));
+  const plan = JSON.parse(r.stdout);
+  assert.match(plan.mode, /^IDEATION_ONLY/); assert.equal(plan.limits.max_vision_calls_per_product, 0); assert.equal(plan.image, undefined, 'no image is part of this plan');
+  assert.equal(plan.limits.max_text_calls_per_product, 12); assert.equal(plan.limits.max_headline_calls, 1); assert.equal(plan.limits.max_repair_calls, 2);
+  assert.equal(plan.limits.max_spend_eur, 0.6); assert.equal(plan.money.CEILING_application_eur, 0.6); assert.equal(plan.money.CEILING_provable_max_fits, true);
+  assert.ok(plan.money.CEILING_provable_max_ledger_eur <= 0.6 && plan.money.ESTIMATE_worst_case_eur < 0.1 && plan.money.ESTIMATE_expected_eur < 0.05, JSON.stringify(plan.money));
+});
