@@ -136,7 +136,10 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       if (req.method === 'GET' && STATIC[p]) { const [base, file, type] = STATIC[p]; return send(res, 200, type, await readFile(new URL(file, base))); }
       if (req.method === 'GET') { const shared = await readNordlaShared(p); if (shared) return send(res, 200, shared.type, shared.body); }
       if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, live_provider: false, auto_publish: false, tenant: tenantName });
-      if (req.method === 'GET' && p === '/api/creator/products') return json(res, 200, { products: await catalog() });
+      if (req.method === 'GET' && p === '/api/creator/products') {
+        let products; try { products = await catalog(); } catch (e) { return json(res, 503, { error: { code: e?.code === 'CATALOG_UNAVAILABLE' ? 'CATALOG_UNAVAILABLE' : 'CATALOG_FAILED' } }); } // no stack, no provider message
+        return json(res, 200, { products });
+      }
       if (req.method === 'GET' && p === '/api/creator/creations') return json(res, 200, { creations: [...creations.values()].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(view) });
       if (req.method === 'POST' && p === '/api/creator/creations') {
         const b = await readJson(req);
