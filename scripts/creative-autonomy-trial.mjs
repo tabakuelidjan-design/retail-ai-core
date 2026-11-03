@@ -37,6 +37,7 @@ import { assessScopedExternalMediaUse } from '../src/marketing-creative/alibaba/
 import { FileOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
 import { IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID } from '../src/marketing-creative/alibaba/qwen-image-edit.js';
 import { normalizeConceptSet } from '../src/creative-brain/concept.js';
+import { checkLocalEnvironment, defaultPython } from '../src/creative-autonomy/local-environment.js';
 // SIZING ONLY: generic invented answers of the test world, used to measure prompt sizes. They never reach the owner.
 import { frameAnswer, CONCEPTS, artDirectionAnswer, evaluationsAnswer } from '../test/creative-brain-world.js';
 import { loadMerchantCreativeBrand as __loadBrand, resolveBrandProfile as __resolveProfile, artDirectionHintFor as __hintFor } from '../src/creative-autonomy/brand-profile.js';
@@ -161,6 +162,12 @@ function preflight() {
   ok(`${model} servi en périmètre ${scope} à Francfort`, modelAllowedInScope(model, scope), FRANKFURT_CATALOGUE.models[model]?.note ?? 'modèle inconnu du catalogue');
   let cfgError = null; try { loadAlibabaCreativeConfig(env); } catch (e) { cfgError = e.message; }
   ok('modèle accepté par le lane Alibaba', !cfgError, cfgError ?? 'accepté');
+  // the LOCAL engines (Python + numpy / Pillow / scipy / fonts; Blender only off the scene path): proven here, offline, BEFORE any provider request and BEFORE the one-attempt lock
+  if (!ideation) {
+    const local = checkLocalEnvironment({ python: defaultPython(env), env, needsBlender: !scene });
+    for (const c of local.checks) if (!c.pass) ok(`moteurs locaux : ${c.name}`, false, c.detail);
+    if (local.ok) ok('moteurs locaux Python (numpy, Pillow, scipy, polices, scripts, calcul)', true, `${local.executable} (${local.version})`);
+  }
   if (!ideation) ok('droits de la photo', rights === 'OWNER_CONFIRMED', rights === 'OWNER_CONFIRMED' ? 'confirmés par le propriétaire' : `${rights} : aucune image ne part, aucun essai`);
   if (!ideation && !scene) ok('autorisation média (photo + rendus dérivés)', Boolean(env.NORDLA_MEDIA_AUTHORIZATION_FILE), env.NORDLA_MEDIA_AUTHORIZATION_FILE ? 'fichier présent' : 'absente : le critique visuel restera non connecté');
   if (scene) {
