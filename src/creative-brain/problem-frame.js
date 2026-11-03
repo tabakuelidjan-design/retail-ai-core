@@ -20,8 +20,8 @@ export const MAY_CHANGE = Object.freeze({
 const MODEL_FIELDS = ['what_we_show', 'audience', 'understood_immediately', 'felt', 'remembered', 'commercial_objective', 'occasion_context', 'generic_risks', 'distinctive_levers', 'rationale'];
 /** The model's part of a frame: the contract the answer is validated against AND the contract the instruction states. */
 export const FRAME_SPEC = obj({
-  what_we_show: text(), audience: text(), understood_immediately: text(), felt: text(), remembered: text(), commercial_objective: text(), occasion_context: text(),
-  generic_risks: list(text({ max: 200 }), { min: 1, max: 5 }), distinctive_levers: list(text({ max: 200 }), { min: 1, max: 5 }), rationale: text(),
+  what_we_show: text({ fit: true }), audience: text({ fit: true }), understood_immediately: text({ fit: true }), felt: text({ fit: true }), remembered: text({ fit: true }), commercial_objective: text({ fit: true }), occasion_context: text({ fit: true }),
+  generic_risks: list(text({ max: 200, fit: true }), { min: 1, max: 5, fit: true }), distinctive_levers: list(text({ max: 200, fit: true }), { min: 1, max: 5, fit: true }), rationale: text({ fit: true }),
 });
 // What the brief may simply not say. An audience, a commercial objective and an occasion are FACTS of the brief; a framer that is forced to state them invents them. When the brief does not give one, the honest value
 // is UNKNOWN (a later stage and the person see it as unknown). The other fields are the framer's own judgment or are derived from what the brief does give, so they are always stated.

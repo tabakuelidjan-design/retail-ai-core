@@ -20,9 +20,10 @@ const MODEL_KEYS = ['central_idea', 'visual_metaphor', 'story', 'emotional_inten
 const CONCEPT_KEYS = ['concept_id', ...MODEL_KEYS];
 /** One concept as a model states it: the contract the answer is validated against AND the contract the instruction states. */
 export const CONCEPT_SPEC = obj({
-  central_idea: text(), visual_metaphor: text(), story: text(), emotional_intent: text(), product_role: word(CONCEPT_PRODUCT_ROLE), message_role: word(MESSAGE_ROLE),
-  memory_hook: text(), distinctiveness_reason: text(), risks: list(text({ max: 200 }), { min: 1, max: 4 }),
+  central_idea: text({ fit: true }), visual_metaphor: text({ fit: true }), story: text({ fit: true }), emotional_intent: text({ fit: true }), product_role: word(CONCEPT_PRODUCT_ROLE), message_role: word(MESSAGE_ROLE),
+  memory_hook: text({ fit: true }), distinctiveness_reason: text({ fit: true }), risks: list(text({ max: 200, fit: true }), { min: 1, max: 4, fit: true }),
 });
+// a round holds EXACTLY the number asked: more or fewer concepts is a real contract failure (BB-10), never silently cut
 export const conceptsAnswerSpec = (count = { min: 3, max: 5 }) => obj({ concepts: list(CONCEPT_SPEC, { min: count.min, max: count.max }) });
 export const CONCEPT_COUNT = Object.freeze({ min: 3, max: 5 });
 

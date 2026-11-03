@@ -1,0 +1,9 @@
+# Python dependencies of the LOCAL Creator engines (scripts/creative-autonomy/*.py: examine_product, scene_plate, scene_check, compose_stage).
+# Install into the interpreter the engines will use (NORDLA_PYTHON, else python / python3):
+#   <that python> -m pip install -r requirements-creator.txt
+# Check it without any network call or cost:  node scripts/check-creator-environment.mjs
+# Python 3.10+ (tested on 3.13 and 3.14). These versions are the ones the creative and creator test suites (1154 tests) ran on.
+# render_stage.py (non-scene path only) additionally needs Blender's own Python with bpy; it is not a pip dependency of this file.
+numpy==2.5.3
+Pillow==12.3.0
+scipy==1.18.1

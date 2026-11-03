@@ -12,7 +12,16 @@ import {
 //   SELECT          one concept clearly stands above the others and meets the bar
 //   REFINE_CONCEPT  the best concept is promising but not yet strong enough: refine it before production
 //   REJECT_CONCEPT  every concept fails a decisive criterion
-//   NO_CLEAR_WINNER several concepts stand and none dominates: the round is not decided
+//   NO_CLEAR_WINNER kept for stored rounds only: Nordla no longer ENDS a round on a tie (see TIE-BREAK below), so selectConcept never returns it
+//
+// TIE-BREAK (after the fifth real attempt, trial-aeb232c41a2aec70, stopped with two concepts that both MET the bar and neither dominated the other). A tie among concepts that
+// are ALL eligible is a creative preference, not a safety condition, so it must not end production. Nordla orders the eligible concepts with fixed, explainable rules and takes
+// the first. The eligibility itself (decideConcept) is untouched: a concept below the bar is never brought in to "force a winner", and a tie is only ever broken inside the
+// group of the best decision (SELECT before REFINE_CONCEPT), never across groups. The rules, in order, over the words of the evaluation (no score, no weight):
+//   1 MORE_CRITERIA_MET     more criteria judged MEETS
+//   2 FEWER_FAILURES        fewer criteria judged FAILS
+//   3 PRIORITY_CRITERIA     the first criterion, in TIE_PRIORITY order, on which one concept is judged better than the other
+//   4 STABLE_ORDER          the smaller concept_id (a content hash: reproducible, with no creative meaning). Reached only when the two evaluations are word for word equal.
 
 export const CRITERION = Object.freeze({
   CONCEPT_STRENGTH: 'CONCEPT_STRENGTH',
@@ -52,6 +61,9 @@ const JUDGEABLE_BLOCKING = Object.freeze(BLOCKING.filter((c) => c !== CRITERION.
 const DECISIVE_CREATIVE = Object.freeze([CRITERION.CONCEPT_STRENGTH, CRITERION.DISTINCTIVENESS, CRITERION.GENERIC_RISK]);
 const MAX_PARTIAL_TO_SELECT = 2;
 const RANK = Object.freeze({ MEETS: 2, PARTIAL: 1, FAILS: 0, NOT_ASSESSED: 0 });
+// what matters first when two eligible concepts are otherwise level: that the real product can carry the image, then what the image is for, then what makes it memorable
+export const TIE_PRIORITY = Object.freeze([CRITERION.FEASIBILITY, CRITERION.PRODUCT_RELATIONSHIP, CRITERION.RELEVANCE_TO_BRIEF, CRITERION.GENERIC_RISK, CRITERION.DISTINCTIVENESS,
+  CRITERION.CONCEPT_STRENGTH, CRITERION.COMMERCIAL_CLARITY, CRITERION.BRAND_COMPATIBILITY, CRITERION.EMOTIONAL_RESONANCE, CRITERION.NARRATIVE_COHESION]);
 
 /** The judgment of one concept: every criterion exactly once, in words, with evidence. */
 export function normalizeEvaluation(raw, where = 'evaluation') {
@@ -73,7 +85,7 @@ export function normalizeEvaluation(raw, where = 'evaluation') {
 }
 
 /** One concept's judgment as a model states it: the contract the answer is validated against AND the contract the instruction states. */
-export const CRITERION_JUDGMENT_SPEC = obj({ criterion: word(CRITERION), outcome: word(OUTCOME), evidence: text({ max: 240 }), refinement: text({ min: 8, max: 240 }) }, { optional: ['evidence', 'refinement'] });
+export const CRITERION_JUDGMENT_SPEC = obj({ criterion: word(CRITERION), outcome: word(OUTCOME), evidence: text({ max: 240, fit: true }), refinement: text({ min: 8, max: 240, fit: true }) }, { optional: ['evidence', 'refinement'] });
 export const EVALUATION_SPEC = obj({ concept_id: text({ max: 80 }), criteria: list(CRITERION_JUDGMENT_SPEC, { min: 0, max: CRITERIA.length }) });
 export const evaluationsAnswerSpec = (count) => obj({ evaluations: list(EVALUATION_SPEC, { min: 1, max: count }) });
 export const EVIDENCE_MIN = 12;
@@ -113,6 +125,34 @@ export function dominates(a, b) {
   return better;
 }
 
+const countOf = (evaluation, outcome) => evaluation.criteria.filter((c) => c.outcome === outcome).length;
+/** a before b: the first rule that tells them apart, or null when the two evaluations are level on rules 1-3. Returns { winner: 'a'|'b', rule, detail } or null. */
+function compareEligible(a, b) {
+  const meetsA = countOf(a, OUTCOME.MEETS); const meetsB = countOf(b, OUTCOME.MEETS);
+  if (meetsA !== meetsB) return { winner: meetsA > meetsB ? 'a' : 'b', rule: 'MORE_CRITERIA_MET', detail: `${Math.max(meetsA, meetsB)} against ${Math.min(meetsA, meetsB)} criteria judged MEETS` };
+  const failA = countOf(a, OUTCOME.FAILS); const failB = countOf(b, OUTCOME.FAILS);
+  if (failA !== failB) return { winner: failA < failB ? 'a' : 'b', rule: 'FEWER_FAILURES', detail: `${Math.min(failA, failB)} against ${Math.max(failA, failB)} criteria judged FAILS` };
+  for (const criterion of TIE_PRIORITY) {
+    const x = rankOf(a, criterion); const y = rankOf(b, criterion);
+    if (x !== y) return { winner: x > y ? 'a' : 'b', rule: 'PRIORITY_CRITERIA', detail: `${criterion} is judged better (${x > y ? outcomeOf(a, criterion) : outcomeOf(b, criterion)} against ${x > y ? outcomeOf(b, criterion) : outcomeOf(a, criterion)})` };
+  }
+  return null;
+}
+/**
+ * The eligible concepts in the order Nordla prefers them, and why the first one beats the next. A concept that dominates another is always ahead of it (dominance implies rules 1-3 never
+ * rank it behind), so a clear winner stays the winner; the rules only decide what dominance leaves open.
+ */
+export function orderEligible(candidates, evaluations) {
+  const compare = (idA, idB) => {
+    const r = compareEligible(evaluations.get(idA), evaluations.get(idB));
+    if (r) return r.winner === 'a' ? -1 : 1;
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
+  };
+  const order = [...candidates].sort(compare);
+  const steps = order.slice(1).map((id, i) => { const r = compareEligible(evaluations.get(order[i]), evaluations.get(id)); return { ahead: order[i], behind: id, rule: r ? r.rule : 'STABLE_ORDER', detail: r ? r.detail : 'the evaluations are word for word equal: the smaller concept_id goes first' }; });
+  return { order, steps };
+}
+
 function unique(candidates, evaluations) {
   const nonDominated = candidates.filter((a) => !candidates.some((b) => b !== a && dominates(evaluations.get(b), evaluations.get(a))));
   return nonDominated.length === 1 ? nonDominated[0] : null;
@@ -135,17 +175,25 @@ export function selectConcept({ concepts, evaluations }) {
   const ofDecision = (d) => decisions.filter((x) => x.decision === d).map((x) => x.concept_id);
   const selectable = ofDecision(DECISION.SELECT);
   const refinable = ofDecision(DECISION.REFINE_CONCEPT);
-  let outcome; let conceptId = null; let reasons;
+  let outcome; let conceptId = null; let reasons; let order = []; let tieBreak = null;
+  const settle = (group, decided, undecided) => {
+    const ordered = orderEligible(group, byId);
+    const clear = unique(group, byId);
+    // a concept that dominates all the others (as good everywhere, better somewhere) is the winner whatever the tie-break rules would say: dominance is decided first, as before
+    order = clear ? [clear, ...ordered.order.filter((id) => id !== clear)] : ordered.order; conceptId = order[0];
+    if (clear) return [decided];
+    tieBreak = { tied: group.filter((id) => !group.some((other) => other !== id && dominates(byId.get(other), byId.get(id)))), decided_by: ordered.steps };
+    return [undecided];
+  };
   if (selectable.length) {
-    conceptId = unique(selectable, byId);
-    outcome = conceptId ? SELECTION.SELECT : SELECTION.NO_CLEAR_WINNER;
-    reasons = [conceptId ? 'ONE_CONCEPT_MEETS_THE_BAR_AND_IS_NOT_DOMINATED' : 'SEVERAL_CONCEPTS_MEET_THE_BAR_AND_NONE_DOMINATES'];
+    outcome = SELECTION.SELECT;
+    reasons = settle(selectable, 'ONE_CONCEPT_MEETS_THE_BAR_AND_IS_NOT_DOMINATED', 'SEVERAL_CONCEPTS_MEET_THE_BAR_NONE_DOMINATES_TIE_BROKEN_BY_FIXED_RULES');
   } else if (refinable.length) {
-    conceptId = unique(refinable, byId);
-    outcome = conceptId ? SELECTION.REFINE_CONCEPT : SELECTION.NO_CLEAR_WINNER;
-    reasons = [conceptId ? 'THE_BEST_CONCEPT_IS_PROMISING_BUT_NOT_YET_STRONG_ENOUGH' : 'SEVERAL_CONCEPTS_NEED_REFINEMENT_AND_NONE_DOMINATES'];
+    outcome = SELECTION.REFINE_CONCEPT;
+    reasons = settle(refinable, 'THE_BEST_CONCEPT_IS_PROMISING_BUT_NOT_YET_STRONG_ENOUGH', 'SEVERAL_CONCEPTS_NEED_REFINEMENT_NONE_DOMINATES_TIE_BROKEN_BY_FIXED_RULES');
   } else { outcome = SELECTION.REJECT_CONCEPT; reasons = ['EVERY_CONCEPT_FAILS_A_DECISIVE_CRITERION']; }
-  return deepFreeze({ outcome, concept_id: conceptId, decisions, reasons });
+  // order: the eligible concepts of the winning group, best first (the run may fall back to the next one if the first cannot be art-directed); never a concept of a lower decision
+  return deepFreeze({ outcome, concept_id: conceptId, decisions, reasons, order, tie_break: tieBreak });
 }
 
 export function buildEvaluationInstruction({ frame, concepts }) {
