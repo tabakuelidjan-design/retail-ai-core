@@ -85,7 +85,7 @@ export function normalizeEvaluation(raw, where = 'evaluation') {
 }
 
 /** One concept's judgment as a model states it: the contract the answer is validated against AND the contract the instruction states. */
-export const CRITERION_JUDGMENT_SPEC = obj({ criterion: word(CRITERION), outcome: word(OUTCOME), evidence: text({ max: 240 }), refinement: text({ min: 8, max: 240 }) }, { optional: ['evidence', 'refinement'] });
+export const CRITERION_JUDGMENT_SPEC = obj({ criterion: word(CRITERION), outcome: word(OUTCOME), evidence: text({ max: 240, fit: true }), refinement: text({ min: 8, max: 240, fit: true }) }, { optional: ['evidence', 'refinement'] });
 export const EVALUATION_SPEC = obj({ concept_id: text({ max: 80 }), criteria: list(CRITERION_JUDGMENT_SPEC, { min: 0, max: CRITERIA.length }) });
 export const evaluationsAnswerSpec = (count) => obj({ evaluations: list(EVALUATION_SPEC, { min: 1, max: count }) });
 export const EVIDENCE_MIN = 12;

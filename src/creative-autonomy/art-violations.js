@@ -52,6 +52,8 @@ const correction = (issue, concept) => {
   switch (issue.rule) {
     case 'PRODUCT_VOCABULARY': return `remove ${quoted(issue.words ?? [])} and any synonym: the real product is placed by Nordla and is never named or described (nor a device, a phone or a part of the product); say only what is seen around it`;
     case 'REASON_IN_THE_CONCEPT': return `write this reason in the SAME language as the concept and include at least one of these words of the concept: ${(concept ? conceptAnchorWords(concept) : []).join(', ')}`;
+    case 'PROP_WITHOUT_REASON': return `write this reason in the SAME language as the concept and include at least one of these words of the concept: ${(concept ? conceptAnchorWords(concept) : []).join(', ')}`;
+    case 'HEADLINE_TOO_LONG': return 'rewrite the headline with the same idea in the same language in at most eight words and 60 characters';
     case 'BRAND_FORBIDDEN_DECOR': return `remove ${quoted(issue.words ?? [])}: the merchant forbids it`;
     case 'INVENTED_CAPABILITY': return `remove the claim(s) ${(issue.capabilities ?? []).join(', ')}: the verified facts do not state them`;
     default: return issue.message;

@@ -31,6 +31,7 @@ import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, co
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
+import { collectStageViolations } from './stage-violations.js';
 import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
 
@@ -438,7 +439,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts });
         assertStageGuard(s, facts, profile);
         return { outcome: 'STAGED', detail: s, value: s };
-      });
+      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }));
       progress.stages[cid] = stage;
       } catch (error) {
         // FALLBACK, before any image: a concept whose art direction or stage the contract refuses (after the one authorised repair) does not end production while another ELIGIBLE concept exists.

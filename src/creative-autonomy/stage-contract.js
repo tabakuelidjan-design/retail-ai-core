@@ -9,6 +9,7 @@
 // its forbidden visual elements and its brand tones. Every prop carries a reason that must be argued in the concept.
 import { list, obj, renderContract, renderRules, text, validateSpec, word } from '../creative-brain/contract.js';
 import { conceptualWords } from '../creative-brain/concept.js';
+import { conceptAnchorWords } from '../creative-brain/art-direction.js';
 import { principlesAsText, principlesFor, REASONING_STAGE } from '../creative-brain/knowledge.js';
 import { askAndNormalize } from '../creative-brain/model-port.js';
 import { BRAIN_ERROR, deepFreeze, deriveId, fail } from '../creative-brain/validation.js';
@@ -31,8 +32,8 @@ export const PLACEMENT = V('BEHIND', 'BESIDE_LEFT', 'BESIDE_RIGHT', 'FOREGROUND_
 export const TEXT_PLACEMENT = V('TOP_LEFT', 'TOP_RIGHT', 'LEFT_COLUMN', 'RIGHT_COLUMN', 'BOTTOM_LEFT', 'BOTTOM_RIGHT');
 export const YES_NO = V('YES', 'NO');
 
-const LIGHT = obj({ kind: word(LIGHT_KIND), side: word(SIDE), intensity: word(LEVEL), temperature: word(TEMPERATURE), purpose: text({ max: 160 }) });
-const PROP = obj({ shape: word(SHAPE), material: word(MATERIAL), placement: word(PLACEMENT), scale: word(LEVEL), word: text({ max: 14 }), reason: text({ max: 220 }) }, { optional: ['word'] });
+const LIGHT = obj({ kind: word(LIGHT_KIND), side: word(SIDE), intensity: word(LEVEL), temperature: word(TEMPERATURE), purpose: text({ max: 160, fit: true }) });
+const PROP = obj({ shape: word(SHAPE), material: word(MATERIAL), placement: word(PLACEMENT), scale: word(LEVEL), word: text({ max: 14 }), reason: text({ max: 220, fit: true }) }, { optional: ['word'] });
 
 export const STAGE_SPEC = obj({
   backdrop: word(BACKDROP), backdrop_tone: word(TONE), floor_finish: word(FLOOR),
@@ -40,9 +41,9 @@ export const STAGE_SPEC = obj({
   camera: obj({ height: word(CAMERA_HEIGHT), framing: word(FRAMING), product_position: word(POSITION) }),
   props: list(PROP, { min: 0, max: 4 }),
   headline: text({ max: 60 }), text_placement: word(TEXT_PLACEMENT), show_price: word(YES_NO),
-  rationale: text({ max: 300 }),
+  rationale: text({ max: 300, fit: true }),
   // the model's own report of what the concept or art direction asked for and this closed vocabulary could not express: the evidence of the grammar's limits
-  wanted_but_not_available: list(text({ max: 200 }), { min: 0, max: 5 }),
+  wanted_but_not_available: list(text({ max: 200, fit: true }), { min: 0, max: 5, fit: true }),
 }, { optional: ['wanted_but_not_available'] });
 
 const PERSONALISATION_WORDS = /(personnalis|grav|ton nom|votre nom|prénom|prenom|initiales|custom|engrav|monogram|à ton image|imprimé pour)/i;
@@ -166,7 +167,9 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
     ...(profile.forbidden_decor.length ? [`${profile.brand_name ?? 'The merchant'}'s forbidden visual elements: ${profile.forbidden_decor_summary ?? ''} None of these words may appear: ${profile.forbidden_decor.join(', ')}.`] : []),
     `The merchant's own palette tones you may use: ${Object.keys(profile.tone_words).length ? Object.entries(profile.tone_words).map(([k, w]) => `${k} (${w})`).join(', ') : 'none (do not use BRAND_* tones or materials)'}.`,
     `The headline is YOUR proposal: it will be shown to the owner for approval. Write it in ${profile.language ?? 'the language of the brief'}.`,
-    'rationale: ONE concise sentence of about 180 to 220 characters (the contract refuses more than 300). Say why this set serves the concept; do not list the choices again.',
+    'rationale: ONE concise sentence of about 180 to 220 characters (the limit is 300; a longer text is cut back to its last whole clause, so put the essential point first). Say why this set serves the concept; do not list the choices again.',
+    'headline: a HARD limit of 60 characters AND 8 words, no digit: count both before you answer, because the headline is customer copy and is never shortened for you.',
+    `Every prop "reason" is written in the SAME language as the concept (the concept's own words, not a translation) and contains at least one of these words of the concept: ${conceptAnchorWords(concept).join(', ') || '(use a significant word of the concept\'s central idea)'}.`,
     'This vocabulary is deliberately small. If the concept or the art direction needs something it cannot express (a material, a shape, a light effect, a place, an object, a camera move, an atmosphere), do NOT force a poor substitute silently: choose the closest available option AND name what you really wanted in wanted_but_not_available, in plain words. It is reported to the owner as a limit of the system, not as your failure.',
     ...(hints.length ? ['This is a REVISION of an earlier stage for the same concept. Fix these defects (found on the rendered image or by Nordla\'s contract):', ...hints.map((h) => `- ${h}`)] : []),
     'Reason with these principles of art direction:',

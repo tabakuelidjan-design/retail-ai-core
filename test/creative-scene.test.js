@@ -59,8 +59,9 @@ const stageAnswer = (c, over = {}) => ({
   headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'test double', ...over,
 });
 function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw = CONCEPTS } = {}) {
-  const calls = []; const concepts = normalizeConceptSet(conceptsRaw);
+  const calls = []; const systems = []; const concepts = normalizeConceptSet(conceptsRaw);
   const complete = async ({ system, user }) => {
+    systems.push(system);
     const stage = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : system.includes('set designer') ? 'STAGE' : '?';
     calls.push(stage);
     let body;
@@ -68,10 +69,10 @@ function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_
     else if (stage === 'IDEATE') body = { concepts: conceptsRaw };
     else if (stage === 'SELECT') body = evaluationsAnswer(concepts, perConcept);
     else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; const { __reply, ...over } = artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system); body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...over }); if (__reply) body = __reply(system, body); }
-    else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, stageOver); } else throw new Error('unknown stage');
+    else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, typeof stageOver === 'function' ? stageOver(c, calls.filter((x) => x === 'STAGE').length) : stageOver); } else throw new Error('unknown stage');
     return { text: typeof body === 'string' ? body : JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
-  return { complete, calls, concepts };
+  return { complete, calls, concepts, systems };
 }
 
 /** The SIMULATED provider: it reads the plate Nordla really sent, builds scenes around it (helpers/scene_fixtures.py) and serves them like DashScope. */
@@ -629,4 +630,34 @@ test('pipeline e2e, MANDATORY safety stops stay stops: every concept below the b
   const uncleared = await runPipe({ authorization: mediaRecord('0'.repeat(64)) });
   stoppedBeforeAnyImage(uncleared);
   assert.match(uncleared.r.error.message, /EXTERNAL_MEDIA_SHARING_NOT_AUTHORIZED/);
+});
+
+// ---- AFTER THE SIXTH REAL ATTEMPT (trial-76d4ba7f9cd903c9): avoidable text-format stops. A model cannot count characters; descriptive prose that is too long is cut back locally (journaled),
+// customer copy (the headline) keeps its hard limit, and ONE repair names EVERY remaining violation of the stage.
+const LONG_RATIONALE = 'Ce set incarne le concept de la mise en scène : le produit est présenté comme une évidence discrète, la lumière directionnelle met en valeur sa matière, tandis que le fond texturé et les ombres douces ancrent l’image dans une réalité crédible, sans décor superflu ni élément interdit par la marque, pour un résultat sobre, lisible et cohérent avec l’idée choisie.';
+
+test('pipeline e2e, OVERSIZED descriptive prose in STAGE (the exact failure of attempt 6): cut back locally, NO repair spent, a finished image comes out', SLOW, async () => {
+  assert.ok(LONG_RATIONALE.length > 300);
+  const x = await runPipe({ stageOver: { rationale: LONG_RATIONALE, key_light: { kind: 'STRIP', side: 'LEFT', intensity: 'MEDIUM', temperature: 'COOL', purpose: `${'Lumière douce qui révèle la matière du produit, '.repeat(6)}fin.` }, wanted_but_not_available: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((l) => `Un élément ${l} que le vocabulaire ne sait pas exprimer`) } });
+  const p = finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE'], 'no repair call was needed');
+  assert.ok(p.stage.rationale.length <= 300 && LONG_RATIONALE.startsWith(p.stage.rationale.replace(/\.$/, '').replace(/[\s,;:]+$/, '')), p.stage.rationale);
+  assert.ok(p.stage.key_light.purpose.length <= 160); assert.equal(p.stage.wanted_but_not_available.length, 5);
+  const stageStep = x.r.trace.find((t) => t.step === 'STAGE');
+  assert.equal(stageStep.outcome, 'STAGED'); assert.equal(x.r.repairs.used, 0);
+});
+
+test('pipeline e2e, STAGE headline too long AND a prop reason outside the concept: ONE repair names BOTH fields and the run completes', SLOW, async () => {
+  const x = await runPipe({ stageOver: (c, n) => (n === 1 ? { headline: 'La batterie qui répond avant que vous ne demandiez', props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: 'Zephyr quartz lantern plugh' }] } : {}) });
+  finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'STAGE']);
+  const repair = x.s.port.systems.at(-1);
+  assert.match(repair, /stage\.headline/); assert.match(repair, /stage\.props\[0\]\.reason/); assert.match(repair, /at most eight words/);
+  assert.equal(x.r.repairs.used, 1);
+});
+
+test('pipeline e2e, STAGE headline still too long after its ONE repair: an honest stop before any image (customer copy is never cut for the model)', SLOW, async () => {
+  const x = await runPipe({ stageOver: { headline: 'La batterie qui répond avant que vous ne demandiez' } });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(x.r.error.field, 'stage.headline');
 });

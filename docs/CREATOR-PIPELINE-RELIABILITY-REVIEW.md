@@ -52,3 +52,18 @@ A concept that dominates all others (as good everywhere, better somewhere) still
 - Real-model compliance with the patch format and image quality are still unproven.
 - Text-call cap (`max_text_calls_per_product`, 7 in the plans) limits how often the fallback can fire after repairs; the cap is enforced, never exceeded.
 - Pre-existing, unrelated: `creative-typography-gates.test.js` (PIL on this machine).
+
+## 5. Attempt 6 and the text-format review (2026-11-03)
+Attempt 6 (`trial-76d4ba7f9cd903c9`) stopped at STAGE: `stage.rationale` 353 then 329 characters, limit 300. Replaying that answer shape showed TWO more blockers behind it (a nine-word headline against the eight-word rule; a prop reason in another language than the concept), so the run would have stopped again.
+
+**Changes (no paid call):**
+- Descriptive prose (rationale, evidence, refinement, reasons, light purposes, atmosphere, material, lighting, risks, levers, frame fields) that is too long is cut back locally at the last whole sentence, else clause, else word (`fitText`, `contract.js`), journaled `LENGTH_FIT` with the dropped tail. Descriptive lists beyond their maximum keep the first items (`LIST_FIT`). The strict validators are unchanged and run afterwards.
+- NEVER cut: headline, word carved in a prop, narrative/secondary/noise items, copy text, claims, concept count. They keep hard limits.
+- A comma before a closing bracket and a raw line break inside a text are read locally (`JSON_SYNTAX`), no second model call.
+- STAGE repair now names EVERY violation of the answer (`stage-violations.js`), as ART_DIRECT already did.
+- Instructions state each limit: HARD (refused) versus soft (cut back), the headline's 60 characters AND 8 words, and the concept's language and anchor words for prop reasons.
+- `scene-composer` background layer no longer fails when atmosphere plus material exceed 300.
+
+**Remaining reasons to stop before an image (all genuine, bounded by 2 repairs):** headline over 8 words / 60 characters or with a figure or claim; prop reason sharing no word with the concept; brand-forbidden or invented-capability wording; fewer or more than 3 concepts; no concept above the bar; unparseable JSON after the one protocol re-ask; duplicate JSON key; provider failure, call or spend cap; media authorisation. Not covered: critic evidence limits (non-fatal).
+
+Tests: `test/creative-length-fit.test.js` (14), three pipeline e2e in `creative-scene.test.js`. Full `creative-*` suite: only the 6 pre-existing typography (PIL) failures remain.

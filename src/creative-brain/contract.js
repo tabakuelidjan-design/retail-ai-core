@@ -15,16 +15,49 @@ const node = (kind, body) => Object.freeze({ [SPEC]: true, kind, ...body });
 export const isSpec = (v) => v !== null && typeof v === 'object' && v[SPEC] === true;
 
 /** One line of plain text. `geometry`: no digit, colour code or unit (a semantic line). `forbid`: refuses the scene lexicon (a narrative element). */
-export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, doc = null } = {}) => node('text', { min, max, geometry, forbid, doc });
+export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, fit = false, doc = null } = {}) => node('text', { min, max, geometry, forbid, fit, doc });
 /** A closed vocabulary (an object of NAME: 'NAME'). Matching is exact after trimming; `caseInsensitive` also accepts another casing of the same word (a harmless syntactic variant, journaled). */
 export const word = (vocab, { caseInsensitive = true, doc = null } = {}) => node('word', { vocab, caseInsensitive, doc });
-export const list = (item, { min = 0, max = 12, doc = null } = {}) => node('list', { item, min, max, doc });
+export const list = (item, { min = 0, max = 12, fit = false, doc = null } = {}) => node('list', { item, min, max, fit, doc });
 /** An object whose keys are words of a closed vocabulary (each at most once) and whose values follow one spec. */
 export const map = (keyVocab, value, { min = 1, max = 12, doc = null } = {}) => node('map', { keyVocab, value, min, max, doc });
 /** A closed object: exactly `fields`, except the `optional` keys which may be absent. */
 export const obj = (fields, { optional = [], doc = null } = {}) => node('object', { fields, optional, doc });
 
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
+
+// ---- LENGTH FIT. A language model cannot count characters. For DESCRIPTIVE prose (a rationale, an evidence line, a reason, an atmosphere: text that explains and is never shown to the customer as copy), an
+// over-long answer is cut back deterministically, locally and for free, instead of stopping the run: at the last whole sentence, else the last whole clause, else the last whole word. Nothing is added, nothing is
+// reworded; the stricter validators then run on the shortened text exactly as before (a cut cannot introduce a forbidden word, a digit or a claim). Copy the customer reads (a headline, a price, a claim, a word
+// carved in a prop) is NEVER fitted: it keeps its hard limit. Every cut is journaled { kind: LENGTH_FIT }.
+const SENTENCE_END = /[.!?…。！？](?=\s|$)/gu;
+const CLAUSE_END = /[;:,—–、，；：](?=\s|$)/gu;
+const UNSPACED_SCRIPT = /[฀-๿぀-ヿ㐀-鿿가-힯]/u;
+const DANGLING = /\s+(?:and|or|but|with|of|to|in|on|at|for|from|by|the|a|an|as|that|which|et|ou|mais|avec|de|du|des|d['’]|la|le|les|un|une|au|aux|en|dans|sur|pour|par|que|qui|und|mit|von|der|die|das|en|met|van|het|puis|donc|alors|tandis|sans|sous|chez|vers|entre|dont|ni|si|car|comme|ainsi|pendant|then|while|so|into|onto|about|without|under|over|between|is|are|be|its|their|this|these|our|your)$/iu;
+const lastEndWithin = (re, s, max) => { let end = -1; for (const m of s.matchAll(re)) { const e = m.index + m[0].length; if (e <= max) end = e; } return end; };
+
+/** The text cut back to at most `max` characters, or null when no clean cut keeps at least `min`. { text, rule: SENTENCE | CLAUSE | WORD | CHARACTERS } */
+export function fitText(value, { min = 1, max = TEXT_MAX } = {}) {
+  const full = String(value).normalize('NFC').trim().replace(/ {2,}/g, ' ');
+  if (full.length <= max) return { text: full, rule: null };
+  const floor = (ratio) => Math.max(min, Math.ceil(max * ratio));
+  const done = (s, rule) => { const t = s.trim(); return t.length >= min && t.length <= max ? { text: t, rule } : null; };
+  const sentence = lastEndWithin(SENTENCE_END, full, max);
+  if (sentence >= floor(0.5)) return done(full.slice(0, sentence), 'SENTENCE');
+  const clause = lastEndWithin(CLAUSE_END, full, max + 1) - 1; // the clause mark itself is dropped
+  if (clause >= floor(0.6)) { const body = full.slice(0, clause).replace(/[\s,;:\-–—(]+$/u, ''); return done(body.length < max ? `${body}.` : body, 'CLAUSE'); }
+  let head = full.slice(0, max + 1);
+  const cut = /\s/u.test(head[max] ?? '') ? max : head.lastIndexOf(' ', max);
+  if (cut >= floor(0.6)) {
+    let body = full.slice(0, cut);
+    for (let i = 0; i < 3 && DANGLING.test(body); i += 1) body = body.replace(DANGLING, '');
+    body = body.replace(/[\s,;:\-–—(]+$/u, '');
+    return done(body.length < max && !/[.!?…]$/u.test(body) ? `${body}.` : body, 'WORD');
+  }
+  head = full.slice(0, max);
+  if (!/\s/u.test(head) && UNSPACED_SCRIPT.test(head)) { const high = head.charCodeAt(head.length - 1); return done(high >= 0xD800 && high <= 0xDBFF ? head.slice(0, -1) : head, 'CHARACTERS'); } // never between the halves of a surrogate pair
+  return null;
+}
 
 /**
  * EVERY contract violation of an answer, not only the first: [{ field, code, message, detail }] in document order. The validator below stays the authority (it throws at the first
@@ -98,7 +131,7 @@ export function validateAnswer({ spec, rules = [] }, value, where, ctx = {}) {
 // ---- the instruction: the spec rendered as words
 const describe = (spec) => {
   switch (spec.kind) {
-    case 'text': return `ONE line of plain text, ${spec.min === 1 ? 'at most' : `${spec.min} to`} ${spec.max} characters${spec.geometry ? ', with no digit at all, no colour code and no unit' : ''}${spec.forbid ? ', without any word of the refused scene lexicon (see below)' : ''}`;
+    case 'text': return `ONE line of plain text, ${spec.min === 1 ? 'at most' : `${spec.min} to`} ${spec.max} characters (spaces included; ${spec.fit ? `aim for about ${Math.max(spec.min, Math.floor(spec.max * 0.8))}: a longer text is cut back to its last whole sentence or clause, so put the essential point first` : 'a HARD limit: a longer text is refused, so count before you answer'})${spec.geometry ? ', with no digit at all, no colour code and no unit' : ''}${spec.forbid ? ', without any word of the refused scene lexicon (see below)' : ''}`;
     case 'word': return `one of: ${Object.values(spec.vocab).join(' | ')}`;
     case 'list': return `a list of ${spec.min} to ${spec.max} ${describe(spec.item).replace(/^a /, '')}`.replace(/(\d+) to (\d+) (one|an?|ONE) /, '$1 to $2 ');
     case 'map': return `an object whose keys are among ${Object.values(spec.keyVocab).join(', ')} (each at most once, ${spec.min} to ${spec.max} entries)`;
@@ -121,7 +154,7 @@ export function renderSpec(spec, name = 'answer', depth = 0) {
     return lines;
   }
   if (spec.kind === 'list') {
-    lines.push(`${name}: a list of ${spec.min} to ${spec.max} items.`);
+    lines.push(`${name}: a list of ${spec.min} to ${spec.max} items${spec.fit ? ` (put the most important first: any item beyond the first ${spec.max} is dropped)` : ''}.`);
     lines.push(...renderSpec(spec.item, `${name}[]`, depth + 1));
     return lines;
   }
@@ -159,7 +192,7 @@ export const renderRules = (rules) => rules.map((r) => `RULE ${r.id}: ${r.statem
 // It repairs only SYNTACTIC near misses, never a creative meaning: (1) a key misspelled within two edits when exactly one key is unknown and exactly one is missing (so no choice is made);
 // (2) line breaks, tabs and runs of blanks inside a one-line text; (3) another casing of a word of a closed vocabulary. It never chooses between contradictory values, never fills a missing value,
 // never turns one word of a vocabulary into a different one, never drops a relation. Every repair is returned as journal evidence: { path, kind, from, to }.
-export const REPAIR_KIND = Object.freeze({ ENVELOPE: 'ENVELOPE', KEY_NEAR_MISS: 'KEY_NEAR_MISS', WHITESPACE: 'WHITESPACE', WORD_CASE: 'WORD_CASE', OPTIONAL_EMPTY: 'OPTIONAL_EMPTY' });
+export const REPAIR_KIND = Object.freeze({ ENVELOPE: 'ENVELOPE', KEY_NEAR_MISS: 'KEY_NEAR_MISS', WHITESPACE: 'WHITESPACE', WORD_CASE: 'WORD_CASE', OPTIONAL_EMPTY: 'OPTIONAL_EMPTY', LENGTH_FIT: 'LENGTH_FIT', LIST_FIT: 'LIST_FIT', JSON_SYNTAX: 'JSON_SYNTAX' });
 const MAX_KEY_EDITS = 2;
 
 function editDistance(a, b) {
@@ -187,9 +220,14 @@ export function normalizeNearMisses(spec, value, repairs = [], path = 'answer') 
   }
   switch (spec.kind) {
     case 'text': {
-      if (typeof value !== 'string' || !/[\r\n\t\u2028\u2029]/.test(value)) return value;
-      const out = value.replace(/[\r\n\t\u2028\u2029]+/g, ' ');
-      repairs.push({ path, kind: REPAIR_KIND.WHITESPACE, from: 'line break or tab', to: 'one blank' });
+      if (typeof value !== 'string') return value;
+      let out = value;
+      if (/[\r\n\t\u2028\u2029]/.test(out)) { out = out.replace(/[\r\n\t\u2028\u2029]+/g, ' '); repairs.push({ path, kind: REPAIR_KIND.WHITESPACE, from: 'line break or tab', to: 'one blank' }); }
+      if (spec.fit) {
+        const length = out.normalize('NFC').trim().replace(/ {2,}/g, ' ').length;
+        const fitted = length > spec.max ? fitText(out, { min: spec.min, max: spec.max }) : null;
+        if (fitted?.rule) { repairs.push({ path, kind: REPAIR_KIND.LENGTH_FIT, from: `${length} characters`, to: `${fitted.text.length} characters, cut at the last whole ${fitted.rule.toLowerCase()}`, dropped: out.normalize('NFC').trim().replace(/ {2,}/g, ' ').slice(fitted.text.length).slice(0, 200) }); out = fitted.text; }
+      }
       return out;
     }
     case 'word': {
@@ -202,7 +240,12 @@ export function normalizeNearMisses(spec, value, repairs = [], path = 'answer') 
       repairs.push({ path, kind: REPAIR_KIND.WORD_CASE, from: value, to: matches[0] });
       return matches[0];
     }
-    case 'list': return Array.isArray(value) ? value.map((v, i) => normalizeNearMisses(spec.item, v, repairs, `${path}[${i}]`)) : value;
+    case 'list': {
+      if (!Array.isArray(value)) return value;
+      let items = value;
+      if (spec.fit && items.length > spec.max) { repairs.push({ path, kind: REPAIR_KIND.LIST_FIT, from: `${items.length} items`, to: `the first ${spec.max} items` }); items = items.slice(0, spec.max); }
+      return items.map((v, i) => normalizeNearMisses(spec.item, v, repairs, `${path}[${i}]`));
+    }
     case 'map': {
       if (!isPlain(value)) return value;
       const allowed = Object.values(spec.keyVocab);

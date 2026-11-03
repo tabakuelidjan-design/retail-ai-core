@@ -130,14 +130,23 @@ export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfi
   return out;
 }
 
+const stageFields = (stage) => [
+  ['stage.headline', stage.headline], ['stage.rationale', stage.rationale], ['stage.key_light.purpose', stage.key_light?.purpose],
+  ...(stage.accent_lights ?? []).map((l, i) => [`stage.accent_lights[${i}].purpose`, l.purpose]),
+  ...(stage.props ?? []).map((p, i) => [`stage.props[${i}].reason`, p.reason]),
+];
 /** STAGE: headline, rationale, light purposes and prop reasons (the stage contract already refuses decor words and figures; this adds invented capabilities). */
 export function assertStageGuard(stage, facts, profile = resolveBrandProfile({})) {
-  check([
-    ['stage.headline', stage.headline], ['stage.rationale', stage.rationale], ['stage.key_light.purpose', stage.key_light?.purpose],
-    ...(stage.accent_lights ?? []).map((l, i) => [`stage.accent_lights[${i}].purpose`, l.purpose]),
-    ...(stage.props ?? []).map((p, i) => [`stage.props[${i}].reason`, p.reason]),
-  ], verifiedTextOf(facts), profile);
+  check(stageFields(stage), verifiedTextOf(facts), profile);
   return stage;
+}
+/** The same checks, field by field: EVERY refusal, not only the first (read-only, for the one repair). */
+export function collectStageGuard(stage, facts, profile = resolveBrandProfile({})) {
+  const out = []; const verified = verifiedTextOf(facts);
+  for (const f of stageFields(stage)) {
+    try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
+  }
+  return out;
 }
 
 /** What the Brain is TOLD from the frame on (public facts of the brief): who the merchant is and what it never shows or claims (its profile). */

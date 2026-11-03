@@ -34,13 +34,13 @@ export const ART_LIMITS = Object.freeze({
 
 /** The art direction as a model states it: the contract the answer is validated against AND the contract the instruction states. */
 export const ART_SPEC = obj({
-  atmosphere: text({ geometry: true }), depth_model: word(DEPTH_MODEL), material_language: text({ geometry: true }), lighting_intent: text({ geometry: true }), visual_rhythm: word(VISUAL_RHYTHM),
+  atmosphere: text({ geometry: true, fit: true }), depth_model: word(DEPTH_MODEL), material_language: text({ geometry: true, fit: true }), lighting_intent: text({ geometry: true, fit: true }), visual_rhythm: word(VISUAL_RHYTHM),
   product_relationship: word(PRODUCT_RELATIONSHIP), text_image_relationship: word(TEXT_IMAGE_RELATIONSHIP), realism: word(REALISM), emotional_temperature: word(EMOTIONAL_TEMPERATURE),
   visual_tension: word(VISUAL_TENSION), negative_space_strategy: word(NEGATIVE_SPACE_STRATEGY),
-  narrative_elements: list(obj({ element: text({ max: ART_LIMITS.element_max, forbid: true }), reason: text({ min: ART_LIMITS.reason_min, max: ART_LIMITS.reason_max }), zone: word(SCENE_ZONE) }), { min: 0, max: MAX_NARRATIVE_ELEMENTS }),
+  narrative_elements: list(obj({ element: text({ max: ART_LIMITS.element_max, forbid: true }), reason: text({ min: ART_LIMITS.reason_min, max: ART_LIMITS.reason_max, fit: true }), zone: word(SCENE_ZONE) }), { min: 0, max: MAX_NARRATIVE_ELEMENTS }),
   permitted_secondary_elements: list(text({ max: ART_LIMITS.secondary_item_max, forbid: true }), { min: 0, max: ART_LIMITS.secondary_max_items }),
   forbidden_decorative_noise: list(text({ max: ART_LIMITS.noise_item_max }), { min: ART_LIMITS.noise_min_items, max: ART_LIMITS.noise_max_items }),
-  rationale: text({ geometry: true }),
+  rationale: text({ geometry: true, fit: true }),
 });
 
 // a digit, a colour code or a unit is geometry or styling that belongs elsewhere

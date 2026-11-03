@@ -16,6 +16,8 @@ import { normalizeConceptSet } from '../src/creative-brain/concept.js';
 import { BRAIN_ERROR } from '../src/creative-brain/validation.js';
 import { frameAnswer, CONCEPTS, artDirectionAnswer, evaluationsAnswer } from './creative-brain-world.js';
 
+// A nine-word headline (customer copy: the one STAGE text that is NEVER cut back for the model, so it stays a real contract violation). Since attempt 6 a too-long RATIONALE is cut back locally, see creative-length-fit.test.js.
+const H9 = 'Le noir qui répond avant que vous ne demandiez';
 // SYNTHETIC (labelled): a rationale of exactly 361 characters, a boundary case well over the limit. It is NOT the real text and NOT its length (the real
 // recorded rationale is 351 characters); the REAL text is tested below, read-only, when its file is provided.
 const R361 = 'Un décor sombre et calme où la lumière rasante dessine la gourde comme un objet de quartier que l’on croise sans le chercher, avec un socle mat qui la pose au niveau du regard, une lame de lumière froide qui découpe sa silhouette, un fond profond qui laisse respirer le titre à droite et une matière brute qui rappelle la ville, pour que l’envie de la découvrir naisse sur place.'.padEnd(361, '.').slice(0, 361);
@@ -46,7 +48,7 @@ const run = (p, maxRepairCalls = 0) => runAutonomous({ mode: 'IDEATION_ONLY', ma
 // ---------------- 1. rationale: target in the prompt, hard limit unchanged
 test('STAGE prompt asks for ONE concise rationale of 180 to 220 characters; the contract limit stays 300', () => {
   const { system } = buildStageInstruction({ frame: {}, concept: CONCEPT, artDirection: {}, facts: {} });
-  assert.match(system, /rationale: ONE concise sentence of about 180 to 220 characters \(the contract refuses more than 300\)/);
+  assert.match(system, /rationale: ONE concise sentence of about 180 to 220 characters \(the limit is 300; a longer text is cut back to its last whole clause/);
   assert.equal(STAGE_SPEC.fields.rationale.max, 300);
 });
 
@@ -124,38 +126,38 @@ test('privacy: no recorded model answer and no brain-calls folder is inside the 
 });
 
 // ---------------- 2. bounded, authorised repair
-test('no repair authorised (default): a 361-character rationale stops the run at STAGE, with no extra call', async () => {
-  const p = port({ stage: (c, n) => (n === 1 ? { rationale: R361 } : {}) });
+test('no repair authorised (default): a nine-word headline (customer copy, never cut for the model) stops the run at STAGE, with no extra call', async () => {
+  const p = port({ stage: (c, n) => (n === 1 ? { headline: H9 } : {}) });
   const r = await run(p, 0);
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
-  assert.equal(r.error.code, BRAIN_ERROR.TEXT_INVALID);
+  assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
   assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 1);
   assert.deepEqual(r.repairs, { used: 0, allowed: 0 });
 });
 
 test('one repair authorised: STAGE is asked ONCE more with the exact violation, the run completes, the refused answer stays in the trace', async () => {
-  const p = port({ stage: (c, n) => (n === 1 ? { rationale: R361 } : {}) });
+  const p = port({ stage: (c, n) => (n === 1 ? { headline: H9 } : {}) });
   const r = await run(p, 1);
   assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
   const steps = r.trace.map((t) => `${t.step}:${t.outcome}`);
   assert.ok(steps.includes('STAGE:ERROR') && steps.includes('STAGE_REPAIR:STAGED'));
   const failed = r.trace.find((t) => t.step === 'STAGE' && t.outcome === 'ERROR');
-  assert.equal(failed.detail.code, BRAIN_ERROR.TEXT_INVALID);
+  assert.equal(failed.detail.code, BRAIN_ERROR.RULE_VIOLATION);
   const repairCall = p.calls.filter((c) => c.kind === 'STAGE')[1];
-  assert.match(repairCall.system, /REFUSED by Nordla's contract: BRAIN_TEXT_INVALID at stage\.rationale/);
+  assert.match(repairCall.system, /REFUSED by Nordla's contract: BRAIN_RULE_VIOLATION at stage\.headline/);
   assert.deepEqual(r.repairs, { used: 1, allowed: 1 });
   assert.equal(p.calls.length, 10, '9 planned calls + 1 authorised repair');
 });
 
 test('the repair budget is for the whole run: a second violation stops the run (no unbounded retry)', async () => {
-  const p = port({ stage: (c, n) => (n === 1 || n === 3 ? { rationale: R361 } : {}) });
+  const p = port({ stage: (c, n) => (n === 1 || n === 3 ? { headline: H9 } : {}) });
   const r = await run(p, 1);
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
   assert.deepEqual(r.repairs, { used: 1, allowed: 1 });
 });
 
 test('a repair that fails again stops the run (never two repairs for one stage call)', async () => {
-  const p = port({ stage: (c, n) => (n <= 2 ? { rationale: R361 } : {}) });
+  const p = port({ stage: (c, n) => (n <= 2 ? { headline: H9 } : {}) });
   const r = await run(p, 5);
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
   assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 2);
@@ -208,7 +210,7 @@ test('replay: the recorded answers are judged against the current contracts offl
   const { spawnSync } = await import('node:child_process');
   // a trial folder shaped like the real one: FRAME, IDEATE, SELECT, ART_DIRECT (with foliage, accepted at the time), STAGE (rationale over the limit: the synthetic 361-character text)
   const trial = mkdtempSync(join(tmpdir(), 'trial-copy-'));
-  const p = port({ stage: (c, n) => (n === 1 ? { rationale: R361 } : {}) });
+  const p = port({ stage: (c, n) => (n === 1 ? { headline: H9 } : {}) });
   await runAutonomous({ mode: 'IDEATION_ONLY', input: { product: snap.product, variantTitle: 'Noir', readAt: snap.read_at, objective: 'o', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: null }, ports: { text: p.complete, visionFor: null, state: { text: 'TEST_DOUBLE', vision: 'NOT_CONNECTED' } }, engines: {}, workdir: join(trial, 'gourde-noire') });
   const calls = join(trial, 'gourde-noire', 'brain-calls');
   const artFile = readdirSync(calls).find((f) => /-ART_DIRECT-.*\.response\.txt$/.test(f));
@@ -229,9 +231,9 @@ test('replay: the recorded answers are judged against the current contracts offl
   const by = Object.fromEntries(report.results.map((r) => [r.stage, r]));
   assert.equal(by.FRAME.current_contract, 'ACCEPTED'); assert.equal(by.IDEATE.current_contract, 'ACCEPTED'); assert.equal(by.SELECT.current_contract, 'ACCEPTED');
   assert.equal(by.ART_DIRECT.current_contract, 'REFUSED'); assert.equal(by.ART_DIRECT.refusal.code, BRAIN_ERROR.FORBIDDEN_CONTENT);
-  assert.equal(by.STAGE.current_contract, 'REFUSED'); assert.equal(by.STAGE.refusal.field, 'stage.rationale'); assert.equal(by.STAGE.rationale_chars, 361);
+  assert.equal(by.STAGE.current_contract, 'REFUSED'); assert.equal(by.STAGE.refusal.field, 'stage.headline');
   assert.match(readFileSync(join(diag, 'REPLAY.md'), 'utf8'), /intact : \*\*oui\*\*/);
-  assert.ok(!res.stdout.toString().includes(R361.slice(0, 40)) && !res.stdout.toString().includes('foliage'), 'the console shows statuses, never the model\'s text');
+  assert.ok(!res.stdout.toString().includes(H9.slice(0, 20)) && !res.stdout.toString().includes('foliage'), 'the console shows statuses, never the model\'s text');
   // refused: a diagnostic folder inside the trial folder
   assert.notEqual(spawnSync(process.execPath, [script, '--trial', trial, '--product', 'gourde-noire', '--diag', join(trial, 'diag')]).status, 0);
 });
@@ -239,7 +241,7 @@ test('replay: the recorded answers are judged against the current contracts offl
 test('replay: an authorised repair answer (STAGE_REPAIR) is judged by its stage\'s contract', { timeout: 60_000 }, async () => {
   const { spawnSync } = await import('node:child_process');
   const trial = mkdtempSync(join(tmpdir(), 'trial-rep-'));
-  const p = port({ stage: (c, n) => (n === 1 ? { rationale: R361 } : {}) });
+  const p = port({ stage: (c, n) => (n === 1 ? { headline: H9 } : {}) });
   await runAutonomous({ mode: 'IDEATION_ONLY', maxRepairCalls: 1, input: { product: snap.product, variantTitle: 'Noir', readAt: snap.read_at, objective: 'o', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: null }, ports: { text: p.complete, visionFor: null, state: { text: 'TEST_DOUBLE', vision: 'NOT_CONNECTED' } }, engines: {}, workdir: join(trial, 'gourde-noire') });
   const diag = join(mkdtempSync(join(tmpdir(), 'diag-')), 'r');
   const res = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/creative-autonomy-replay.mjs', import.meta.url)), '--trial', trial, '--product', 'gourde-noire', '--diag', diag]);
@@ -261,7 +263,7 @@ const assertArtDirectionHabbRules = (x) => __assertArtDirectionBrandRules(x, HAB
 const hasForbidden = (s) => __hasForbidden(s, HABB.forbidden_decor); // HABB's rules = its tenant profile
 const HABB_ART_DIRECTION_HINT = __hintFor(HABB);
 const LANE_ENV = { ALIBABA_MODEL_STUDIO_API_KEY: 'sk-test-limits-00000000', ALIBABA_MODEL_STUDIO_WORKSPACE_ID: 'ws-test-limits', ALIBABA_QWEN_TEXT_MODEL: 'qwen3-vl-plus', NORDLA_ALIBABA_SCOPE: 'EU' };
-function laneFetch({ stageRationale = () => 'double' } = {}) {
+function laneFetch({ stageHeadline = () => 'Le noir, sans détour' } = {}) {
   const sent = [];
   const fetchImpl = async (url, init) => {
     const body = JSON.parse(init.body); const system = body.messages[0].content; const user = body.messages[1].content;
@@ -270,7 +272,7 @@ function laneFetch({ stageRationale = () => 'double' } = {}) {
     let a;
     if (kind === 'FRAME') a = frameAnswer(); else if (kind === 'IDEATE') a = { concepts: CONCEPTS }; else if (kind === 'SELECT') a = evaluationsAnswer(normalizeConceptSet(CONCEPTS), []);
     else if (kind === 'ART_DIRECT') { const c = JSON.parse(user).concept; a = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element', reason: c.story, zone: 'FOREGROUND' }] }); }
-    else { const c = JSON.parse(user).concept; a = baseStage(c, { rationale: stageRationale(n) }); }
+    else { const c = JSON.parse(user).concept; a = baseStage(c, { headline: stageHeadline(n) }); }
     return new Response(JSON.stringify({ id: `r${sent.length}`, model: body.model, choices: [{ message: { content: JSON.stringify(a) } }], usage: { prompt_tokens: 3000, completion_tokens: 800 } }), { status: 200 });
   };
   return { fetchImpl, sent };
@@ -278,7 +280,7 @@ function laneFetch({ stageRationale = () => 'double' } = {}) {
 const runLane = (ports, maxRepairCalls) => runAutonomous({ mode: 'IDEATION_ONLY', maxRepairCalls, input: { product: snap.product, variantTitle: 'Noir', readAt: snap.read_at, objective: 'o', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: null }, ports: { ...ports, visionFor: null }, engines: {}, workdir: mkdtempSync(join(tmpdir(), 'lane-')) });
 
 test('call cap: the Qwen port refuses the call past its cap BEFORE sending it; an invalid answer cannot loop', async () => {
-  const f = laneFetch({ stageRationale: () => R361 }); // every STAGE answer is invalid
+  const f = laneFetch({ stageHeadline: () => H9 }); // every STAGE answer is invalid
   const ports = connectProviders({ env: LANE_ENV, trialAuthorized: true, fetchImpl: f.fetchImpl, maxTextCalls: 6 });
   const r = await runLane(ports, 2);
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
@@ -287,7 +289,7 @@ test('call cap: the Qwen port refuses the call past its cap BEFORE sending it; a
 });
 
 test('two-repair limit for the whole run: three invalid answers end the run after exactly 2 repairs', async () => {
-  const f = laneFetch({ stageRationale: (n) => ([1, 3, 5].includes(n) ? R361 : 'double') }); // concept 1: bad, repaired; concept 2: bad, repaired; concept 3: bad, no repair left
+  const f = laneFetch({ stageHeadline: (n) => ([1, 3, 5].includes(n) ? H9 : 'Le noir, sans détour') }); // concept 1: bad, repaired; concept 2: bad, repaired; concept 3: bad, no repair left
   const ports = connectProviders({ env: LANE_ENV, trialAuthorized: true, fetchImpl: f.fetchImpl, maxTextCalls: 14 });
   const r = await runLane(ports, 2);
   assert.deepEqual(r.repairs, { used: 2, allowed: 2 });
