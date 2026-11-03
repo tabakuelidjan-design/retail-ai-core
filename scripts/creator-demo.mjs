@@ -33,7 +33,8 @@ if (!process.env.NORDLA_CREATOR_DEMO_CHILD) {
   const { buildCreatorDemoWorld } = await import('./creator-demo-world.mjs');
   const { createCreatorApp } = await import('../src/creative-autonomy/creator/app.js');
   const { integration, catalog, OWNER, revisions } = await buildCreatorDemoWorld({ work: process.env.NORDLA_CREATOR_DEMO_DIR });
-  const handler = createCreatorApp({ integration, catalog, mode: 'SIMULATED', actor: { id: OWNER, role: 'OWNER' }, tenantName: 'Boutique de démonstration (test)', revisions });
+  const handler = createCreatorApp({ integration, catalog, mode: 'SIMULATED', actor: { id: OWNER, role: 'OWNER' }, tenantName: 'Boutique de démonstration (test)', revisions,
+    persistDir: process.env.CREATOR_HISTORY_DIR || null }); // set CREATOR_HISTORY_DIR to keep the history of creations across restarts
   const port = Number(process.env.CREATOR_PORT || 4420);
   const server = http.createServer(handler);
   server.keepAliveTimeout = 65_000; // a production briefly blocks this process (image probe): the default 5 s would drop idle sockets the browser then reuses (ECONNRESET)

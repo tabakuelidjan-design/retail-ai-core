@@ -157,6 +157,7 @@ function resultCard() {
     VERIF(c.verification),
     c.pending_revision ? planBox(c.pending_revision.plan, true) : null,
     !c.decision && state.planNotice ? planBox(state.planNotice, false) : null,
+    c.exports?.length ? h('div', { class: 'cr-actions' }, c.exports.map((href, i) => h('a', { class: 'btn-primary-sm', href, download: '', id: `cr-export-${i}` }, c.exports.length > 1 ? `Exporter l’image ${i + 1} (PNG)` : 'Exporter l’image (PNG)'))) : null,
     c.decision ? h('p', { class: 'cr-decided' }, c.decision.decision === 'ACCEPTED' ? 'Résultat accepté. Il n’est pas publié : aucune publication automatique.' : c.decision.decision === 'REJECTED' ? 'Résultat rejeté.' : 'Révision demandée : une nouvelle création est lancée.')
       : c.pending_revision ? null : decisionBar());
   else body = h('p', { class: 'cr-refused', role: 'alert' }, refusalText(c.error));
@@ -197,7 +198,10 @@ function render() {
 
 (async () => {
   render();
-  try { const [s, p] = await Promise.all([api('/api/creator/status'), api('/api/creator/products')]); state.status = s; state.products = p.products; }
+  try {
+    const [s, p, h] = await Promise.all([api('/api/creator/status'), api('/api/creator/products'), api('/api/creator/creations').catch(() => ({ creations: [] }))]);
+    state.status = s; state.products = p.products; state.creations = h.creations ?? []; if (state.creations.length) state.currentId = state.creations.at(-1).creation_id;
+  }
   catch (e) { state.error = e.code || e.message; }
   render();
 })();

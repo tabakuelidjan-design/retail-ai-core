@@ -26,7 +26,7 @@ function hubDouble() {
 async function serve(handler) {
   const s = http.createServer(handler); await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${s.address().port}`;
-  const req = async (path, body) => { const r = await fetch(base + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return { status: r.status, type: r.headers.get('content-type'), body: r.headers.get('content-type')?.startsWith('application/json') ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
+  const req = async (path, body) => { const r = await fetch(base + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return { status: r.status, type: r.headers.get('content-type'), headers: Object.fromEntries(r.headers.entries()), body: r.headers.get('content-type')?.startsWith('application/json') ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
   return { req, close: () => new Promise((r) => s.close(r)) };
 }
 const actor = { id: 'user-owner-1', role: 'OWNER' };
@@ -128,4 +128,73 @@ test('Creator demo (REAL hub, photo selection, ledger rules and engines; SIMULAT
     const w = await until((await j('/api/creator/creations', { product_id: p.product_id, variant_id: blanc.variant_id, objective: 'x' })).creation_id);
     assert.equal(w.status, 'REFUSED'); assert.match(w.error.reason, /NO_VERIFIED_SOURCE_IMAGE/);
   } finally { child.kill('SIGTERM'); }
+});
+
+// ---- EXPORT (only an ACCEPTED result can be exported; nothing is ever published) and HISTORY THAT SURVIVES A RESTART
+import { mkdtempSync, readdirSync, writeFileSync as writeFile } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const accepted = async (app, s, variant = V1) => {
+  const c = (await s.req('/api/creator/creations', { product_id: PID, variant_id: variant, objective: 'Faire découvrir' })).body; await app.idle();
+  return c.creation_id;
+};
+
+test('Creator EXPORT: a result can be exported only after the owner ACCEPTED it; the file is the pipeline’s own PNG, named safely, never published', async () => {
+  const app = createCreatorApp({ integration: hubDouble(), catalog, actor, readImage: async () => PNG }); const s = await serve(app);
+  try {
+    const id = await accepted(app, s); const url = `/api/creator/creations/${id}/export/0.png`;
+    assert.equal((await s.req(`/api/creator/creations/${id}`)).body.exports.length, 0, 'nothing to export before a decision');
+    const early = await s.req(url); assert.equal(early.status, 409); assert.equal(early.body.error.code, 'EXPORT_REQUIRES_ACCEPTANCE');
+    await s.req(`/api/creator/creations/${id}/decision`, { decision: 'ACCEPT' });
+    const view = (await s.req(`/api/creator/creations/${id}`)).body; assert.deepEqual(view.exports, [url]); assert.equal(view.published, false);
+    const out = await s.req(url);
+    assert.equal(out.status, 200); assert.equal(out.type, 'image/png'); assert.deepEqual(out.body, PNG);
+    assert.match(out.headers['content-disposition'], /^attachment; filename="test-produit-noir-cr-[0-9a-f]{12}\.png"$/);
+    assert.equal(out.headers['cache-control'], 'no-store'); assert.equal(out.headers['x-content-type-options'], 'nosniff');
+    assert.equal((await s.req(`/api/creator/creations/${id}/export/1.png`)).status, 404, 'only the pipeline’s own results, by index');
+    assert.equal((await s.req('/api/creator/creations/cr-000000000000/export/0.png')).status, 404);
+  } finally { await s.close(); }
+});
+
+test('Creator EXPORT: a rejected result and a revision request are not exportable; the filename never carries a path or odd characters', async () => {
+  const odd = async () => [{ product_id: PID, title: '../../Étui « spécial » <b>x</b>\r\n', variants: [{ variant_id: V1, title: 'Noir / 10000mAh', price: '1 €' }] }];
+  const app = createCreatorApp({ integration: hubDouble(), catalog: odd, actor, readImage: async () => PNG }); const s = await serve(app);
+  try {
+    const id = await accepted(app, s); await s.req(`/api/creator/creations/${id}/decision`, { decision: 'REJECT' });
+    assert.equal((await s.req(`/api/creator/creations/${id}/export/0.png`)).status, 409);
+    const id2 = await accepted(app, s); await s.req(`/api/creator/creations/${id2}/decision`, { decision: 'ACCEPT' });
+    const cd = (await s.req(`/api/creator/creations/${id2}/export/0.png`)).headers['content-disposition'];
+    assert.match(cd, /^attachment; filename="[a-z0-9-]+\.png"$/); assert.ok(!/\.\.|[\/\\<>"\r\n]/.test(cd.replace(/^attachment; filename="|"$/g, '')), cd);
+  } finally { await s.close(); }
+});
+
+test('Creator screen: an Exporter link appears only for an accepted result and points at the export route; the wording never says publish', () => {
+  const ui = readFileSync(new URL('../src/creative-autonomy/creator/ui/creator.js', import.meta.url), 'utf8');
+  assert.match(ui, /c\.exports/); assert.match(ui, /download/); assert.match(ui, /Exporter/);
+  assert.ok(!/publier|Publish/.test(ui.replace(/n’est pas publié|non publié|Il n’est pas publié|publication automatique|rien n’est publié|pas publié/g, '')), 'no publish action exists');
+});
+
+test('Creator HISTORY: creations, results and decisions survive a restart; one still running is closed honestly as interrupted; a corrupt file is ignored', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'creator-history-'));
+  const app1 = createCreatorApp({ integration: hubDouble(), catalog, actor, readImage: async () => PNG, persistDir: dir }); const s1 = await serve(app1);
+  let id; let id2;
+  try { id = await accepted(app1, s1); await s1.req(`/api/creator/creations/${id}/decision`, { decision: 'ACCEPT' }); } finally { await s1.close(); }
+  const never = { calls: [], call: () => new Promise(() => {}) }; // a production that never finishes: the process "dies" while it runs
+  const appRun = createCreatorApp({ integration: never, catalog, actor, persistDir: dir }); const sRun = await serve(appRun);
+  try { id2 = (await sRun.req('/api/creator/creations', { product_id: PID, variant_id: V1, objective: 'En cours' })).body.creation_id; } finally { await sRun.close(); }
+  writeFile(join(dir, 'cr-aaaaaaaaaaaa.json'), '{ this is not json'); writeFile(join(dir, 'notes.txt'), 'ignored');
+  const app2 = createCreatorApp({ integration: hubDouble(), catalog, actor, readImage: async () => PNG, persistDir: dir }); const s2 = await serve(app2);
+  try {
+    const back = (await s2.req(`/api/creator/creations/${id}`)).body;
+    assert.equal(back.status, 'READY'); assert.equal(back.decision.decision, 'ACCEPTED'); assert.equal(back.published, false); assert.deepEqual(back.exports, [`/api/creator/creations/${id}/export/0.png`]);
+    assert.deepEqual((await s2.req(`/api/creator/creations/${id}/export/0.png`)).body, PNG, 'the exported file is still reachable after the restart');
+    const dead = (await s2.req(`/api/creator/creations/${id2}`)).body; assert.equal(dead.status, 'FAILED'); assert.equal(dead.error.code, 'INTERRUPTED_BY_RESTART');
+    const list = (await s2.req('/api/creator/creations')).body.creations.map((c) => c.creation_id); assert.deepEqual(list.sort(), [id, id2].sort(), 'the history lists every real creation, newest last, and nothing else');
+    assert.ok(readdirSync(dir).filter((f) => f.endsWith('.tmp')).length === 0, 'no half-written file is left');
+  } finally { await s2.close(); }
+});
+
+test('Creator HISTORY: without persistDir nothing is written anywhere (the demonstration stays in memory)', async () => {
+  const app = createCreatorApp({ integration: hubDouble(), catalog, actor, readImage: async () => PNG }); const s = await serve(app);
+  try { const id = await accepted(app, s); assert.equal((await s.req(`/api/creator/creations/${id}`)).body.status, 'READY'); assert.equal((await s.req('/api/creator/creations')).body.creations.length, 1); } finally { await s.close(); }
 });

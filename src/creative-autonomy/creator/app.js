@@ -8,6 +8,7 @@
 // Nothing is ever published from here: an accepted result is recorded as accepted, `published: false`.
 // Real provider calls stay refused by the hub under NDR-D02: this server can only run with SIMULATED providers.
 import { readFile } from 'node:fs/promises';
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { readNordlaShared } from '../../shared/nordla-static.js';
@@ -44,10 +45,25 @@ async function readJson(req) {
  * mode:         'SIMULATED' is the only mode this screen accepts (NDR-D02); anything else refuses to start.
  * actor:        who decides on this screen (the tenant user), recorded with each decision.
  */
-export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null }) {
+export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null, persistDir = null }) {
   if (mode !== 'SIMULATED') throw new Error('NDR-D02: the Creator screen only runs with simulated providers');
   if (!integration?.call || typeof catalog !== 'function') throw new TypeError('integration and catalog are required');
-  const creations = new Map(); // creation_id -> record (in memory: a demonstration server)
+  const creations = new Map(); // creation_id -> record
+  // HISTORY. With persistDir every creation is written (atomically) to <persistDir>/<id>.json at each state change and read back at start: a restart never loses a result that
+  // was paid for. A production that was still running when the process stopped is closed honestly as INTERRUPTED_BY_RESTART (its provider call may have been billed: the ledger reconciles it).
+  const save = (c) => {
+    if (!persistDir) return;
+    try { mkdirSync(persistDir, { recursive: true }); const f = join(persistDir, `${c.id}.json`); writeFileSync(`${f}.tmp`, JSON.stringify(c)); renameSync(`${f}.tmp`, f); } catch { /* history is a convenience: it never stops a production */ }
+  };
+  if (persistDir) {
+    let files = []; try { files = readdirSync(persistDir).filter((f) => /^cr-[0-9a-f]{12}\.json$/.test(f)).sort(); } catch { /* no history yet */ }
+    for (const f of files) {
+      let c; try { c = JSON.parse(readFileSync(join(persistDir, f), 'utf8')); } catch { continue; } // a corrupt file is ignored, never fatal
+      if (!c || typeof c.id !== 'string' || `${c.id}.json` !== f || typeof c.status !== 'string') continue;
+      if (c.status === 'RUNNING') { c.status = 'FAILED'; c.error = { code: 'INTERRUPTED_BY_RESTART', reason: 'the server stopped while this creation was running' }; save(c); }
+      creations.set(c.id, c);
+    }
+  }
   let queue = Promise.resolve(); // one production at a time (simulated providers and the ledger month are shared)
 
   const view = (c) => ({
@@ -60,6 +76,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     error: c.error, decision: c.decision,
     revision_method: c.revisionMethod ?? null, verification: c.verification ?? null,
     pending_revision: c.pendingRevision ? { note: c.pendingRevision.note, plan: publicPlan(c.pendingRevision.plan) } : null,
+    // EXPORT: only an ACCEPTED result can be exported (the owner's decision comes first); the list is what the screen offers as downloads
+    exports: c.decision?.decision === 'ACCEPTED' && c.result?.results ? c.result.results.map((_, i) => `/api/creator/creations/${c.id}/export/${i}.png`) : [],
   });
   const publicPlan = (pl) => pl && ({ method: pl.method, kind: pl.understood.kind, executable: pl.executable, estimated_cost_eur: pl.estimated_cost_eur, worst_case_eur: pl.worst_case_eur,
     needs_confirmation: pl.needs_confirmation, ask: pl.ask ?? null, changes: pl.changes, preserves: pl.preserves, refusals: pl.refusals, reason_not_local: pl.reason_not_local ?? null, provider_calls: pl.provider_calls });
@@ -67,7 +85,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   function start({ product, variant, objective, revisionOf = null, revisionNote = null }) {
     const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const c = { id, status: 'RUNNING', createdAt: now().toISOString(), product, variant, objective, revisionOf, revisionNote, result: null, error: null, decision: null };
-    creations.set(id, c);
+    creations.set(id, c); save(c);
     const brief = revisionNote ? `${objective}\nRévision demandée : ${revisionNote}` : objective;
     queue = queue.then(async () => {
       const out = await integration.call(MODULE.CREATIVE, 'produce_product_visual',
@@ -81,7 +99,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       }
       else if (out.ok) { c.result = out.result; c.status = 'NO_RESULT'; c.error = { code: 'NO_RESULT_PASSED_CHECKS', reason: 'every proposal was withheld by the technical checks' }; }
       else { c.status = 'REFUSED'; c.error = { code: out.code ?? 'REFUSED', reason: String(out.reason ?? '').slice(0, 300) }; }
-    }).catch((e) => { c.status = 'FAILED'; c.error = { code: 'INTERNAL', reason: String(e?.message ?? e).slice(0, 200) }; });
+    }).catch((e) => { c.status = 'FAILED'; c.error = { code: 'INTERNAL', reason: String(e?.message ?? e).slice(0, 200) }; }).then(() => save(c));
     return c;
   }
 
@@ -90,18 +108,20 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const c = { id, status: 'RUNNING', createdAt: now().toISOString(), product: parent.product, variant: parent.variant, objective: parent.objective, revisionOf: parent.id, revisionNote: note,
       revisionMethod: plan.method, result: null, error: null, decision: null };
-    creations.set(id, c);
+    creations.set(id, c); save(c);
     queue = queue.then(async () => {
       const r = await revisions.applyLocal({ plan, proposalImage: parent.result.results[0].image, outDir: join(revisionDir ?? dirname(dirname(parent.result.results[0].image)), 'revisions', id) });
       c.verification = r.verification;
       if (r.verification.outcome === 'REJECTED_BY_CHECKS') { c.status = 'NO_RESULT'; c.error = { code: 'REVISION_REJECTED_BY_CHECKS', reason: (r.verification.technical_defects ?? []).join(', ') || 'product proof failed' }; return; }
       c.result = { ...parent.result, results: [{ image: r.image, technical: 'PASS', creative: null }], reservation: { status: 'NO_SPEND', ceiling_eur: 0, closing: { status: 'NO_SPEND', settled_eur: 0 } } };
       c.status = 'READY';
-    }).catch((e) => { c.status = 'FAILED'; c.error = { code: 'INTERNAL', reason: String(e?.message ?? e).slice(0, 200) }; });
+    }).catch((e) => { c.status = 'FAILED'; c.error = { code: 'INTERNAL', reason: String(e?.message ?? e).slice(0, 200) }; }).then(() => save(c));
     return c;
   }
 
-  const send = (res, status, type, body) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); res.end(body); };
+  const send = (res, status, type, body, extra = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra }); res.end(body); };
+  // a download name made only of a-z, 0-9 and hyphens: never a path, never a control character
+  const fileSlug = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   const json = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
   const findVariant = async (productId, variantId) => {
     const p = (await catalog()).find((x) => x.product_id === productId);
@@ -117,6 +137,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       if (req.method === 'GET') { const shared = await readNordlaShared(p); if (shared) return send(res, 200, shared.type, shared.body); }
       if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, live_provider: false, auto_publish: false, tenant: tenantName });
       if (req.method === 'GET' && p === '/api/creator/products') return json(res, 200, { products: await catalog() });
+      if (req.method === 'GET' && p === '/api/creator/creations') return json(res, 200, { creations: [...creations.values()].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(view) });
       if (req.method === 'POST' && p === '/api/creator/creations') {
         const b = await readJson(req);
         const objective = typeof b.objective === 'string' ? b.objective.trim().slice(0, 500) : '';
@@ -133,6 +154,14 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         if (!r) return json(res, 404, { error: { code: 'NOT_FOUND' } });
         return send(res, 200, 'image/png', await readImage(r.image)); // a path the pipeline returned, chosen by index only: never a path from the request
       }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/export\/(\d{1,2})\.png$/.exec(p);
+      if (req.method === 'GET' && m) {
+        const c = creations.get(m[1]); const r = c?.result?.results?.[Number(m[2])];
+        if (!r) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        if (c.decision?.decision !== 'ACCEPTED') return json(res, 409, { error: { code: 'EXPORT_REQUIRES_ACCEPTANCE' } });
+        const name = [fileSlug(c.product?.title), fileSlug(c.variant?.title), c.id].filter(Boolean).join('-');
+        return send(res, 200, 'image/png', await readImage(r.image), { 'Content-Disposition': `attachment; filename="${name}.png"` });
+      }
       m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/decision$/.exec(p);
       if (req.method === 'POST' && m) {
         const c = creations.get(m[1]); if (!c) return json(res, 404, { error: { code: 'NOT_FOUND' } });
@@ -148,11 +177,11 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
           const { plan } = revisions.plan({ proposalImage: c.result.results[0].image, note });
           if (plan.method === 'LOCAL_RECOMPOSE' && !plan.executable) return json(res, 422, { error: { code: 'REVISION_REFUSED_BY_RULES' }, plan: publicPlan(plan) });
           if (plan.method === 'NEEDS_EXACT_INSTRUCTION') return json(res, 422, { error: { code: 'REVISION_NEEDS_EXACT_INSTRUCTION' }, plan: publicPlan(plan) });
-          if (plan.needs_confirmation) { c.pendingRevision = { note, plan }; return json(res, 200, { creation: view(c), revision: null, plan: publicPlan(plan) }); }
-          c.decision = { decision, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method };
+          if (plan.needs_confirmation) { c.pendingRevision = { note, plan }; save(c); return json(res, 200, { creation: view(c), revision: null, plan: publicPlan(plan) }); }
+          c.decision = { decision, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method }; save(c);
           return json(res, 200, { creation: view(c), revision: view(startLocal(c, note, plan)), plan: publicPlan(plan) });
         }
-        c.decision = { decision, note: note || null, by: actor.id, at: now().toISOString(), published: false };
+        c.decision = { decision, note: note || null, by: actor.id, at: now().toISOString(), published: false }; save(c);
         let revision = null;
         if (decision === DECISION.REVISE) revision = start({ product: c.product, variant: c.variant, objective: c.objective, revisionOf: c.id, revisionNote: note });
         return json(res, 200, { creation: view(c), revision: revision ? view(revision) : null });
@@ -161,8 +190,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       if (req.method === 'POST' && m) {
         const c = creations.get(m[1]); if (!c?.pendingRevision) return json(res, 409, { error: { code: 'NO_PENDING_REVISION' } });
         const { note, plan } = c.pendingRevision; c.pendingRevision = null;
-        if (m[2] === 'cancel') return json(res, 200, { creation: view(c), revision: null });
-        c.decision = { decision: DECISION.REVISE, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method, estimated_cost_eur: plan.estimated_cost_eur };
+        if (m[2] === 'cancel') { save(c); return json(res, 200, { creation: view(c), revision: null }); }
+        c.decision = { decision: DECISION.REVISE, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method, estimated_cost_eur: plan.estimated_cost_eur }; save(c);
         const r = start({ product: c.product, variant: c.variant, objective: c.objective, revisionOf: c.id, revisionNote: note }); r.revisionMethod = plan.method; r.plan = plan;
         return json(res, 200, { creation: view(c), revision: view(r) });
       }
