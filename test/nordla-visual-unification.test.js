@@ -27,6 +27,7 @@ const PAGES = {
   'src/social/ui/index.html': ['/nordla-ds.css', '/nordla-tokens.css', '/app.css'],
   'src/sourcing/ui/index.html': ['/nordla-ds.css', '/nordla-tokens.css', '/app.css'],
   'src/sourcing/nordla-ui/nordla.html': ['/nordla-ds.css'],
+  'src/creative-autonomy/creator/ui/index.html': ['/nordla-ds.css', '/nordla-tokens.css', '/style.css', '/creator.css'],
 };
 const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i;
 
