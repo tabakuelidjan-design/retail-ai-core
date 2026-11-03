@@ -148,3 +148,15 @@ When they conflict with:
 - `NORDLA-DEFERRED.md`
 
 the canonical documents take precedence unless a later accepted ADR explicitly supersedes a frozen decision.
+
+## 10. Two-failure escalation rule (permanent, mandatory)
+
+After two consecutive failed real executions in the same workflow:
+
+1. **Stop** further real executions immediately.
+2. Perform a systematic code and architecture review of the affected workflow.
+3. Identify root causes rather than applying another isolated patch.
+4. Verify corrections with regression tests and realistic end-to-end tests.
+5. Require explicit user approval before another real execution.
+
+This rule applies across all Nordla modules, not only Creator. Never bypass it because an individual attempt is inexpensive.
