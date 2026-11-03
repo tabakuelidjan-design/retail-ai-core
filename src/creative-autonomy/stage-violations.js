@@ -7,7 +7,8 @@ import { parseJsonObject } from '../creative-brain/model-port.js';
 import { BrainError } from '../creative-brain/validation.js';
 import { collectStageGuard } from './brand-guard.js';
 import { resolveBrandProfile } from './brand-profile.js';
-import { STAGE_RULES, STAGE_SPEC } from './stage-contract.js';
+import { resolveHeadline, STAGE_RULES, STAGE_SPEC } from './stage-contract.js';
+import { assertHeadlineGuard } from './brand-guard.js';
 
 const WHERE = 'stage';
 
@@ -15,6 +16,8 @@ const WHERE = 'stage';
 export function collectStageViolations(answerText, { concept, facts, profile = resolveBrandProfile({}) } = {}) {
   let answer; try { answer = normalizeNearMisses(STAGE_SPEC, parseJsonObject(answerText, WHERE), [], WHERE); } catch { return []; }
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
+  // the same headline resolution as normalizeStage: a headline that an alternative replaces is not a violation, and a bad alternative is never reported
+  answer = resolveHeadline(answer, { personalisation_offered: Boolean(facts?.personalisation_offered), profile, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) }).raw;
   let raw = collectSpecViolations(STAGE_SPEC, answer, WHERE);
   if (!raw.length) {
     const v = validateSpec(STAGE_SPEC, answer, WHERE);

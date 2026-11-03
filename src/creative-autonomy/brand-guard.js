@@ -140,6 +140,10 @@ export function assertStageGuard(stage, facts, profile = resolveBrandProfile({})
   check(stageFields(stage), verifiedTextOf(facts), profile);
   return stage;
 }
+/** The brand guard on ONE candidate headline (invented capabilities, the tenant's forbidden decor): throws the same refusal the stage guard would. */
+export function assertHeadlineGuard(headline, facts, profile = resolveBrandProfile({})) {
+  check([['stage.headline', headline]], verifiedTextOf(facts), profile);
+}
 /** The same checks, field by field: EVERY refusal, not only the first (read-only, for the one repair). */
 export function collectStageGuard(stage, facts, profile = resolveBrandProfile({})) {
   const out = []; const verified = verifiedTextOf(facts);

@@ -44,7 +44,9 @@ export const STAGE_SPEC = obj({
   rationale: text({ max: 300, fit: true }),
   // the model's own report of what the concept or art direction asked for and this closed vocabulary could not express: the evidence of the grammar's limits
   wanted_but_not_available: list(text({ max: 200, fit: true }), { min: 0, max: 5, fit: true }),
-}, { optional: ['wanted_but_not_available'] });
+  // up to 3 other headlines for the same idea: a candidate POOL for the hard rules below (see resolveHeadline). Optional, free, never required.
+  headline_alternatives: list(text({ max: 60 }), { min: 0, max: 3, fit: true }),
+}, { optional: ['wanted_but_not_available', 'headline_alternatives'] });
 
 const PERSONALISATION_WORDS = /(personnalis|grav|ton nom|votre nom|prénom|prenom|initiales|custom|engrav|monogram|à ton image|imprimé pour)/i;
 // placeholder copy a model (or a test double) may leave in a headline: never shown as a proposal
@@ -147,10 +149,45 @@ export const STAGE_RULES = Object.freeze([
     } },
 ]);
 
-/** Validates a model's stage against the contract, the universal rules and the TENANT's rules. ctx: { concept, personalisation_offered, profile? } */
+// ---- HEADLINE CANDIDATES. The headline is CUSTOMER COPY under hard rules (60 characters, 8 words, no figure, no claim, no placeholder, no personalisation promise the product lacks, nothing the
+// merchant forbids, nothing the verified facts do not state). Nordla never cuts or rewrites it for the model. Instead the model may offer up to 3 alternatives in the SAME call (free): the
+// headline is kept if it passes EVERY rule, otherwise the FIRST alternative that passes every rule, in order. Each candidate is judged by the same rules as a headline: a candidate is
+// never trusted, never partially accepted, and a bad alternative can never stop a run (it is simply not chosen). Deterministic: the same answer always gives the same headline.
+/** The first reason a candidate headline cannot be used, or null when it passes every headline rule. ctx: { personalisation_offered, profile, headlineCheck? } */
+export function headlineProblem(candidate, ctx) {
+  if (typeof candidate !== 'string') return 'NOT_TEXT';
+  const t = candidate.normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!t) return 'EMPTY';
+  if (t.length > 60) return 'HEADLINE_TOO_LONG_CHARS';
+  if (PLACEHOLDER_HEADLINE.test(normalizeText(t))) return 'HEADLINE_IS_A_PLACEHOLDER';
+  if (/[0-9€%]/.test(t)) return 'HEADLINE_HAS_A_FIGURE';
+  if (CLAIM_WORDS.test(t)) return 'HEADLINE_INVENTS_A_CLAIM';
+  if (t.split(/\s+/).filter(Boolean).length > 8) return 'HEADLINE_TOO_LONG';
+  if (!ctx.personalisation_offered && PERSONALISATION_WORDS.test(t)) return 'PERSONALISATION_NOT_OFFERED';
+  if (hasForbidden(t, ctx.profile?.forbidden_decor)) return 'FORBIDDEN_DECOR';
+  if (ctx.headlineCheck) { try { ctx.headlineCheck(t); } catch (e) { return e?.detail?.problem ?? e?.code ?? 'BRAND_GUARD'; } }
+  return null;
+}
+/** The answer with its headline resolved and the alternatives removed (the closed stage keeps ONE headline). selection = null when the answer offered no alternatives. */
+export function resolveHeadline(raw, ctx) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('headline_alternatives' in raw)) return { raw, selection: null };
+  const { headline_alternatives: alternatives, ...rest } = raw;
+  const candidates = [raw.headline, ...(Array.isArray(alternatives) ? alternatives.slice(0, 3) : [])];
+  const rejected = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const problem = headlineProblem(candidates[i], ctx);
+    if (problem) { rejected.push({ index: i, problem }); continue; }
+    return { raw: { ...rest, headline: candidates[i].normalize('NFC').trim().replace(/\s+/g, ' ') }, selection: { chosen_index: i, candidates: candidates.length, rejected } };
+  }
+  return { raw: rest, selection: { chosen_index: null, candidates: candidates.length, rejected } }; // none passes: the model's own headline stays and the usual refusal (and repair) applies
+}
+
+/** Validates a model's stage against the contract, the universal rules and the TENANT's rules. ctx: { concept, personalisation_offered, profile?, headlineCheck?, onHeadline? } */
 export function normalizeStage(raw, ctx) {
-  const v = validateSpec(STAGE_SPEC, raw, 'stage');
   const c = { ...ctx, profile: ctx.profile ?? resolveBrandProfile({}) };
+  const resolved = resolveHeadline(raw, c);
+  c.onHeadline?.(resolved.selection);
+  const v = validateSpec(STAGE_SPEC, resolved.raw, 'stage');
   for (const r of STAGE_RULES) r.check(v, c);
   const body = { concept_id: ctx.concept.concept_id, ...v };
   return deepFreeze({ stage_id: deriveId('stg', body), ...body });
@@ -169,6 +206,7 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
     `The headline is YOUR proposal: it will be shown to the owner for approval. Write it in ${profile.language ?? 'the language of the brief'}.`,
     'rationale: ONE concise sentence of about 180 to 220 characters (the limit is 300; a longer text is cut back to its last whole clause, so put the essential point first). Say why this set serves the concept; do not list the choices again.',
     'headline: a HARD limit of 60 characters AND 8 words, no digit: count both before you answer, because the headline is customer copy and is never shortened for you.',
+    'headline_alternatives: OPTIONAL, 2 or 3 other headlines for the same idea, in the same language, each obeying EVERY headline rule (at most 8 words and 60 characters, no digit, no price, no claim, no placeholder, nothing the merchant forbids). Nordla uses "headline" when it passes every rule, otherwise the first alternative that does, in order. They cost nothing: write them.',
     `Every prop "reason" is written in the SAME language as the concept (the concept's own words, not a translation) and contains at least one of these words of the concept: ${conceptAnchorWords(concept).join(', ') || '(use a significant word of the concept\'s central idea)'}.`,
     'This vocabulary is deliberately small. If the concept or the art direction needs something it cannot express (a material, a shape, a light effect, a place, an object, a camera move, an atmosphere), do NOT force a poor substitute silently: choose the closest available option AND name what you really wanted in wanted_but_not_available, in plain words. It is reported to the owner as a limit of the system, not as your failure.',
     ...(hints.length ? ['This is a REVISION of an earlier stage for the same concept. Fix these defects (found on the rendered image or by Nordla\'s contract):', ...hints.map((h) => `- ${h}`)] : []),
@@ -181,12 +219,13 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
 /** The STAGE step: one completion of the Brain's language-model port, then the closed contract, the universal rules and the tenant's rules. */
 export function createStageDirector({ complete, profile = resolveBrandProfile({}) }) {
   return Object.freeze({
-    async stage({ frame, concept, artDirection, facts, hints = [] }) {
+    async stage({ frame, concept, artDirection, facts, hints = [], headlineCheck = null }) {
+      let selection = null;
       const { value, meta } = await askAndNormalize({
         complete, instruction: buildStageInstruction({ frame, concept, artDirection, facts, hints, profile }), stage: 'STAGE', spec: STAGE_SPEC,
-        normalize: (raw) => normalizeStage(raw, { concept, personalisation_offered: Boolean(facts.personalisation_offered), profile }),
+        normalize: (raw) => normalizeStage(raw, { concept, personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck, onHeadline: (s) => { selection = s; } }),
       });
-      return { stage: value, meta };
+      return { stage: value, meta: { ...meta, headline_selection: selection } };
     },
   });
 }

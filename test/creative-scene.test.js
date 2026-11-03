@@ -761,3 +761,18 @@ test('job e2e, duplicates: ten identical submissions and five parallel execution
   const outs = await Promise.all(Array.from({ length: 5 }, () => w.service.execute(jobs[0].job_id)));
   outs.forEach(deliveredJob); assert.equal(w.builds.length, 1); assert.equal(w.builds[0].provider.posts.length, 1); assert.equal((await w.ledger.summary('habb')).balance, 2);
 });
+
+// ---- HEADLINE CANDIDATES through the real pipeline
+test('pipeline e2e, HEADLINE CANDIDATES (the attempt-6 shape): a nine-word headline + a valid alternative -> NO repair, a finished image, the choice is in the trace', SLOW, async () => {
+  const x = await runPipe({ stageOver: { headline: 'La batterie qui répond avant que vous ne demandiez', headline_alternatives: ['Le noir répond avant la demande', 'Une énergie qui attend'] } });
+  const p = finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE'], 'no repair call'); assert.equal(x.r.repairs.used, 0);
+  assert.equal(p.stage.headline, 'Le noir répond avant la demande'); assert.equal('headline_alternatives' in p.stage, false);
+  const step = x.r.trace.find((t) => t.step === 'STAGE'); assert.equal(step.detail.headline_selection.chosen_index, 1); assert.equal(step.detail.headline_selection.rejected[0].problem, 'HEADLINE_TOO_LONG');
+});
+
+test('pipeline e2e, HEADLINE CANDIDATES: alternatives that are all invalid change nothing: the ONE repair names the headline, exactly as before', SLOW, async () => {
+  const x = await runPipe({ stageOver: (c, n) => (n === 1 ? { headline: 'La batterie qui répond avant que vous ne demandiez', headline_alternatives: ['Dès 19 euros', 'Le meilleur du noir', 'Titre de test'] } : {}) });
+  finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'STAGE']); assert.equal(x.r.repairs.used, 1); assert.match(x.s.port.systems.at(-1), /stage\.headline/);
+});

@@ -32,6 +32,7 @@ import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
 import { collectStageViolations } from './stage-violations.js';
+import { assertHeadlineGuard } from './brand-guard.js';
 import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
 
@@ -436,9 +437,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile }), { concept }));
       progress.art_directions[cid] = art;
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
-        const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts });
+        const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) });
         assertStageGuard(s, facts, profile);
-        return { outcome: 'STAGED', detail: s, value: s };
+        return { outcome: 'STAGED', detail: meta?.headline_selection ? { ...s, headline_selection: meta.headline_selection } : s, value: s };
       }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }));
       progress.stages[cid] = stage;
       } catch (error) {
