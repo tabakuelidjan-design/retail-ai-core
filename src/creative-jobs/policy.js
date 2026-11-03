@@ -13,7 +13,9 @@ export const JOB_POLICY = Object.freeze({
   max_attempts: 2,
   max_image_calls: 2,
   variants: 3,
-  max_repairs: 2,
+  max_repairs: 3,
+  // one of the repairs is reserved for the STAGE: no other stage can take it (real runs: IDEATE and ART_DIRECT spent the whole pool and the stage had none left)
+  reserved_repairs: Object.freeze({ STAGE: 1 }),
   // dedicated headline calls (tiny, own output cap, outside the shared repair pool): used only when the model's headline and alternatives all break the hard rules
   max_headline_calls: 1,
   // a paid image call is not STARTED with less than this left: the provider timeout is 120 s, plus local checks and composing

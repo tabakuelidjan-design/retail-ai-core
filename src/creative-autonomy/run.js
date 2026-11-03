@@ -59,6 +59,8 @@ export const MAX_CONCEPT_FALLBACKS = 1; // after the selected concept, at most O
  * authorised plan says so: maxRepairCalls (default 0 = no repair, the run stops as before). Never on a provider failure (no retry policy), never twice for
  * the same stage call, and every repair goes through the same port, SpendGuard, call cap and journal as any other call. The refused answer stays in the trace.
  */
+/** The Brain stages that can spend a repair of the shared pool (and therefore have one reserved). */
+export const REPAIR_STAGES = Object.freeze(['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE']);
 export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION]));
 // A refusal of the CONTRACT (a rule broken, a repair that broke the repair contract, a repair budget spent), as opposed to a provider failure, a spend/call cap or a media-safety error.
 const isContractRefusal = (error) => REPAIRABLE.has(error?.code) || /^REPAIR_/.test(String(error?.code ?? '')) || error?.code === BRAIN_ERROR.MALFORMED;
@@ -235,17 +237,26 @@ function technicalQuality(report) {
  *   engines: localEngines()
  *   workdir: where every intermediate file is kept (the run is fully inspectable)
  */
-export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, maxHeadlineCalls = 0, produce = 'ALL' }) {
+export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, reservedRepairs = {}, maxHeadlineCalls = 0, produce = 'ALL' }) {
   const profile = resolveBrandProfile(input?.brand); // the ACTIVE tenant's creative rules (GENERIC when it has none): never another merchant's
   if (!Number.isInteger(maxRepairCalls) || maxRepairCalls < 0) throw new TypeError('maxRepairCalls must be a non-negative integer');
   // maxHeadlineCalls: dedicated headline calls (tiny, own cap, own allowance, NOT the shared repair pool) used only when the headline and all its alternatives break the hard rules; 0 = none
   if (!Number.isInteger(maxHeadlineCalls) || maxHeadlineCalls < 0) throw new TypeError('maxHeadlineCalls must be a non-negative integer');
+  // reservedRepairs: { STAGE: 1 } keeps that many repairs of the shared pool (maxRepairCalls) for ONE stage: no other stage, and no protocol re-ask of another stage, can take them; the stage can always use them.
+  // In the last two real runs IDEATE and ART_DIRECT spent the whole pool and the stage had none left.
+  if (!reservedRepairs || typeof reservedRepairs !== 'object' || Array.isArray(reservedRepairs) || Object.entries(reservedRepairs).some(([k, v]) => !REPAIR_STAGES.includes(k) || !Number.isInteger(v) || v < 0)
+    || Object.values(reservedRepairs).reduce((n, v) => n + v, 0) > maxRepairCalls) throw new TypeError(`reservedRepairs must name known stages (${REPAIR_STAGES.join(', ')}) with non-negative integers that fit in maxRepairCalls`);
   // produce: 'ALL' = every concept is art-directed, staged and rendered (the original route); 'SELECTED' = only the concept Nordla's own SELECT stage chose
   // (premium path: one paid scene for the concept Nordla judged best, never simply the first of the list)
   if (!['ALL', 'SELECTED'].includes(produce)) throw new TypeError('produce must be ALL or SELECTED');
   // a scene engine (scene-engine.js) renders a PAID scene once; a refinement may only move the text, which needs no new scene
   const sceneMode = Boolean(engines.sceneMode);
-  let repairsUsed = 0; let headlineCalls = 0;
+  let repairsUsed = 0; let headlineCalls = 0; const repairsByStage = {};
+  const baseStage = (name) => String(name ?? '').replace(/-cnc_.*/, '').replace(/_REPAIR$/, '');
+  // a repair of `stage` may be spent only if, after it, the repairs still reserved for the OTHER stages remain available
+  const reservedForOthers = (stage) => Object.entries(reservedRepairs).reduce((n, [st, k]) => (st === stage ? n : n + Math.max(0, k - (repairsByStage[st] ?? 0))), 0);
+  const mayRepair = (stage) => maxRepairCalls - repairsUsed > reservedForOthers(stage);
+  const spendRepair = (stage) => { repairsUsed += 1; repairsByStage[stage] = (repairsByStage[stage] ?? 0) + 1; };
   const ideationOnly = mode === 'IDEATION_ONLY';
   mkdirSync(workdir, { recursive: true });
   const trace = [];
@@ -266,8 +277,8 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     // a SECOND call inside one stage call is the Brain's own protocol re-ask (invalid JSON): it is a repair too, and it spends the SAME budget, refused before sending
     callsInStep += 1;
     if (callsInStep > 1) {
-      if (repairsUsed >= maxRepairCalls) throw Object.assign(new Error(`repair budget exhausted (${repairsUsed}/${maxRepairCalls}): the protocol re-ask was not sent`), { code: 'REPAIR_BUDGET_EXHAUSTED' });
-      repairsUsed += 1;
+      if (!mayRepair(baseStage(currentStep))) throw Object.assign(new Error(`repair budget exhausted (${repairsUsed}/${maxRepairCalls}, ${reservedForOthers(baseStage(currentStep))} reserved for other stages): the protocol re-ask was not sent`), { code: 'REPAIR_BUDGET_EXHAUSTED' });
+      spendRepair(baseStage(currentStep));
     }
     brainCall += 1; mkdirSync(brainDir, { recursive: true });
     const tag = `${String(brainCall).padStart(2, '0')}-${currentStep ?? 'STAGE'}`;
@@ -305,8 +316,8 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     try { return await step(rec, call); } catch (error) {
       // a rescue (the dedicated headline call) gets the first chance, with its OWN allowance: it never spends the shared repair pool; undefined = not rescued, the usual repair applies
       if (rescue && REPAIRABLE.has(error?.code)) { const rescued = await rescue(error); if (rescued !== undefined) return rescued; }
-      if (!REPAIRABLE.has(error?.code) || repairsUsed >= maxRepairCalls) throw error;
-      repairsUsed += 1;
+      if (!REPAIRABLE.has(error?.code) || !mayRepair(baseStage(rec.step))) throw error;
+      spendRepair(baseStage(rec.step));
       const originalText = lastReplyText;
       // the validators stop at the FIRST refusal: every violation of the answer (all rules) is collected now, so this ONE repair can fix them all
       let violations = collect && originalText ? collect(originalText) : [];
@@ -338,7 +349,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       status, trace, human_interventions: humanInterventions,
       engines: { text: ports.state?.text ?? PROVIDER_STATE.NOT_CONNECTED, vision: ports.state?.vision ?? PROVIDER_STATE.NOT_CONNECTED, local: PROVIDER_STATE.REAL },
       cost_eur: { text_and_vision: Math.round(textCost * 10000) / 10000, local: 0, budget: ports.budget?.snapshot?.() ?? null },
-      published: false, spent_without_authorisation: false, repairs: { used: repairsUsed, allowed: maxRepairCalls }, headline_calls: { used: headlineCalls, allowed: maxHeadlineCalls }, ...extra,
+      published: false, spent_without_authorisation: false, repairs: { used: repairsUsed, allowed: maxRepairCalls, ...(Object.keys(reservedRepairs).length ? { reserved: { ...reservedRepairs } } : {}) }, headline_calls: { used: headlineCalls, allowed: maxHeadlineCalls }, ...extra,
     };
     writeFileSync(join(workdir, 'trace.json'), JSON.stringify(result, null, 1));
     return result;

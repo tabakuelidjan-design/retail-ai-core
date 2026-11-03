@@ -3,7 +3,7 @@
 //   node scripts/creative-autonomy-trial.mjs --plan    --out <dir> --product gourde-noire --photo <file>     (no network, no cost)
 //   node scripts/creative-autonomy-trial.mjs --execute --out <dir> --product gourde-noire --photo <file>     (refused unless every gate below passes)
 //   ... --scene   PREMIUM PATH (Creative Production V1): Nordla's SELECTED concept only; ONE image edit (qwen-image-3.0-pro, GLOBAL scope, n = 3 variants) builds
-//                 the scene AROUND a plate made from the real photo; the authentic pixels are restored locally; text from the verified Shopify facts; 0.50 EUR ceiling.
+//                 the scene AROUND a plate made from the real photo; the authentic pixels are restored locally; text from the verified Shopify facts; 0.60 EUR ceiling (owner decision 2026-11-03: 3 repairs, one reserved for the stage).
 //                 Extra gates: an IMAGE workspace key (GLOBAL scope), the owner's NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE (purpose NORDLA_SCENE_PRODUCTION, IMAGE_EDIT,
 //                 derived images), and the provider's free model list showing qwen-image-3.0-pro in that workspace.
 //
@@ -116,10 +116,12 @@ function criticMediaRecord() {
 // what Nordla is ASKED is part of what the owner authorises: objective, product snapshot, variant, format and brand rules are bound to the plan id
 const BRIEF_BINDING = briefBinding({ snapshot: P.snap, variant: P.variant, objective: P.objective, format: 'INSTAGRAM_FEED_4_5', brand: HABB_BRAND });
 // max_repair_calls: contract repairs (one more call of the SAME stage with the exact violation), part of what the owner authorises; 0 = none
-const MAX_REPAIR_CALLS = 2;
+// The scene path allows 3 repairs, ONE of them reserved for the stage: in the last two real runs IDEATE and ART_DIRECT spent the whole pool of 2 and the stage had none left. The other modes keep 2.
+const MAX_REPAIR_CALLS = scene ? 3 : 2;
+const RESERVED_REPAIRS = scene ? { STAGE: 1 } : {};
 // max_headline_calls: dedicated headline calls (tiny: own 400-token output cap, priced as such, NOT part of the shared repair pool), used only when the model's headline and all its alternatives break the
 // hard rules (60 characters, 8 words, ...). Nordla only CHOOSES among the model's own candidates; part of what the owner authorises; 0 = none.
-const MAX_HEADLINE_CALLS = 1; // one: two such calls would push the provable worst case 0.007 EUR above the 0.50 EUR ceiling (the owner may raise the ceiling to about 0.55 for two)
+const MAX_HEADLINE_CALLS = 1; // one (the scene plan's provable worst case would still fit the 0.60 EUR ceiling with two: the owner may ask for it)
 // the call cap equals the worst case shown to the owner: 9 planned calls + every authorised repair (protocol re-asks included)
 // the text-only rehearsal's ceiling: just above its provable worst case (every call at its caps, ledger prices) instead of the 1.5 EUR of a full trial; the real cost is a few cents
 const IDEATION_CEILING_EUR = 0.6;
@@ -127,16 +129,16 @@ const IDEATION_LIMITS = { mode: 'IDEATION_ONLY', max_spend_eur: IDEATION_CEILING
 // the code that a live attempt would execute is part of the plan (CRLF-normalised: same fingerprint on Windows and Linux)
 const CODE = codeFingerprint();
 // SCENE: FRAME, IDEATE, SELECT, then ART_DIRECT + STAGE of the selected concept only (5 calls) + the authorised repairs; ONE critique; ONE image edit with n variants.
-// Everything that decides what is sent and what it may cost is in the plan: image model, its GLOBAL scope, variants, size, the reference image, the 0.50 EUR ceiling.
+// Everything that decides what is sent and what it may cost is in the plan: image model, its GLOBAL scope, variants, size, the reference image, the 0.60 EUR ceiling.
 const SCENE_TRIAL = Object.freeze({
-  max_spend_eur: 0.5, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
+  max_spend_eur: 0.6, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
   image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: SCENE_DEFAULTS.variants, size: '1080*1350', reference_images: 1, sent: 'ONE_PLATE_DERIVED_FROM_THE_PHOTO (the cut-out product on a neutral grey canvas)' }),
 });
 const products = [`${P.snap.product.id}${P.variant ? ` (variant ${P.variant})` : ''}`];
 const limits0 = ideation
   ? { ...IDEATION_LIMITS, products, brief: BRIEF_BINDING }
   : scene
-    ? { mode: 'SCENE_AROUND_PRODUCT', max_spend_eur: SCENE_TRIAL.max_spend_eur, max_text_calls_per_product: SCENE_TRIAL.max_text_calls_per_product, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: SCENE_TRIAL.max_vision_calls_per_product,
+    ? { mode: 'SCENE_AROUND_PRODUCT', max_spend_eur: SCENE_TRIAL.max_spend_eur, max_text_calls_per_product: SCENE_TRIAL.max_text_calls_per_product, max_repair_calls: MAX_REPAIR_CALLS, reserved_repairs: RESERVED_REPAIRS, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: SCENE_TRIAL.max_vision_calls_per_product,
       max_output_tokens_per_text_call: TRIAL_LIMITS.max_output_tokens_per_text_call, max_output_tokens_per_vision_call: TRIAL_LIMITS.max_output_tokens_per_vision_call,
       image: SCENE_TRIAL.image, produce: 'SELECTED_CONCEPT_ONLY', refine: 'TEXT_PLACEMENT_ONLY_NO_NEW_IMAGE', attempts: 1, products, photo_sha256: photoSha, brief: BRIEF_BINDING }
     : { ...TRIAL_LIMITS, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, mode: 'FULL', products, photo_sha256: photoSha, brief: BRIEF_BINDING };
@@ -328,7 +330,7 @@ const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TR
 const engines = scene
   ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_TRIAL.image.variants, maxImageCalls: SCENE_TRIAL.image.calls })
   : local;
-const r = await runAutonomous({ mode: ideation ? 'IDEATION_ONLY' : 'FULL', produce: scene ? 'SELECTED' : 'ALL', maxRepairCalls: limits.max_repair_calls, maxHeadlineCalls: limits.max_headline_calls ?? 0, input: inputFor(), ports, engines, workdir: join(outDir, productKey) });
+const r = await runAutonomous({ mode: ideation ? 'IDEATION_ONLY' : 'FULL', produce: scene ? 'SELECTED' : 'ALL', maxRepairCalls: limits.max_repair_calls, reservedRepairs: limits.reserved_repairs ?? {}, maxHeadlineCalls: limits.max_headline_calls ?? 0, input: inputFor(), ports, engines, workdir: join(outDir, productKey) });
 
 // USAGE: what Alibaba itself reported, priced at the model's list price
 const rows = readFileSync(journalPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));

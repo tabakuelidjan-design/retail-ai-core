@@ -288,7 +288,7 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
     ['--import', preload, script, '--plan', '--scene', '--out', join(out, 'global-plan'), '--product', 'gourde-noire', '--photo', photo.path],
     { env: { ...base, NORDLA_ALIBABA_SCOPE: 'GLOBAL' } }).toString());
   assert.equal(badScopePlan.preflight.find((c) => c.name.includes('critique visuel multimodal')).pass, false);
-  assert.equal(plan.money.CEILING_application_eur, 0.5); assert.equal(plan.money.CEILING_provable_max_fits, true);
+  assert.equal(plan.money.CEILING_application_eur, 0.6); assert.equal(plan.money.CEILING_provable_max_fits, true);
   // the template is REVOKED: as written, it authorises nothing
   const templatePath = join(planDir, 'scene-media-authorization.TEMPLATE.json');
   const criticTemplatePath = join(planDir, 'scene-critic-authorization.TEMPLATE.json');
@@ -863,4 +863,48 @@ test('REAL ANSWERS replayed with the dedicated headline call: the same seven rec
   const real = JSON.parse(rec('07-STAGE.txt')); assert.equal(p.stage.backdrop, real.backdrop); assert.equal(p.stage.key_light.purpose, real.key_light.purpose); assert.deepEqual(p.stage.props.map((q) => q.reason), real.props.map((q) => q.reason), 'everything but the headline is the real model\'s own stage');
   assert.match(x.s.port.systems.at(-1), /65 characters, 10 words/, 'the real measured lengths are what the model is told');
   assert.equal(x.s.port.caps.at(-1), 400);
+});
+
+// ---- A REPAIR RESERVED FOR THE STAGE. In the last two real runs the shared pool (2) was spent by IDEATE and ART_DIRECT, leaving STAGE with nothing. `reservedRepairs: { STAGE: 1 }` keeps
+// that slot for the stage: no other stage (nor a protocol re-ask) can take it, and the stage can always use it. Total allowance unchanged: maxRepairCalls.
+const ONE_ELIGIBLE = [{}, REJECT, REJECT]; // a single eligible concept: no fallback hides what a refusal does
+const artBadOnce = (c, n) => (n === 1 ? { narrative_elements: [{ element: 'A glowing screen resting on the bench', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }] } : {});
+const stageBadOnce = (c, n) => (n === 1 ? { headline: 'La batterie qui répond avant que vous ne demandiez' } : {});
+
+test('RESERVED REPAIR e2e: the contrast. Without a reservation ART_DIRECT takes the only repair and the stage that needs one is refused; with one reserved for the stage, both are served', SLOW, async () => {
+  const before = await runPipe({ perConcept: ONE_ELIGIBLE, artOver: artBadOnce, stageOver: stageBadOnce }, { maxRepairCalls: 1 });
+  stoppedBeforeAnyImage(before, BRAIN_ERROR.RULE_VIOLATION); assert.equal(before.r.error.field, 'stage.headline'); assert.equal(before.r.repairs.used, 1, 'the only repair went to ART_DIRECT');
+  const after = await runPipe({ perConcept: ONE_ELIGIBLE, artOver: artBadOnce, stageOver: stageBadOnce }, { maxRepairCalls: 2, reservedRepairs: { STAGE: 1 } });
+  finished(after); assert.equal(after.r.repairs.used, 2); assert.deepEqual(after.r.repairs.reserved, { STAGE: 1 });
+  assert.deepEqual(after.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'ART_DIRECT', 'STAGE', 'STAGE']);
+});
+
+test('RESERVED REPAIR e2e: another stage can NEVER take the reserved slot (ART_DIRECT is refused with the whole pool reserved), and nothing was spent', SLOW, async () => {
+  const x = await runPipe({ perConcept: ONE_ELIGIBLE, artOver: artBadOnce }, { maxRepairCalls: 1, reservedRepairs: { STAGE: 1 } });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.FORBIDDEN_CONTENT); assert.equal(x.r.repairs.used, 0, 'the reserved repair is still there');
+  assert.equal(x.r.trace.filter((t) => t.step === 'ART_DIRECT_REPAIR').length, 0); assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT']);
+});
+
+test('RESERVED REPAIR e2e: the stage CAN use its reserved slot when the rest of the pool is gone', SLOW, async () => {
+  const x = await runPipe({ perConcept: ONE_ELIGIBLE, stageOver: stageBadOnce }, { maxRepairCalls: 1, reservedRepairs: { STAGE: 1 } });
+  finished(x); assert.equal(x.r.repairs.used, 1); assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'STAGE']);
+});
+
+test('RESERVED REPAIR e2e: a protocol re-ask (malformed JSON) is a repair too and cannot take the reserved slot either; with one more slot it is served', SLOW, async () => {
+  const recorded = { FRAME: ['this is not json at all', JSON.stringify(frameAnswer())] };
+  const refused = await runPipe({ recorded, perConcept: ONE_ELIGIBLE }, { maxRepairCalls: 1, reservedRepairs: { STAGE: 1 } });
+  assert.equal(refused.r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(refused.r.error.code, 'BRAIN_PORT_FAILED'); assert.deepEqual(refused.s.port.calls, ['FRAME'], 'the re-ask was refused BEFORE being sent'); assert.equal(refused.r.repairs.used, 0); assert.equal(refused.s.provider.posts.length, 0);
+  const served = await runPipe({ recorded, perConcept: ONE_ELIGIBLE }, { maxRepairCalls: 2, reservedRepairs: { STAGE: 1 } });
+  finished(served); assert.equal(served.r.repairs.used, 1);
+});
+
+test('RESERVED REPAIR e2e: the REAL answers of the failed trial, with 3 repairs and 1 reserved for the stage: the two early repairs are served and the reserved one is still there', SLOW, async () => {
+  const x = await runPipe({ ...REAL_BATTERY, headline: () => ({ headlines: ['Le geste qui recharge'] }) }, { maxRepairCalls: 3, reservedRepairs: { STAGE: 1 }, maxHeadlineCalls: 1 });
+  finished(x); assert.equal(x.r.repairs.used, 2); assert.deepEqual(x.r.repairs, { used: 2, allowed: 3, reserved: { STAGE: 1 } });
+});
+
+test('RESERVED REPAIR: a reservation that cannot exist is refused before anything runs (negative, fractional, unknown stage, more than the pool)', async () => {
+  for (const bad of [{ STAGE: -1 }, { STAGE: 1.5 }, { NOT_A_STAGE: 1 }, { STAGE: 3 }, { STAGE: 1, ART_DIRECT: 1, IDEATE: 1 }, 'STAGE', []]) {
+    const s = setup(); await assert.rejects(() => runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2, reservedRepairs: bad }), TypeError, JSON.stringify(bad));
+  }
 });
