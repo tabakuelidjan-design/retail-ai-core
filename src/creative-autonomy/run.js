@@ -49,6 +49,7 @@ export const RUN_STATUS = Object.freeze({
 });
 export const KIND = Object.freeze({ DETERMINISTIC: 'DETERMINISTIC', LLM: 'LLM', VISION: 'VISION', LOCAL_ENGINE: 'LOCAL_ENGINE' });
 export const MAX_REFINE_ROUNDS = 2;
+export const MAX_CONCEPT_FALLBACKS = 1; // after the selected concept, at most ONE more eligible concept is prepared (text calls only; no image is bought before the preparation succeeds)
 
 /**
  * BOUNDED CONTRACT REPAIR. When a model answer is well-formed JSON but refused by a contract rule (a text too long, a forbidden word, a missing key...), Nordla
@@ -57,6 +58,8 @@ export const MAX_REFINE_ROUNDS = 2;
  * the same stage call, and every repair goes through the same port, SpendGuard, call cap and journal as any other call. The refused answer stays in the trace.
  */
 export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION]));
+// A refusal of the CONTRACT (a rule broken, a repair that broke the repair contract, a repair budget spent), as opposed to a provider failure, a spend/call cap or a media-safety error.
+const isContractRefusal = (error) => REPAIRABLE.has(error?.code) || /^REPAIR_/.test(String(error?.code ?? '')) || error?.code === BRAIN_ERROR.MALFORMED;
 // A forbidden-content refusal carries the exact words found (error.detail.words): the repair must name them, or the model has no way to know which word to drop.
 const refusedWords = (error) => (Array.isArray(error.detail?.words) && error.detail.words.length ? ` The refused word(s) in that field: ${error.detail.words.map((w) => `"${String(w).slice(0, 40)}"`).join(', ')}. Rewrite the field without them or any synonym: describe only what is seen, never a phone, a device or the product.` : '');
 export const repairHint = (error, scoped = false, violations = null, concept = null) => `Your previous answer was REFUSED by Nordla's contract: ${error.code} at ${error.field ?? 'unknown field'}: ${String(error.message).slice(0, 240)}.${violations?.length ? repairRequest(violations, concept) : refusedWords(error)}${scoped ? patchInstruction(violations?.length ? violations.map((v) => v.field) : [error.field]) : ' Return the whole answer again with this field corrected. Keep everything else that was valid.'}`;
@@ -404,32 +407,49 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     const proposals = progress.proposals;
 
     let toProduce = concepts;
+    let prepError = null; const fellBackFrom = [];
     if (produce === 'SELECTED') {
       const chosenId = selection?.selection?.concept_id ?? null;
-      toProduce = concepts.filter((c) => c.concept_id === chosenId);
+      // the winner first, then (at most MAX_CONCEPT_FALLBACKS) the next eligible concept of the SAME decision group, in Nordla's own order: used only if the winner cannot be art-directed or staged
+      // under the contract BEFORE any image is bought. A concept below the bar is never in this list.
+      const order = (selection?.selection?.order ?? (chosenId ? [chosenId] : [])).slice(0, 1 + MAX_CONCEPT_FALLBACKS);
+      toProduce = order.map((id) => concepts.find((c) => c.concept_id === id)).filter(Boolean);
       trace.push({ n: trace.length + 1, step: 'PRODUCE', component: 'concept chosen by SELECT', module: 'src/creative-autonomy/run.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0,
-        outcome: toProduce.length ? 'SELECTED_CONCEPT_ONLY' : 'NO_CONCEPT_SELECTED', detail: { selection_outcome: selection?.selection?.outcome ?? null, concept_id: chosenId, not_produced: concepts.filter((c) => c.concept_id !== chosenId).map((c) => c.concept_id) } });
+        outcome: toProduce.length ? 'SELECTED_CONCEPT_ONLY' : 'NO_CONCEPT_SELECTED', detail: { selection_outcome: selection?.selection?.outcome ?? null, concept_id: chosenId, reasons: selection?.selection?.reasons ?? null, tie_break: selection?.selection?.tie_break ?? null, fallback_order: toProduce.slice(1).map((c) => c.concept_id), not_produced: concepts.filter((c) => c.concept_id !== chosenId).map((c) => c.concept_id) } });
       if (!toProduce.length) {
         // honest stop BEFORE any paid image: Nordla's own judgment found no concept to produce; nothing is picked in its place
         return finish(RUN_STATUS.STOPPED_NO_CONCEPT_SELECTED, { mode, ...progress, frame, concepts, selection, proposals, asset_usable: assetUsable, exam, brain_calls_dir: metered ? brainDir : null });
       }
     }
     for (const concept of toProduce) {
+      if (produce === 'SELECTED' && proposals.length) break; // one image set is produced; the next concept was only a fallback for a failed preparation
       const cid = concept.concept_id;
       const dir = join(workdir, cid); mkdirSync(dir, { recursive: true });
+      let art; let stage;
+      try {
       // ART_DIRECT gets the tenant's hard rules from its first call, and its answer is checked against them (the Brain's contract does not know the tenant)
-      const art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
+      art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { art_direction: a } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile)].filter(Boolean) });
         assertArtDirectionGuard(a, facts, profile);
         return { outcome: 'DIRECTED', detail: a, value: a };
       }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile }), { concept }));
       progress.art_directions[cid] = art;
-      let stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
+      stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts });
         assertStageGuard(s, facts, profile);
         return { outcome: 'STAGED', detail: s, value: s };
       });
       progress.stages[cid] = stage;
+      } catch (error) {
+        // FALLBACK, before any image: a concept whose art direction or stage the contract refuses (after the one authorised repair) does not end production while another ELIGIBLE concept exists.
+        // Only contract refusals fall back; a provider failure, a spend/call cap or any safety error still stops the run, and every guard applies unchanged to the next concept.
+        const next = toProduce[toProduce.indexOf(concept) + 1];
+        if (produce !== 'SELECTED' || !next || !isContractRefusal(error)) throw error;
+        prepError = error; fellBackFrom.push({ concept_id: cid, code: error.code ?? null, field: error.field ?? null });
+        trace.push({ n: trace.length + 1, step: 'FALLBACK', concept_id: cid, component: 'next eligible concept after a contract refusal (before any image)', module: 'src/creative-autonomy/run.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0,
+          outcome: 'NEXT_ELIGIBLE_CONCEPT', detail: { failed_concept: cid, code: error.code ?? null, field: error.field ?? null, message: String(error.message).slice(0, 200), next_concept: next.concept_id } });
+        continue;
+      }
 
       const grammarGap = { art_direction_elements: (art.narrative_elements ?? []).map((e) => e.element), wanted_but_not_available: stage.wanted_but_not_available ?? [] };
       if (ideationOnly) { proposals.push({ concept, art_direction: art, stage, grammar_gap: grammarGap, image: null, technical_quality: { state: 'NOT_RENDERED', reason: 'IDEATION_ONLY' }, creative_quality: { state: 'NOT_MEASURED', reason: 'essai d\'idéation sans image' }, status: 'IDEATION_ONLY_NOT_A_VISUAL' }); continue; }
@@ -460,19 +480,26 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           return { outcome: r.technical.defects.length ? 'DEFECTS' : 'CLEAN', detail: { defects: r.technical.defects, fidelity_max_levels: r.fidelity.max_level_difference_after_removing_layers }, value: r };
         });
         const criticRec = { step: 'CRITIC', concept_id: cid, round, component: 'createConceptCritic', module: 'src/creative-brain/concept-critic.js', kind: KIND.VISION };
-        // a static critic (tests) or one built per image from the owner's clearance of the source photo (real lane)
+        // THE CRITIC IS AN OPINION, NEVER A GATE: by now the image is composed and its fidelity proven. A critic that cannot be built or called (clearance refused, spend cap, port, contract) is recorded as
+        // NOT_MEASURABLE and the finished image goes to the owner flagged "creative quality not measured": it must not destroy an image already paid for. Nothing is sent when the clearance is refused.
+        let activeCritic = null; let png = null;
         const candidateRef = `render://${cid}/${tag}`;
-        const png = (critic || ports.visionFor) ? readFileSync(imagePath) : null;
-        const perImage = !critic && ports.visionFor ? ports.visionFor({ ref: candidateRef, bytes: png }) : null;
-        const activeCritic = critic ?? (perImage ? createConceptCritic({ vlm: perImage }) : null);
+        try {
+          // a static critic (tests) or one built per image from the owner's clearance of the source photo (real lane)
+          png = (critic || ports.visionFor) ? readFileSync(imagePath) : null;
+          const perImage = !critic && ports.visionFor ? ports.visionFor({ ref: candidateRef, bytes: png }) : null;
+          activeCritic = critic ?? (perImage ? createConceptCritic({ vlm: perImage }) : null);
+        } catch (error) { trace.push({ n: trace.length + 1, ...criticRec, provider: visionProvider, model: null, cost_eur: 0, ms: 0, outcome: 'NOT_MEASURABLE', detail: { critic_unavailable: { code: error.code ?? null, message: String(error.message).slice(0, 240) } } }); critique = null; }
         if (activeCritic) {
-          critique = await step({ ...criticRec, provider: visionProvider }, async () => {
-            const { critique: c, provenance } = await activeCritic.critique({ candidate: { ref: candidateRef, png_bytes: png }, brief: { public_facts: brief.public_facts } });
-            if (provenance.failure || provenance.rejected) return { outcome: 'NOT_MEASURABLE', detail: provenance, value: c };
-            lastCost = provenance.cost_eur ?? 0; lastModel = provenance.model ?? null; textCost += lastCost;
-            return { outcome: c.dimensions.some(flagged) ? 'REVISION_ASKED' : 'NO_REVISION_ASKED', detail: c.dimensions, value: c };
-          });
-        } else if (round === 0) notConnected(criticRec, 'vision');
+          try {
+            critique = await step({ ...criticRec, provider: visionProvider }, async () => {
+              const { critique: c, provenance } = await activeCritic.critique({ candidate: { ref: candidateRef, png_bytes: png }, brief: { public_facts: brief.public_facts } });
+              if (provenance.failure || provenance.rejected) return { outcome: 'NOT_MEASURABLE', detail: provenance, value: c };
+              lastCost = provenance.cost_eur ?? 0; lastModel = provenance.model ?? null; textCost += lastCost;
+              return { outcome: c.dimensions.some(flagged) ? 'REVISION_ASKED' : 'NO_REVISION_ASKED', detail: c.dimensions, value: c };
+            });
+          } catch (error) { const e = trace.at(-1); if (e?.step === 'CRITIC') e.outcome = 'NOT_MEASURABLE'; critique = null; }
+        } else if (round === 0 && !trace.some((t) => t.step === 'CRITIC' && t.concept_id === cid && t.round === round)) notConnected(criticRec, 'vision');
 
         if (round >= MAX_REFINE_ROUNDS) break;
         const defects = report.technical.defects;
@@ -512,10 +539,12 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         text_for_owner_approval: { headline: stage.headline, facts_lines: report.text_used.facts_lines },
         scene: renderInfo?.render_backend === 'SCENE_AROUND_PRODUCT' ? { model: renderInfo.model, request_id: renderInfo.request_id, chosen_variant: renderInfo.chosen_variant, variants: renderInfo.variants, image_cost_eur: renderInfo.image_cost_eur, images_billed: renderInfo.images_billed, source_photo_transmitted: renderInfo.source_photo_transmitted } : null,
         selected_by_nordla: selection?.selection?.concept_id === cid,
+        ...(fellBackFrom.length ? { fallback_from: fellBackFrom } : {}),
         status: 'PROPOSED_FOR_OWNER_VALIDATION',
       });
     }
 
+    if (produce === 'SELECTED' && !proposals.length && prepError) throw prepError; // every eligible concept was refused by the contract: stop with the exact code of the last refusal
     trace.push({ n: trace.length + 1, step: 'REVIEW', component: 'owner review package', module: 'src/creative-autonomy/run.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0, outcome: 'AWAITING_OWNER', detail: { proposals: proposals.length } });
     humanInterventions.push({ when: 'après le passage', who: 'propriétaire', what: 'valide, refuse ou demande une révision de chaque proposition (titre compris)', creative: true });
     writeFileSync(join(workdir, 'propositions.json'), JSON.stringify(proposals, null, 1));

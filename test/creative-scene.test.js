@@ -96,7 +96,7 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'] }) {
   return { fetchImpl, posts, gets };
 }
 
-function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null } = {}) {
+function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null, exec = null } = {}) {
   const photo = syntheticPhoto();
   const workdir = mkdtempSync(join(tmpdir(), 'scene-run-'));
   const provider = simulatedProvider({ workdir, answer });
@@ -108,7 +108,7 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, concepts
   const baseEngines = injectDefects ? { ...base, compose: async (a) => { const rep = await base.compose(a); const extra = injectDefects[composed] ?? []; composed += 1; return { ...rep, technical: { ...rep.technical, defects: [...rep.technical.defects, ...extra] } }; } } : base;
   const engines = createSceneEngine({ profile: HABB,
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
-    budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY,
+    budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}),
   });
   const port = textPort({ perConcept, stageOver, artOver, conceptsRaw });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
@@ -475,3 +475,158 @@ for (const [name, first, reply, expected] of MATRIX) {
     assert.equal(x.s.provider.posts.length, 0, 'nothing reaches the image provider'); assert.equal(x.s.budget.snapshot().images, 0);
   });
 }
+
+// ---- THE COMPLETE PIPELINE, END TO END, OFFLINE (after the fifth real attempt, trial-aeb232c41a2aec70, stopped at SELECT on a TIE between two eligible concepts)
+// FRAME -> IDEATE -> SELECT (tie-break) -> ART_DIRECT -> STAGE -> scene production (the REAL local engines, the REAL edit lane, a SIMULATED provider) -> compose + fidelity proof -> critique -> owner package.
+// Valid inputs must come out as finished 1080x1350 images; genuine safety or quality stops must stop BEFORE any image is bought.
+import { CONCEPT_DIMENSIONS } from '../src/creative-brain/concept-critic.js';
+import { execFile as __execFile } from 'node:child_process';
+import { promisify as __promisify } from 'node:util';
+const __run = __promisify(__execFile);
+
+const idsOf = (s) => s.port.concepts.map((c) => c.concept_id);
+const runPipe = async (opts = {}, runOpts = {}) => {
+  const s = setup(opts);
+  if (opts.visionFor) s.ports = { ...s.ports, visionFor: opts.visionFor };
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2, ...runOpts });
+  return { s, r };
+};
+/** A finished commercial image: exact format, authentic product pixels (fidelity proof), 3 variants bought once, nothing published. */
+const finished = ({ s, r }) => {
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.equal(r.proposals.length, 1);
+  const p = r.proposals[0];
+  assert.deepEqual(pngSize(readFileSync(p.image)), { w: 1080, h: 1350 });
+  assert.equal(p.technical_quality.product_fidelity.pass, true, JSON.stringify(p.technical_quality));
+  assert.equal(s.provider.posts.length, 1); assert.equal(s.budget.snapshot().images, 3);
+  assert.equal(r.published, false); assert.equal(p.status, 'PROPOSED_FOR_OWNER_VALIDATION');
+  return p;
+};
+const stoppedBeforeAnyImage = ({ s, r }, code) => {
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
+  if (code) assert.equal(r.error.code, code, JSON.stringify(r.error));
+  assert.equal(s.provider.posts.length, 0, 'no request reached the image provider'); assert.equal(s.budget.snapshot().images, 0); assert.equal(r.proposals.length, 0);
+};
+const REJECT = { GENERIC_RISK: 'FAILS' };
+
+// every shape of a valid round, including every kind of tie: the run must PRODUCE (never stop on a creative preference)
+const VALID_ROUNDS = {
+  'two eligible concepts, word for word equal (the exact shape of the real attempt 5)': [{}, {}, REJECT],
+  'three equal eligible concepts': [{}, {}, {}],
+  'trade-off, the first priority criterion (feasibility) decides': [{ FEASIBILITY: 'PARTIAL' }, { EMOTIONAL_RESONANCE: 'PARTIAL' }, REJECT],
+  'trade-off, more criteria met decides': [{ EMOTIONAL_RESONANCE: 'PARTIAL' }, { NARRATIVE_COHESION: 'PARTIAL', GENERIC_RISK: 'PARTIAL' }, {}],
+  'no concept clears the bar but two are promising and incomparable (REFINE group)': [{ CONCEPT_STRENGTH: 'PARTIAL', EMOTIONAL_RESONANCE: 'PARTIAL' }, { CONCEPT_STRENGTH: 'PARTIAL', NARRATIVE_COHESION: 'PARTIAL' }, REJECT],
+  'brand and commercial criteria left unjudged (the selector cannot see them)': [{ BRAND_COMPATIBILITY: 'NOT_ASSESSED', COMMERCIAL_CLARITY: 'NOT_ASSESSED' }, { BRAND_COMPATIBILITY: 'NOT_ASSESSED', COMMERCIAL_CLARITY: 'NOT_ASSESSED' }, { BRAND_COMPATIBILITY: 'NOT_ASSESSED', COMMERCIAL_CLARITY: 'NOT_ASSESSED' }],
+};
+for (const [name, perConcept] of Object.entries(VALID_ROUNDS)) {
+  test(`pipeline e2e, valid input, ${name}: a finished image comes out, the winner is chosen by the fixed rules and explained`, SLOW, async () => {
+    const x = await runPipe({ perConcept });
+    const p = finished(x);
+    assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE'], 'one art direction and one stage: the winner only');
+    const sel = x.r.selection.selection;
+    assert.notEqual(sel.outcome, 'NO_CLEAR_WINNER'); assert.equal(sel.order[0], sel.concept_id); assert.equal(p.concept.concept_id, sel.concept_id); assert.equal(p.selected_by_nordla, true);
+    const produce = x.r.trace.find((t) => t.step === 'PRODUCE');
+    assert.equal(produce.outcome, 'SELECTED_CONCEPT_ONLY'); assert.deepEqual(produce.detail.tie_break, sel.tie_break);
+  });
+}
+
+test('pipeline e2e, FALLBACK: the winner cannot be art-directed under the contract (forbidden vocabulary survives its one repair) -> the next ELIGIBLE concept is produced, before any image is bought', SLOW, async () => {
+  let s0 = null;
+  const winner = () => [...idsOf(s0).slice(0, 2)].sort()[0];
+  const bad = (c) => ({ narrative_elements: [{ element: 'A glowing screen resting on the bench', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }] });
+  const s = setup({ perConcept: [{}, {}, REJECT], artOver: (c) => (c.concept_id === winner() ? bad(c) : {}) });
+  s0 = s;
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+  const p = finished({ s, r });
+  const [first, second] = idsOf(s).slice(0, 2).sort();
+  assert.equal(r.selection.selection.concept_id, first);
+  assert.equal(p.concept.concept_id, second, 'the runner-up of the SAME decision group is produced');
+  assert.equal(p.selected_by_nordla, false);
+  assert.deepEqual(p.fallback_from.map((f) => [f.concept_id, f.code]), [[first, BRAIN_ERROR.FORBIDDEN_CONTENT]]);
+  const fb = r.trace.find((t) => t.step === 'FALLBACK');
+  assert.equal(fb.detail.failed_concept, first); assert.equal(fb.detail.next_concept, second); assert.equal(fb.cost_eur, 0);
+  assert.equal(r.trace.filter((t) => t.step === 'ART_DIRECT_REPAIR').length, 1, 'the winner had its ONE authorised repair first');
+  assert.deepEqual(s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'ART_DIRECT', 'ART_DIRECT', 'STAGE']);
+});
+
+test('pipeline e2e, FALLBACK exhausted: every eligible concept is refused by the contract -> an honest stop with the exact code, no image bought', SLOW, async () => {
+  const bad = (c) => ({ narrative_elements: [{ element: 'A glowing screen resting on the bench', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }] });
+  const x = await runPipe({ perConcept: [{}, {}, REJECT], artOver: bad });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.FORBIDDEN_CONTENT);
+  assert.equal(x.r.trace.filter((t) => t.step === 'FALLBACK').length, 1);
+});
+
+test('pipeline e2e, the fallback never brings in a concept BELOW the bar: one eligible concept whose art direction fails -> stop (the REFINE concept is not substituted)', SLOW, async () => {
+  const bad = (c) => ({ narrative_elements: [{ element: 'A glowing screen resting on the bench', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }] });
+  const x = await runPipe({ perConcept: [{}, { CONCEPT_STRENGTH: 'PARTIAL' }, REJECT], artOver: bad });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.FORBIDDEN_CONTENT);
+  assert.equal(x.r.trace.filter((t) => t.step === 'FALLBACK').length, 0);
+  assert.equal(x.r.selection.selection.order.length, 1);
+});
+
+test('pipeline e2e, a PROVIDER failure is not a contract refusal: no fallback, the run stops with the port error', SLOW, async () => {
+  const x = await runPipe({ perConcept: [{}, {}, REJECT], artOver: () => { throw new Error('upstream unavailable'); } });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.PORT_FAILED);
+  assert.equal(x.r.trace.filter((t) => t.step === 'FALLBACK').length, 0);
+});
+
+test('pipeline e2e, genuine STAGE violation (a figure in the headline) on every eligible concept: stops before any image, the guard applies unchanged to the fallback', SLOW, async () => {
+  const x = await runPipe({ perConcept: [{}, {}, REJECT], stageOver: { headline: '3 raisons de craquer' } });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(x.r.trace.filter((t) => t.step === 'FALLBACK').length, 1);
+});
+
+const CRITIC_DIMS = (outcome) => JSON.stringify({ dimensions: CONCEPT_DIMENSIONS.map((dimension) => ({ dimension, outcome, evidence: 'The scene reads clearly around the product.', ...(outcome === 'PASS' ? {} : { revision_hint: 'Give the scene one memorable detail.' }) })) });
+test('pipeline e2e, CRITIQUE cannot be built (clearance refused): the finished image is still delivered, flagged not measured, nothing was sent', SLOW, async () => {
+  const x = await runPipe({ visionFor: () => { throw Object.assign(new Error('EXTERNAL_MEDIA_SHARING_NOT_AUTHORIZED'), { code: 'MEDIA_NOT_AUTHORIZED' }); } });
+  const p = finished(x);
+  const critic = x.r.trace.find((t) => t.step === 'CRITIC');
+  assert.equal(critic.outcome, 'NOT_MEASURABLE'); assert.equal(critic.detail.critic_unavailable.code, 'MEDIA_NOT_AUTHORIZED');
+  assert.equal(p.creative_quality.state, 'NOT_MEASURED');
+});
+
+test('pipeline e2e, CRITIQUE port down: the finished image is still delivered, flagged not measured', SLOW, async () => {
+  const x = await runPipe({ visionFor: () => ({ invoke: async () => { throw Object.assign(new Error('vision down'), { code: 'PORT_DOWN' }); } }) });
+  const p = finished(x);
+  assert.equal(x.r.trace.find((t) => t.step === 'CRITIC').outcome, 'NOT_MEASURABLE');
+  assert.equal(p.creative_quality.state, 'NOT_MEASURED');
+});
+
+test('pipeline e2e, CRITIQUE says the concept is weak (FAIL on every dimension): an opinion, not a gate -> delivered with the diagnosis, no second scene bought', SLOW, async () => {
+  const x = await runPipe({ visionFor: () => ({ invoke: async () => ({ text: CRITIC_DIMS('FAIL'), model: 'TEST_VLM', request_id: 'vlm-1', usage: null, cost_eur: 0 }) }) });
+  const p = finished(x);
+  assert.equal(p.creative_quality.state, 'CREATIVELY_INSUFFICIENT');
+  assert.equal(x.s.provider.posts.length, 1);
+});
+
+test('pipeline e2e, CRITIQUE says everything is fine: delivered, awaiting the owner (an opinion, never an approval)', SLOW, async () => {
+  const x = await runPipe({ visionFor: () => ({ invoke: async () => ({ text: CRITIC_DIMS('PASS'), model: 'TEST_VLM', request_id: 'vlm-2', usage: null, cost_eur: 0 }) }) });
+  const p = finished(x);
+  assert.equal(p.creative_quality.state, 'CREATIVELY_SUFFICIENT_AWAITING_OWNER'); assert.equal(p.judgement.premium_quality_implied, false);
+});
+
+test('pipeline e2e, the LOCAL variant measure crashes as a whole (technical): each variant is measured again on its own, free, and the paid images are not lost', SLOW, async () => {
+  const exec = (bin, args, opts) => (args.includes('--batch') ? Promise.reject(new Error('python crashed in the batch')) : __run(bin, args, opts));
+  const x = await runPipe({ exec });
+  const p = finished(x);
+  assert.equal(p.scene.chosen_variant, 1); assert.deepEqual(p.scene.variants.map((v) => v.pass), [true, false, false]);
+});
+
+test('pipeline e2e, the LOCAL variant measure is unusable even one by one: FAIL CLOSED (nothing unmeasured is accepted), honest stop, one paid call', SLOW, async () => {
+  const exec = (bin, args, opts) => (String(args[0]).endsWith('scene_check.py') ? Promise.reject(new Error('measure unavailable')) : __run(bin, args, opts));
+  const x = await runPipe({ exec });
+  assert.equal(x.r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(x.r.error.code, SCENE_ERROR.NO_VARIANT_PASSED);
+  const render = x.r.trace.find((t) => t.step === 'RENDER');
+  assert.ok(render.detail.evidence.variants.every((v) => v.rejections.includes('SCENE_NOT_MEASURABLE')));
+  assert.equal(x.s.provider.posts.length, 1); assert.equal(x.r.proposals.length, 0);
+});
+
+test('pipeline e2e, MANDATORY safety stops stay stops: every concept below the bar, product altered in every variant, photo not cleared -> nothing is produced', SLOW, async () => {
+  const none = await runPipe({ perConcept: [{ DISTINCTIVENESS: 'FAILS' }, { GENERIC_RISK: 'FAILS' }, { FEASIBILITY: 'FAILS' }] });
+  assert.equal(none.r.status, RUN_STATUS.STOPPED_NO_CONCEPT_SELECTED); assert.equal(none.s.provider.posts.length, 0); assert.deepEqual(none.r.selection.selection.order, []);
+  const altered = await runPipe({ answer: ['moved', 'double', 'ghost'] });
+  assert.equal(altered.r.error.code, SCENE_ERROR.NO_VARIANT_PASSED); assert.equal(altered.r.proposals.length, 0);
+  const uncleared = await runPipe({ authorization: mediaRecord('0'.repeat(64)) });
+  stoppedBeforeAnyImage(uncleared);
+  assert.match(uncleared.r.error.message, /EXTERNAL_MEDIA_SHARING_NOT_AUTHORIZED/);
+});

@@ -113,7 +113,7 @@ export function integrationZones(png, meta) {
  */
 export function createSceneEngine({ baseEngines, config, authorization, photoSha256, budget, journal = null, outputStore, fetchImpl = globalThis.fetch, profile = resolveBrandProfile({}),
   variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, edit = editProductImage,
-  python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3') } = {}) {
+  python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), exec = run$ } = {}) {
   if (typeof baseEngines?.examine !== 'function' || typeof baseEngines?.compose !== 'function') throw new TypeError('the real local examination and compositor are required');
   if (config?.imageModel !== IMAGE_EDIT_MODEL || config?.region !== 'eu-central-1') throw new Error('the scene engine runs qwen-image-3.0-pro in Frankfurt only');
   if (authorization?.purpose !== SCENE_PURPOSE || !authorization?.allowed_operations?.includes('IMAGE_EDIT')) throw new Error('EXTERNAL_MEDIA_SHARING_NOT_AUTHORIZED: a NORDLA_SCENE_PRODUCTION / IMAGE_EDIT record is required');
@@ -121,7 +121,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
   if (!budget?.reserveImages) throw new TypeError('SpendGuard is required');
   if (!outputStore?.readBytes || !outputStore?.storeUrl) throw new TypeError('a readable private output store is required');
   if (!Number.isInteger(variants) || variants < 1 || variants > 6) throw new RangeError('variants: 1 to 6');
-  const py = async (script, args) => JSON.parse((await run$(python, [join(SCRIPTS, script), ...args], { maxBuffer: 1 << 24, timeout: 300_000 })).stdout.trim().split('\n').pop());
+  const py = async (script, args) => JSON.parse((await exec(python, [join(SCRIPTS, script), ...args], { maxBuffer: 1 << 24, timeout: 300_000 })).stdout.trim().split('\n').pop());
   let calls = 0; let cache = null;
 
   async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath }) {
@@ -156,7 +156,14 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     // ALL variants checked in ONE Python process (measured: 3 sequential processes 7.2-8.3 s -> 3.7-3.9 s, reports byte-identical)
     const jobsPath = join(dir, 'scene_check_jobs.json'); writeFileSync(jobsPath, JSON.stringify(jobs));
     let batch;
-    try { batch = await py('scene_check.py', ['--batch', jobsPath]); } catch (error) { batch = jobs.map(() => ({ pass: false, rejections: ['SCENE_NOT_MEASURABLE'], warnings: [], error: String(error.message).slice(0, 200) })); }
+    try { batch = await py('scene_check.py', ['--batch', jobsPath]); } catch (batchError) {
+      // the LOCAL measure crashed or timed out as a whole (a technical failure, not a verdict on the images, which are already paid for): measure each variant again ON ITS OWN, locally and at no cost,
+      // before declaring it not measurable. A variant that still cannot be measured is refused (fail closed), never accepted unmeasured.
+      batch = [];
+      for (const job of jobs) {
+        try { batch.push(await py('scene_check.py', job)); } catch (error) { batch.push({ pass: false, rejections: ['SCENE_NOT_MEASURABLE'], warnings: [], error: String(error.message ?? batchError.message).slice(0, 200) }); }
+      }
+    }
     for (let i = 0; i < jobs.length; i += 1) {
       const normPath = jobs[i][5]; const rep = batch[i] ?? { pass: false, rejections: ['SCENE_NOT_MEASURABLE'], warnings: [] };
       if (rep.compose_meta) {

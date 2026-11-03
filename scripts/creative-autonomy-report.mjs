@@ -101,6 +101,9 @@ L.push('', gaps ? `Total : ${gaps} manque(s) déclaré(s) par le modèle lui-mê
 if (sceneRun) {
   L.push('', '## 4 bis. La scène générée autour du vrai produit');
   const produced = trace.trace.find((t) => t.step === 'PRODUCE');
+  const tie = produced?.detail?.tie_break;
+  if (tie) L.push(`- Égalité entre concepts éligibles départagée par des règles fixes (aucun seuil abaissé) : ${tie.decided_by.map((d) => `${d.rule} (${d.detail})`).join(' ; ')}.`);
+  for (const f of trace.trace.filter((t) => t.step === 'FALLBACK')) L.push(`- Repli avant toute image : le concept \`${f.detail.failed_concept}\` a été refusé par le contrat (${f.detail.code}), le concept éligible suivant \`${f.detail.next_concept}\` est préparé.`);
   if (produced) L.push(`- Concept produit : \`${produced.detail.concept_id ?? 'aucun'}\` (choix de Nordla à l'étape SELECT : ${produced.detail.selection_outcome}). Concepts non produits : ${produced.detail.not_produced.map((c) => `\`${c}\``).join(', ') || 'aucun'}.`);
   for (const r of trace.trace.filter((t) => t.step === 'RENDER')) {
     const d = r.detail ?? {};
