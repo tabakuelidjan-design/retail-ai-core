@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,9 +24,9 @@ function setup() {
   world = w; return w;
 }
 /** One composition on a scene of the given size/colours; returns the compositor's report and the output path. */
-function compose({ headline = 'Le noir, sans détour', merchant = 'Boutique test, Namur', title = 'TEST — Gourde démo 500 ml', W = 1080, H = 1350, top = [40, 42, 48], bottom = null, tag }) {
+function compose({ headline = 'Le noir, sans détour', merchant = 'Boutique test, Namur', title = 'TEST — Gourde démo 500 ml', W = 1080, H = 1350, top = [40, 42, 48], bottom = null, tag, env = undefined }) {
   const w = setup(); const dir = mkdtempSync(join(w, `${tag}-`));
-  const py = `from PIL import Image\nim = Image.new('RGB', (${W}, ${H}), ${JSON.stringify(top).replace('[', '(').replace(']', ')')})\n${bottom ? `im.paste(${JSON.stringify(bottom).replace('[', '(').replace(']', ')')}, (0, ${Math.round(H * 0.72)}, ${W}, ${H}))\n` : ''}im.save('${join(dir, 'decor.png')}')`;
+  const py = `from PIL import Image\nim = Image.new('RGB', (${W}, ${H}), ${JSON.stringify(top).replace('[', '(').replace(']', ')')})\n${bottom ? `im.paste(${JSON.stringify(bottom).replace('[', '(').replace(']', ')')}, (0, ${Math.round(H * 0.72)}, ${W}, ${H}))\n` : ''}im.save(${JSON.stringify(join(dir, 'decor.png'))})`;
   execFileSync(PY, ['-c', py]);
   const bx = Math.round(W * 0.3); const by = Math.round(H * 0.86); const ty = Math.round(H * 0.36);
   writeFileSync(join(dir, 'decor.png.json'), JSON.stringify({ bottom_front: [bx, by], top_front: [bx, ty], foreground_mask: null, slit_y: null, render_backend: 'SCENE_AROUND_PRODUCT', contact_shadow: false, product_level: 1.0,
@@ -34,7 +35,7 @@ function compose({ headline = 'Le noir, sans détour', merchant = 'Boutique test
     accent_lights: [], camera: { height: 'PRODUCT_CENTER', framing: 'MEDIUM', product_position: 'LEFT_THIRD' }, props: [], headline, text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'r' }));
   writeFileSync(join(dir, 'faits.json'), JSON.stringify({ product_title: title, variant: 'Noir', price: '19,90 €', merchant, personalisation_offered: false }));
   const out = join(dir, 'out.png');
-  const r = JSON.parse(execFileSync(PY, [join(ROOT, 'scripts/creative-autonomy/compose_stage.py'), join(dir, 'stage.json'), join(dir, 'decor.png'), join(w, 'ex', 'produit_rgba.png'), join(w, 'ex', 'examen.json'), join(dir, 'faits.json'), out]).toString().trim().split('\n').pop());
+  const r = JSON.parse(execFileSync(PY, [join(ROOT, 'scripts/creative-autonomy/compose_stage.py'), join(dir, 'stage.json'), join(dir, 'decor.png'), join(w, 'ex', 'produit_rgba.png'), join(w, 'ex', 'examen.json'), join(dir, 'faits.json'), out], env ? { env } : undefined).toString().trim().split('\n').pop());
   return { r, out };
 }
 const pngSize = (p) => { const b = readFileSync(p); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
@@ -72,4 +73,14 @@ test('info lines: contrast measured on THEIR background (a light floor under dar
 test('another format: the output keeps the scene\'s exact resolution (square 1080x1080)', OPT, () => {
   const { r, out } = compose({ tag: 'square', W: 1080, H: 1080 });
   assert.deepEqual(r.technical.resolution, [1080, 1080]); assert.deepEqual(pngSize(out), [1080, 1080]);
+});
+
+test('the picture does not depend on the locale encoding of the interpreter: accented text and the euro sign are drawn identically under a legacy default (cp1252 / ASCII) and in UTF-8 mode', OPT, () => {
+  const legacy = { ...process.env, PYTHONUTF8: '0', PYTHONCOERCECLOCALE: '0', LC_ALL: 'C' }; delete legacy.PYTHONIOENCODING;
+  const utf8 = { ...process.env, PYTHONUTF8: '1' };
+  const text = { headline: 'Été à Liège : le noir sans détour', merchant: 'Atelier Ödön, Namur', title: 'Gourde démo — 500 ml' };
+  const a = compose({ tag: 'enc-legacy', env: legacy, ...text }); const b = compose({ tag: 'enc-utf8', env: utf8, ...text });
+  const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+  assert.equal(sha(a.out), sha(b.out), 'the same words must give the same pixels (a mismatch means UTF-8 was read with the locale encoding: dÃ©tour, â‚¬)');
+  assert.deepEqual(a.r.technical.typography.glyphs_missing, []);
 });

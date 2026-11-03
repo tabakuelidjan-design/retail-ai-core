@@ -10,7 +10,7 @@ from mathutils import Vector
 from bpy_extras.object_utils import world_to_camera_view
 
 a = sys.argv[sys.argv.index('--') + 1:]
-STAGE = json.load(open(a[0])); EXAM = json.load(open(a[1])); PRODUCT = a[2]
+STAGE = json.load(open(a[0], encoding='utf-8')); EXAM = json.load(open(a[1], encoding='utf-8')); PRODUCT = a[2]  # UTF-8 files written by Node
 RES = (int(a[3]), int(a[4])); SAMPLES = int(a[5]); OUT = a[6]
 H = 2.6
 ASPECT = EXAM['aspect_w_over_h']; W = H * ASPECT

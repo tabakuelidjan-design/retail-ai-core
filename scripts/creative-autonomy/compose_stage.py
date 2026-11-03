@@ -11,8 +11,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-stage = json.load(open(sys.argv[1])); SET = sys.argv[2]; PROD = sys.argv[3]; exam = json.load(open(sys.argv[4])); facts = json.load(open(sys.argv[5])); OUT = sys.argv[6]
-info = json.load(open(SET + '.json'))
+sys.stdout.reconfigure(encoding='utf-8')  # the report goes to Node as UTF-8, whatever the Windows locale is
+def load(p): return json.load(open(p, encoding='utf-8'))  # the files Node wrote are UTF-8 (headline, price, merchant), never the locale encoding
+stage = load(sys.argv[1]); SET = sys.argv[2]; PROD = sys.argv[3]; exam = load(sys.argv[4]); facts = load(sys.argv[5]); OUT = sys.argv[6]
+info = load(SET + '.json')
 bg = Image.open(SET).convert('RGB'); W, H = bg.size
 beauty = np.asarray(bg).astype(np.float32) / 255
 
@@ -182,5 +184,5 @@ report = {
                   'resolution': [W, H]},
     'text_used': {'headline_proposed_by_brain': stage['headline'], 'facts_lines': info_lines},
 }
-json.dump(report, open(OUT + '.report.json', 'w'), indent=1, ensure_ascii=False)
+json.dump(report, open(OUT + '.report.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 print(json.dumps(report, ensure_ascii=False))

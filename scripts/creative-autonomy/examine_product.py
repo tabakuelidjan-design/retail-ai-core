@@ -46,11 +46,11 @@ if bg_std > 8:
     report['reasons'] = reasons
     report['needs'] = 'the same image exported without shadow, glow or caption, on a plain or transparent background (or a segmentation provider)'
     if True:
-        json.dump(report, open(f'{out_dir}/examen.json', 'w'), indent=1, ensure_ascii=False); print(json.dumps(report)); sys.exit(0)
+        json.dump(report, open(f'{out_dir}/examen.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False); print(json.dumps(report)); sys.exit(0)
 if False:
     pass
     report['needs'] = 'a segmentation provider (the photo is not on a plain background)'
-    json.dump(report, open(f'{out_dir}/examen.json', 'w'), indent=1, ensure_ascii=False); print(json.dumps(report)); sys.exit(0)
+    json.dump(report, open(f'{out_dir}/examen.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False); print(json.dumps(report)); sys.exit(0)
 
 d = np.abs(src - bg).max(2)
 lum = src.mean(2)
@@ -114,5 +114,5 @@ report.update({
     'recomposite_on_source_background_mean_error': round(float(np.abs(re - src)[opaque].mean()), 4),
     'rules_applied': ['plain background keyed', 'enclosed background kept transparent', 'base clamped to body width'] + (['studio floor reflection removed at the base (dark object)'] if is_dark else []),
 })
-json.dump(report, open(f'{out_dir}/examen.json', 'w'), indent=1, ensure_ascii=False)
+json.dump(report, open(f'{out_dir}/examen.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 print(json.dumps(report))

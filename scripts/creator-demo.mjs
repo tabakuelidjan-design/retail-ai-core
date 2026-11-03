@@ -35,7 +35,9 @@ if (!process.env.NORDLA_CREATOR_DEMO_CHILD) {
   const { integration, catalog, OWNER, revisions } = await buildCreatorDemoWorld({ work: process.env.NORDLA_CREATOR_DEMO_DIR });
   const handler = createCreatorApp({ integration, catalog, mode: 'SIMULATED', actor: { id: OWNER, role: 'OWNER' }, tenantName: 'Boutique de démonstration (test)', revisions });
   const port = Number(process.env.CREATOR_PORT || 4420);
-  http.createServer(handler).listen(port, '127.0.0.1', () => {
+  const server = http.createServer(handler);
+  server.keepAliveTimeout = 65_000; // a production briefly blocks this process (image probe): the default 5 s would drop idle sockets the browser then reuses (ECONNRESET)
+  server.listen(port, '127.0.0.1', () => {
     console.log(`Nordla Créateur (DÉMONSTRATION SIMULÉE — aucun fournisseur réel, rien n'est publié) : http://127.0.0.1:${port}`);
   });
 }
