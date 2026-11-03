@@ -22,7 +22,7 @@ import { OUT_THERE_STATES, unacknowledgedDuplicates } from './duplicates.js';
 import { SYSTEM_ACTOR } from './service.js';
 
 export const PUBLISHER_DEFAULTS = Object.freeze({
-  MAX_LATE_MS: 6 * 3600_000, LEASE_MS: 10 * 60_000, MAX_ATTEMPTS: 4, BACKOFF_MS: [60_000, 300_000, 900_000, 3_600_000], VERIFY_EVERY_MS: 10 * 60_000, PLATFORM_GRACE_MS: 2 * 60_000,
+  MAX_LATE_MS: 6 * 3600_000, LEASE_MS: 10 * 60_000, MAX_ATTEMPTS: 4, BACKOFF_MS: [60_000, 300_000, 900_000, 3_600_000], VERIFY_EVERY_MS: 10 * 60_000, PLATFORM_GRACE_MS: 2 * 60_000, PLATFORM_OVERDUE_MS: 30 * 60_000,
 });
 
 export function createPublisher({
@@ -143,8 +143,17 @@ export function createPublisher({
     if (seen.exists && seen.published) {
       await sys(p.id, 'mark_published', { mode: publisher.mode, post_id: p.publication.platform_schedule.post_id, permalink: seen.permalink ?? null, published_at: p.publication.platform_schedule.scheduled_for });
     } else if (!seen.exists) {
-      await sys(p.id, 'annotate', { note: 'the platform no longer holds the scheduled copy', detail: { alert: 'PLATFORM_SCHEDULE_MISSING' } });
+      await alertOnce(p, 'PLATFORM_SCHEDULE_MISSING', 'the platform no longer holds the scheduled copy');
+    } else if (clock() >= due + cfg.PLATFORM_OVERDUE_MS) { // the copy exists but never went out: only the owner can look at Meta and decide
+      await alertOnce(p, 'PLATFORM_SCHEDULE_OVERDUE', 'the platform still holds the scheduled copy long after its time: it did not publish');
     }
+  }
+
+  /** One history entry per alert kind and per platform copy: the pass runs every minute and must not flood the trail. */
+  async function alertOnce(p, alert, note) {
+    const key = `${alert}:${p.publication.platform_schedule.post_id}`;
+    if (p.publication.platform_alert === key) return;
+    await sys(p.id, 'annotate', { note, detail: { alert }, publication: { platform_alert: key } });
   }
 
   async function verifyOne(p) {
