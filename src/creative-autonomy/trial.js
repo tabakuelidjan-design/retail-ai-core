@@ -61,7 +61,7 @@ export function forecastCost({ calls, model, imageTokens = 3000, usdToEur = 0.92
   for (const c of calls) {
     const inTok = Math.ceil(c.input_chars / 4) + (c.images ?? 0) * imageTokens;
     const outTok = Math.ceil(c.expected_output_chars / 4);
-    const cap = c.kind === 'VISION' ? TRIAL_LIMITS.max_output_tokens_per_vision_call : TRIAL_LIMITS.max_output_tokens_per_text_call;
+    const cap = c.max_output_tokens ?? (c.kind === 'VISION' ? TRIAL_LIMITS.max_output_tokens_per_vision_call : TRIAL_LIMITS.max_output_tokens_per_text_call); // a call may carry its own, lower cap
     tokensIn += inTok; tokensOut += outTok;
     expected += (inTok * m.usd_in + outTok * m.usd_out) / 1e6;
     worst += (inTok * m.usd_in + cap * m.usd_out) / 1e6;

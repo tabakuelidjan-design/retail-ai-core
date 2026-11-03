@@ -359,7 +359,7 @@ export function createJobService({ jobs, credits, runner, root, now = () => Date
 export function createCreatorRunner({ build, run = runAutonomous }) {
   return async ({ job, attempt, workdir, budget, guard }) => {
     const built = await build({ job, attempt, workdir, budget });
-    return run({ input: built.input, ports: guard.ports(built.ports), engines: guard.engines(built.engines), workdir, produce: 'SELECTED', maxRepairCalls: 2, ...(built.runOptions ?? {}) });
+    return run({ input: built.input, ports: guard.ports(built.ports), engines: guard.engines(built.engines), workdir, produce: 'SELECTED', maxRepairCalls: JOB_POLICY.max_repairs, maxHeadlineCalls: JOB_POLICY.max_headline_calls, ...(built.runOptions ?? {}) });
   };
 }
 

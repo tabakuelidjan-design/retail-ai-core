@@ -9,7 +9,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadAlibabaCreativeConfig } from '../marketing-creative/alibaba/config.js';
-import { createQwenBrainPort, BRAIN_PORT_LIMITS } from '../marketing-creative/alibaba/qwen-brain-port.js';
+import { createQwenBrainPort, brainOutputCap } from '../marketing-creative/alibaba/qwen-brain-port.js';
 import { createQwenVisionPort, deriveCandidateAuthorization } from '../marketing-creative/alibaba/qwen-vision.js';
 import { SpendGuard, priceTextEur } from '../marketing-creative/alibaba/budget.js';
 import { modelAllowedInScope, SCOPE } from './trial.js';
@@ -87,7 +87,7 @@ export function connectProviders({ env = process.env, maxSpendEur = 1.5, maxText
   const precheck = ready ? guardSettlement(budget) : null;
   const rawText = ready ? createQwenBrainPort({ config, budget, journal, maxCalls: maxTextCalls, fetchImpl }) : null;
   const text = rawText ? Object.assign(async (instruction) => {
-    precheck({ texts: [instruction?.system, instruction?.user], maxOutputTokens: BRAIN_PORT_LIMITS.max_output_tokens });
+    precheck({ texts: [instruction?.system, instruction?.user], maxOutputTokens: brainOutputCap(instruction?.max_output_tokens) }); // the SAME cap is priced here and sent by the port
     return rawText(instruction);
   }, { calls: rawText.calls, max_calls: rawText.max_calls }) : null;
 

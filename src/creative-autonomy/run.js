@@ -26,7 +26,7 @@ import { createArtDirector } from '../creative-brain/art-direction.js';
 import { createConceptCritic, creativeQualityState } from '../creative-brain/concept-critic.js';
 import { createConceptSelector } from '../creative-brain/concept-selection.js';
 import { buildAutonomousBrief } from './brief.js';
-import { createStageDirector, normalizeStage } from './stage-contract.js';
+import { buildHeadlineInstruction, createStageDirector, headlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
 import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
@@ -235,15 +235,17 @@ function technicalQuality(report) {
  *   engines: localEngines()
  *   workdir: where every intermediate file is kept (the run is fully inspectable)
  */
-export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, produce = 'ALL' }) {
+export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, maxHeadlineCalls = 0, produce = 'ALL' }) {
   const profile = resolveBrandProfile(input?.brand); // the ACTIVE tenant's creative rules (GENERIC when it has none): never another merchant's
   if (!Number.isInteger(maxRepairCalls) || maxRepairCalls < 0) throw new TypeError('maxRepairCalls must be a non-negative integer');
+  // maxHeadlineCalls: dedicated headline calls (tiny, own cap, own allowance, NOT the shared repair pool) used only when the headline and all its alternatives break the hard rules; 0 = none
+  if (!Number.isInteger(maxHeadlineCalls) || maxHeadlineCalls < 0) throw new TypeError('maxHeadlineCalls must be a non-negative integer');
   // produce: 'ALL' = every concept is art-directed, staged and rendered (the original route); 'SELECTED' = only the concept Nordla's own SELECT stage chose
   // (premium path: one paid scene for the concept Nordla judged best, never simply the first of the list)
   if (!['ALL', 'SELECTED'].includes(produce)) throw new TypeError('produce must be ALL or SELECTED');
   // a scene engine (scene-engine.js) renders a PAID scene once; a refinement may only move the text, which needs no new scene
   const sceneMode = Boolean(engines.sceneMode);
-  let repairsUsed = 0;
+  let repairsUsed = 0; let headlineCalls = 0;
   const ideationOnly = mode === 'IDEATION_ONLY';
   mkdirSync(workdir, { recursive: true });
   const trace = [];
@@ -299,8 +301,10 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     }
   }
   /** One stage call; if its answer breaks a contract rule and the plan allows a repair, ONE more call of the same stage with the exact violation. */
-  async function repairable(rec, call, collect = null) {
+  async function repairable(rec, call, collect = null, rescue = null) {
     try { return await step(rec, call); } catch (error) {
+      // a rescue (the dedicated headline call) gets the first chance, with its OWN allowance: it never spends the shared repair pool; undefined = not rescued, the usual repair applies
+      if (rescue && REPAIRABLE.has(error?.code)) { const rescued = await rescue(error); if (rescued !== undefined) return rescued; }
       if (!REPAIRABLE.has(error?.code) || repairsUsed >= maxRepairCalls) throw error;
       repairsUsed += 1;
       const originalText = lastReplyText;
@@ -334,7 +338,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       status, trace, human_interventions: humanInterventions,
       engines: { text: ports.state?.text ?? PROVIDER_STATE.NOT_CONNECTED, vision: ports.state?.vision ?? PROVIDER_STATE.NOT_CONNECTED, local: PROVIDER_STATE.REAL },
       cost_eur: { text_and_vision: Math.round(textCost * 10000) / 10000, local: 0, budget: ports.budget?.snapshot?.() ?? null },
-      published: false, spent_without_authorisation: false, repairs: { used: repairsUsed, allowed: maxRepairCalls }, ...extra,
+      published: false, spent_without_authorisation: false, repairs: { used: repairsUsed, allowed: maxRepairCalls }, headline_calls: { used: headlineCalls, allowed: maxHeadlineCalls }, ...extra,
     };
     writeFileSync(join(workdir, 'trace.json'), JSON.stringify(result, null, 1));
     return result;
@@ -423,6 +427,40 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         return finish(RUN_STATUS.STOPPED_NO_CONCEPT_SELECTED, { mode, ...progress, frame, concepts, selection, proposals, asset_usable: assetUsable, exam, brain_calls_dir: metered ? brainDir : null });
       }
     }
+    // HEADLINE RESCUE (STAGE only). The model's headline and alternatives all broke the hard rules: ONE dedicated tiny call at a time (at most maxHeadlineCalls) tells it what Nordla measured and
+    // asks for short candidates; Nordla picks the first that passes EVERY headline rule (never cutting or rewriting copy) and puts it into the model's OWN stage answer, then validates the whole
+    // stage again locally, rule by rule. Anything else (no valid headline, another violation) returns undefined and the usual shared repair applies. A provider failure or a call cap still stops the run.
+    const headlineRescue = ({ concept, art, cid }) => async (error) => {
+      if (headlineCalls >= maxHeadlineCalls || !ports.text || error?.field !== 'stage.headline' || !lastReplyText) return undefined; // the allowance is for the whole RUN (a fallback concept shares it)
+      const refusedText = lastReplyText; let original;
+      try { original = JSON.parse(refusedText); } catch { return undefined; }
+      if (!original || typeof original !== 'object' || Array.isArray(original)) return undefined;
+      const ctx = { personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) };
+      const measured = (texts) => texts.filter((t) => typeof t === 'string').map((t) => ({ text: t, ...measureHeadline(t), problem: headlineProblem(t, ctx) }));
+      let rejected = measured([original.headline, ...(Array.isArray(original.headline_alternatives) ? original.headline_alternatives.slice(0, 3) : [])]);
+      let picked = null;
+      try {
+        while (headlineCalls < maxHeadlineCalls && !picked) {
+          headlineCalls += 1; const attempt = headlineCalls;
+          picked = await step({ step: 'HEADLINE_REPAIR', attempt, concept_id: cid, component: 'dedicated headline call (the measured lengths are fed back)', module: 'src/creative-autonomy/stage-contract.js', kind: KIND.LLM, provider: textProvider }, async () => {
+            const reply = await metered(buildHeadlineInstruction({ concept, facts, profile, rejected }));
+            const candidates = parseHeadlineCandidates(reply.text); const pick = pickHeadline(candidates, ctx);
+            rejected = [...rejected, ...pick.rejected.map(({ text, characters, words, problem }) => ({ text, characters, words, problem }))].slice(-8);
+            return { outcome: pick.headline ? 'HEADLINE_FOUND' : 'NO_VALID_HEADLINE', detail: { candidates: measured(candidates), chosen_index: pick.chosen_index }, value: pick.headline ? pick : null };
+          });
+        }
+      } finally { lastReplyText = refusedText; }
+      if (!picked) return undefined;
+      const { headline_alternatives: dropped, ...rest } = original; // eslint-disable-line no-unused-vars
+      const local = createStageDirector({ complete: async () => ({ text: JSON.stringify({ ...rest, headline: picked.headline }), model: null, request_id: null, cost_eur: 0 }), profile });
+      try {
+        return await step({ step: 'STAGE_HEADLINE_APPLIED', concept_id: cid, component: 'the refused STAGE answer with the headline chosen from the dedicated call; the whole stage is validated again, locally', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE }, async () => {
+          const { stage: s } = await local.stage({ frame, concept, artDirection: art, facts, headlineCheck: ctx.headlineCheck });
+          assertStageGuard(s, facts, profile);
+          return { outcome: 'STAGED', detail: { ...s, headline_selection: { chosen_index: picked.chosen_index, from: 'HEADLINE_REPAIR' } }, value: s };
+        });
+      } catch { return undefined; } finally { lastReplyText = refusedText; }
+    };
     for (const concept of toProduce) {
       if (produce === 'SELECTED' && proposals.length) break; // one image set is produced; the next concept was only a fallback for a failed preparation
       const cid = concept.concept_id;
@@ -440,7 +478,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) });
         assertStageGuard(s, facts, profile);
         return { outcome: 'STAGED', detail: meta?.headline_selection ? { ...s, headline_selection: meta.headline_selection } : s, value: s };
-      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }));
+      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }), headlineRescue({ concept, art, cid }));
       progress.stages[cid] = stage;
       } catch (error) {
         // FALLBACK, before any image: a concept whose art direction or stage the contract refuses (after the one authorised repair) does not end production while another ELIGIBLE concept exists.

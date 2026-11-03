@@ -14,6 +14,8 @@ export const JOB_POLICY = Object.freeze({
   max_image_calls: 2,
   variants: 3,
   max_repairs: 2,
+  // dedicated headline calls (tiny, own output cap, outside the shared repair pool): used only when the model's headline and alternatives all break the hard rules
+  max_headline_calls: 1,
   // a paid image call is not STARTED with less than this left: the provider timeout is 120 s, plus local checks and composing
   min_ms_before_image_call: 180 * 1000,
   // the least budget worth an attempt: one image call + the text of a run (0.106 + about 0.03)

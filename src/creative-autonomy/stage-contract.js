@@ -11,7 +11,7 @@ import { list, obj, renderContract, renderRules, text, validateSpec, word } from
 import { conceptualWords } from '../creative-brain/concept.js';
 import { conceptAnchorWords } from '../creative-brain/art-direction.js';
 import { principlesAsText, principlesFor, REASONING_STAGE } from '../creative-brain/knowledge.js';
-import { askAndNormalize } from '../creative-brain/model-port.js';
+import { askAndNormalize, parseJsonObject } from '../creative-brain/model-port.js';
 import { BRAIN_ERROR, deepFreeze, deriveId, fail } from '../creative-brain/validation.js';
 import { resolveBrandProfile } from './brand-profile.js';
 
@@ -205,7 +205,7 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
     `The merchant's own palette tones you may use: ${Object.keys(profile.tone_words).length ? Object.entries(profile.tone_words).map(([k, w]) => `${k} (${w})`).join(', ') : 'none (do not use BRAND_* tones or materials)'}.`,
     `The headline is YOUR proposal: it will be shown to the owner for approval. Write it in ${profile.language ?? 'the language of the brief'}.`,
     'rationale: ONE concise sentence of about 180 to 220 characters (the limit is 300; a longer text is cut back to its last whole clause, so put the essential point first). Say why this set serves the concept; do not list the choices again.',
-    'headline: a HARD limit of 60 characters AND 8 words, no digit: count both before you answer, because the headline is customer copy and is never shortened for you.',
+    'headline: a HARD limit of 60 characters AND 8 words, no digit: count both before you answer, because the headline is customer copy and is never shortened for you. Aim well below it, for 3 to 6 words and about 25 to 45 characters: a short headline is the safe one.',
     'headline_alternatives: OPTIONAL, 2 or 3 other headlines for the same idea, in the same language, each obeying EVERY headline rule (at most 8 words and 60 characters, no digit, no price, no claim, no placeholder, nothing the merchant forbids). Nordla uses "headline" when it passes every rule, otherwise the first alternative that does, in order. They cost nothing: write them.',
     `Every prop "reason" is written in the SAME language as the concept (the concept's own words, not a translation) and contains at least one of these words of the concept: ${conceptAnchorWords(concept).join(', ') || '(use a significant word of the concept\'s central idea)'}.`,
     'This vocabulary is deliberately small. If the concept or the art direction needs something it cannot express (a material, a shape, a light effect, a place, an object, a camera move, an atmosphere), do NOT force a poor substitute silently: choose the closest available option AND name what you really wanted in wanted_but_not_available, in plain words. It is reported to the owner as a limit of the system, not as your failure.',
@@ -228,6 +228,51 @@ export function createStageDirector({ complete, profile = resolveBrandProfile({}
       return { stage: value, meta: { ...meta, headline_selection: selection } };
     },
   });
+}
+
+// ---- HEADLINE REPAIR. In the real trials the model broke the headline limits in 3 of 3 first STAGE answers (65 characters / 10 words, with alternatives of 61, 63 and 70 characters) and a repair
+// of the whole STAGE returned the SAME headline: it cannot count unaided. When the headline AND its alternatives all fail, ONE dedicated tiny call (its own small output cap, its own allowance,
+// priced as the small call it is) tells the model what Nordla MEASURED, asks for short candidates, and Nordla picks the first that passes EVERY headline rule. Nordla still never cuts or rewrites
+// customer copy: it only chooses among the model's own words.
+export const HEADLINE_REPAIR = Object.freeze({ max_output_tokens: 400, candidates: 5, aim_words: 6, aim_chars: 40 });
+const squeeze = (t) => String(t ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+/** What Nordla measures on a headline: its characters and words (the two limits of the rules). */
+export const measureHeadline = (t) => { const s = squeeze(t); return { characters: s.length, words: s ? s.split(' ').length : 0 }; };
+// examples of the right LENGTH (shown with their true counts; a test proves each is itself a valid headline)
+const HEADLINE_EXAMPLES = Object.freeze(['Prête quand vous l’êtes', 'Une énergie qui vous suit', 'Le noir, sans détour']);
+const HEADLINE_RULE_IDS = new Set(['HEADLINE_IS_NOT_A_PLACEHOLDER', 'HEADLINE_INVENTS_NO_CLAIM', 'NO_PERSONALISATION_PROMISE_UNLESS_OFFERED']);
+
+/** The dedicated headline instruction. rejected: [{ text, characters, words, problem }] as Nordla measured them. Returns { system, user, max_output_tokens }. */
+export function buildHeadlineInstruction({ concept, facts, profile = resolveBrandProfile({}), rejected = [] }) {
+  const lines = [
+    'You write ONE thing: the headline of an advertising image for the product below. A headline is one short line of customer copy.',
+    `Write it in ${profile.language ?? 'the language of the brief'}.`,
+    `Return ONLY one JSON object: {"headlines": [${HEADLINE_REPAIR.candidates} different headlines]}.`,
+    `Each headline has ${HEADLINE_REPAIR.aim_words} words or fewer and ${HEADLINE_REPAIR.aim_chars} characters or fewer, spaces included. Nordla REFUSES any headline above 8 words or 60 characters and never shortens one for you: a short headline is the safe one.`,
+    `Examples of the right length: ${HEADLINE_EXAMPLES.map((e) => { const m = measureHeadline(e); return `"${e}" (${m.characters} characters, ${m.words} words)`; }).join('; ')}.`,
+    ...renderRules(STAGE_RULES.filter((r) => HEADLINE_RULE_IDS.has(r.id))),
+    ...(profile.forbidden_decor.length ? [`None of these words may appear: ${profile.forbidden_decor.join(', ')}.`] : []),
+    ...(rejected.length ? ['These headlines were REFUSED, as Nordla measured them. Write headlines clearly SHORTER than these, with other wording:',
+      ...rejected.slice(-6).map((r) => `- "${String(r.text).slice(0, 90)}": ${r.characters} characters, ${r.words} words (limits 60 and 8)${r.problem ? `, refused for ${r.problem}` : ''}`)] : []),
+  ];
+  const user = JSON.stringify({ product: { title: facts?.product_title ?? null, variant: facts?.variant ?? null }, concept: { central_idea: concept.central_idea, visual_metaphor: concept.visual_metaphor, emotional_intent: concept.emotional_intent },
+    personalisation_offered: Boolean(facts?.personalisation_offered) });
+  return { system: lines.join('\n'), user, max_output_tokens: HEADLINE_REPAIR.max_output_tokens };
+}
+/** The strings of the model's { headlines: [...] } answer (syntax is read leniently, content strictly: strings only, at most 8). */
+export function parseHeadlineCandidates(replyText) {
+  let o; try { o = parseJsonObject(String(replyText ?? ''), 'headlines'); } catch { return []; }
+  return (Array.isArray(o?.headlines) ? o.headlines : []).filter((x) => typeof x === 'string').slice(0, 8);
+}
+/** The FIRST candidate that passes every headline rule (see headlineProblem), in order, plus every rejected one with its measure. Deterministic; null when none passes. */
+export function pickHeadline(candidates, ctx) {
+  const rejected = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const problem = headlineProblem(candidates[i], ctx);
+    if (problem) { rejected.push({ index: i, text: squeeze(candidates[i]), ...measureHeadline(candidates[i]), problem }); continue; }
+    return { headline: squeeze(candidates[i]), chosen_index: i, rejected };
+  }
+  return { headline: null, chosen_index: null, rejected };
 }
 
 export { renderContract };

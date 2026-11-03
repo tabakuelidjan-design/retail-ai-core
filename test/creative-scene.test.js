@@ -58,21 +58,24 @@ const stageAnswer = (c, over = {}) => ({
   props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: c.visual_metaphor }],
   headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'test double', ...over,
 });
-function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw = CONCEPTS } = {}) {
-  const calls = []; const systems = []; const concepts = normalizeConceptSet(conceptsRaw);
-  const complete = async ({ system, user }) => {
-    systems.push(system);
-    const stage = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : system.includes('set designer') ? 'STAGE' : '?';
+function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw = CONCEPTS, headline = null, recorded = null } = {}) {
+  const calls = []; const used = {}; const systems = []; const caps = []; const concepts = normalizeConceptSet(conceptsRaw);
+  const complete = async ({ system, user, max_output_tokens: cap }) => {
+    systems.push(system); caps.push(cap ?? null);
+    const stage = system.startsWith('You write ONE thing') ? 'HEADLINE' : system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : system.includes('set designer') ? 'STAGE' : '?';
     calls.push(stage);
     let body;
+    // REPLAY of real recorded answers (per stage, in order); an answer that was never recorded is never invented
+    if (recorded?.[stage]) { const n = used[stage] ?? 0; used[stage] = n + 1; if (n >= recorded[stage].length) throw new Error(`no recorded answer left for ${stage} call ${n + 1}`); return { text: recorded[stage][n], model: 'RECORDED_REAL_ANSWER', request_id: `rec-${calls.length}`, cost_eur: 0 }; }
     if (stage === 'FRAME') body = frameAnswer();
     else if (stage === 'IDEATE') body = { concepts: conceptsRaw };
     else if (stage === 'SELECT') body = evaluationsAnswer(concepts, perConcept);
     else if (stage === 'ART_DIRECT') { const c = JSON.parse(user).concept; const { __reply, ...over } = artOver(c, calls.filter((x) => x === 'ART_DIRECT').length, system); body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element of the set', reason: c.story, zone: 'FOREGROUND' }], ...over }); if (__reply) body = __reply(system, body); }
-    else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, typeof stageOver === 'function' ? stageOver(c, calls.filter((x) => x === 'STAGE').length) : stageOver); } else throw new Error('unknown stage');
+    else if (stage === 'STAGE') { const c = JSON.parse(user).concept; body = stageAnswer(c, typeof stageOver === 'function' ? stageOver(c, calls.filter((x) => x === 'STAGE').length) : stageOver); }
+    else if (stage === 'HEADLINE') { if (!headline) throw new Error('a headline call was not expected'); body = headline(calls.filter((x) => x === 'HEADLINE').length, JSON.parse(user), system); } else throw new Error('unknown stage');
     return { text: typeof body === 'string' ? body : JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
-  return { complete, calls, concepts, systems };
+  return { complete, calls, concepts, systems, caps };
 }
 
 /** The SIMULATED provider: it reads the plate Nordla really sent, builds scenes around it (helpers/scene_fixtures.py) and serves them like DashScope. */
@@ -101,7 +104,7 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'], plan
   return { fetchImpl, posts, gets };
 }
 
-function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, variants = 3, injectDefects = null, exec = null, plan = null, limits = null, budget: givenBudget = null, sceneOpts = {}, photo: givenPhoto = null, workdir: givenWorkdir = null } = {}) {
+function setup({ answer, authorization, perConcept, stageOver, artOver, conceptsRaw, headline, recorded, inputOver = {}, variants = 3, injectDefects = null, exec = null, plan = null, limits = null, budget: givenBudget = null, sceneOpts = {}, photo: givenPhoto = null, workdir: givenWorkdir = null } = {}) {
   const photo = givenPhoto ?? syntheticPhoto();
   const workdir = givenWorkdir ?? mkdtempSync(join(tmpdir(), 'scene-run-'));
   const provider = simulatedProvider({ workdir, answer, plan });
@@ -115,9 +118,9 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, concepts
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
     budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}), ...sceneOpts,
   });
-  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw });
+  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw, headline, recorded });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
-    photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' } };
+    photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' }, ...inputOver };
   const ports = { text: port.complete, vision: null, state: { text: PROVIDER_STATE.TEST_DOUBLE, vision: PROVIDER_STATE.NOT_CONNECTED } };
   return { photo, workdir, provider, budget, journal, engines, port, input, ports };
 }
@@ -775,4 +778,89 @@ test('pipeline e2e, HEADLINE CANDIDATES: alternatives that are all invalid chang
   const x = await runPipe({ stageOver: (c, n) => (n === 1 ? { headline: 'La batterie qui répond avant que vous ne demandiez', headline_alternatives: ['Dès 19 euros', 'Le meilleur du noir', 'Titre de test'] } : {}) });
   finished(x);
   assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'STAGE']); assert.equal(x.r.repairs.used, 1); assert.match(x.s.port.systems.at(-1), /stage\.headline/);
+});
+
+// ---- HEADLINE REPAIR through the real pipeline (the real answer of trial-aba27932ce35e581, 2026-11-03: a 65-character / 10-word headline and three alternatives over 60 characters)
+const PLAN8_HEADLINE = { headline: 'La batterie noire devient un prolongement du corps en déplacement', headline_alternatives: ['Compacte, noire, toujours prête — elle suit votre déplacement', 'Le cordon tendu, l’écran allumé : une batterie qui devient vous', 'Pas de recherche, pas de stress — juste un geste actif et une recharge'] };
+const headlineStep = (x, name) => x.r.trace.filter((t) => t.step === name);
+
+test('HEADLINE REPAIR e2e: the headline and all its alternatives break the limits -> ONE tiny dedicated call, the shared repair pool is NOT spent, a finished image follows', SLOW, async () => {
+  const x = await runPipe({ stageOver: PLAN8_HEADLINE, headline: () => ({ headlines: ['La batterie qui vous suit partout', 'Le noir, sans détour', 'Toujours prête, toujours là'] }) }, { maxHeadlineCalls: 2 });
+  const p = finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'HEADLINE']);
+  assert.equal(x.r.repairs.used, 0, 'the shared pool is untouched'); assert.deepEqual(x.r.headline_calls, { used: 1, allowed: 2 });
+  assert.equal(p.stage.headline, 'La batterie qui vous suit partout', 'the model\'s own words, the first candidate that passes every rule');
+  assert.equal(x.s.port.caps.at(-1), 400, 'the headline call carries its own small output cap'); assert.ok(x.s.port.caps.slice(0, 5).every((c) => c === null), 'ordinary stage calls keep the port cap');
+  assert.match(x.s.port.systems.at(-1), /"La batterie noire devient un prolongement du corps en déplacement": 65 characters, 10 words/, 'the measured lengths are fed back');
+  assert.match(x.s.port.systems.at(-1), /"Pas de recherche, pas de stress — juste un geste actif et une recharge": 70 characters, 14 words/);
+  const found = headlineStep(x, 'HEADLINE_REPAIR'); assert.equal(found.length, 1); assert.equal(found[0].outcome, 'HEADLINE_FOUND');
+  assert.equal(headlineStep(x, 'STAGE_HEADLINE_APPLIED')[0].outcome, 'STAGED'); assert.equal(headlineStep(x, 'STAGE')[0].outcome, 'ERROR', 'the refusal stays visible in the trace');
+});
+
+test('HEADLINE REPAIR e2e: it works with an EMPTY repair pool (the exact starvation of the real trial), where the old behaviour stopped the run', SLOW, async () => {
+  const before = await runPipe({ stageOver: PLAN8_HEADLINE }, { maxRepairCalls: 0 });
+  stoppedBeforeAnyImage(before, BRAIN_ERROR.TEXT_INVALID); assert.equal(before.r.error.field, 'stage.headline'); // the code of the real trial: 65 characters is over the 60 of the spec
+  const after = await runPipe({ stageOver: PLAN8_HEADLINE, headline: () => ({ headlines: ['Le noir, sans détour'] }) }, { maxRepairCalls: 0, maxHeadlineCalls: 2 });
+  assert.equal(finished(after).stage.headline, 'Le noir, sans détour'); assert.equal(after.r.repairs.used, 0);
+});
+
+test('HEADLINE REPAIR e2e: a first answer that is garbage, then a second call that is fed the rejects of the first and succeeds', SLOW, async () => {
+  const x = await runPipe({ stageOver: PLAN8_HEADLINE, headline: (n) => (n === 1 ? 'je ne sais pas écrire du json' : { headlines: ['Un titre bien trop long pour tenir dans la limite des huit mots', 'Silence, énergie, noir'] }) }, { maxRepairCalls: 0, maxHeadlineCalls: 2 });
+  assert.equal(finished(x).stage.headline, 'Silence, énergie, noir');
+  assert.deepEqual(x.s.port.calls.slice(-2), ['HEADLINE', 'HEADLINE']); assert.deepEqual(x.r.headline_calls, { used: 2, allowed: 2 });
+  assert.deepEqual(headlineStep(x, 'HEADLINE_REPAIR').map((t) => t.outcome), ['NO_VALID_HEADLINE', 'HEADLINE_FOUND']);
+});
+
+test('HEADLINE REPAIR e2e: no valid candidate within the allowance -> the usual honest stop before any image; the customer copy was never cut or rewritten', SLOW, async () => {
+  const x = await runPipe({ stageOver: PLAN8_HEADLINE, headline: () => ({ headlines: ['Dès 19 euros', 'Le meilleur du noir', 'Titre de test'] }) }, { maxRepairCalls: 0, maxHeadlineCalls: 2 });
+  stoppedBeforeAnyImage(x, BRAIN_ERROR.TEXT_INVALID); assert.equal(x.r.error.field, 'stage.headline');
+  assert.deepEqual(x.s.port.calls.filter((c) => c === 'HEADLINE'), ['HEADLINE', 'HEADLINE'], 'never more than the allowance'); assert.equal(headlineStep(x, 'STAGE_HEADLINE_APPLIED').length, 0);
+});
+
+test('HEADLINE REPAIR e2e: when the pool still has a repair and the dedicated call finds nothing, the usual shared repair still applies afterwards', SLOW, async () => {
+  const x = await runPipe({ stageOver: (c, n) => (n === 1 ? PLAN8_HEADLINE : {}), headline: () => ({ headlines: ['Dès 19 euros'] }) }, { maxRepairCalls: 2, maxHeadlineCalls: 1 });
+  finished(x); assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE', 'HEADLINE', 'STAGE']); assert.equal(x.r.repairs.used, 1);
+});
+
+test('HEADLINE REPAIR e2e: a valid headline does not rescue another violation of the stage: the rest of the stage is validated again, nothing is let through', SLOW, async () => {
+  const bad = { ...PLAN8_HEADLINE, props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: 'Zephyr quartz lantern plugh' }] };
+  const x = await runPipe({ stageOver: bad, headline: () => ({ headlines: ['Le noir, sans détour'] }) }, { maxRepairCalls: 0, maxHeadlineCalls: 2 });
+  stoppedBeforeAnyImage(x); assert.equal(headlineStep(x, 'STAGE_HEADLINE_APPLIED')[0].outcome, 'ERROR', JSON.stringify(headlineStep(x, 'STAGE_HEADLINE_APPLIED')[0].detail));
+});
+
+test('HEADLINE REPAIR e2e: a valid headline is never touched: no dedicated call is made when the model\'s own answer passes', SLOW, async () => {
+  const x = await runPipe({ headline: () => { throw new Error('must not be called'); } }, { maxHeadlineCalls: 2 });
+  finished(x); assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE']); assert.deepEqual(x.r.headline_calls, { used: 0, allowed: 2 });
+});
+
+test('HEADLINE REPAIR e2e: a provider failure inside the dedicated call still stops the run (no silent retry), before any image', SLOW, async () => {
+  const x = await runPipe({ stageOver: PLAN8_HEADLINE, headline: () => { throw Object.assign(new Error('provider down'), { code: 'PROVIDER_DOWN' }); } }, { maxRepairCalls: 2, maxHeadlineCalls: 2 });
+  assert.equal(x.r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(x.s.provider.posts.length, 0, 'no image was bought'); assert.equal(x.s.port.calls.filter((c) => c === 'HEADLINE').length, 1);
+});
+
+// ---- THE REAL ANSWERS of trial-aba27932ce35e581 (2026-11-03) replayed through the whole pipeline: real local engines, simulated image provider, the real battery product facts.
+// Free and offline. A stage whose recorded answers are used up is NOT invented: the replay throws, like the real trial's call cap did.
+const RECORDED_DIR = new URL('./fixtures/creative-autonomy/recorded-trial-aba27932/', import.meta.url);
+const rec = (name) => readFileSync(new URL(name, RECORDED_DIR), 'utf8');
+const RECORDED = { FRAME: [rec('01-FRAME.txt')], IDEATE: [rec('02-IDEATE.txt'), rec('03-IDEATE_REPAIR.txt')], SELECT: [rec('04-SELECT.txt')], ART_DIRECT: [rec('05-ART_DIRECT.txt'), rec('06-ART_DIRECT_REPAIR.txt')], STAGE: [rec('07-STAGE.txt')] };
+const BATTERIE = JSON.parse(readFileSync(new URL('./fixtures/creative-autonomy/shopify-batterie-mini-noir.json', import.meta.url), 'utf8'));
+const REAL_BATTERY = { recorded: RECORDED, inputOver: { product: BATTERIE.product, variantTitle: 'Noir / 10000mAh', readAt: BATTERIE.read_at, objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors' } };
+
+test('REAL ANSWERS replayed, as the real trial ran them (no dedicated headline call): the failure of 2026-11-03 is reproduced offline, field and code included', SLOW, async () => {
+  const x = await runPipe({ ...REAL_BATTERY }, { maxRepairCalls: 2 });
+  assert.equal(x.r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(x.s.provider.posts.length, 0, 'no image was bought');
+  const stage = headlineStep(x, 'STAGE')[0]; assert.equal(stage.outcome, 'ERROR'); assert.equal(stage.detail.code, BRAIN_ERROR.TEXT_INVALID); assert.equal(stage.detail.field, 'stage.headline');
+  assert.deepEqual(x.s.port.calls.slice(0, 7), ['FRAME', 'IDEATE', 'IDEATE', 'SELECT', 'ART_DIRECT', 'ART_DIRECT', 'STAGE'], 'the same seven calls as the real trial'); assert.equal(x.r.repairs.used, 2, 'the shared pool was spent before STAGE');
+  assert.equal(headlineStep(x, 'FALLBACK')[0].outcome, 'NEXT_ELIGIBLE_CONCEPT', 'and the fallback found nothing left to call, as in the real trial');
+});
+
+test('REAL ANSWERS replayed with the dedicated headline call: the same seven recorded calls, ONE small headline call, and a finished image of the real product concept', SLOW, async () => {
+  const x = await runPipe({ ...REAL_BATTERY, headline: () => ({ headlines: ['Le geste qui recharge', 'Toujours à portée de main', 'Prête quand vous l’êtes'] }) }, { maxRepairCalls: 2, maxHeadlineCalls: 1 });
+  const p = finished(x);
+  assert.deepEqual(x.s.port.calls, ['FRAME', 'IDEATE', 'IDEATE', 'SELECT', 'ART_DIRECT', 'ART_DIRECT', 'STAGE', 'HEADLINE']); assert.equal(x.s.port.calls.length, 8, 'exactly the 8 text calls of the plan');
+  assert.equal(x.r.repairs.used, 2); assert.deepEqual(x.r.headline_calls, { used: 1, allowed: 1 });
+  assert.equal(p.stage.headline, 'Le geste qui recharge'); assert.equal(p.concept.concept_id, 'cnc_13e32ed918bb5562293d5db3e13db97b', 'the concept the real model and Nordla chose');
+  const real = JSON.parse(rec('07-STAGE.txt')); assert.equal(p.stage.backdrop, real.backdrop); assert.equal(p.stage.key_light.purpose, real.key_light.purpose); assert.deepEqual(p.stage.props.map((q) => q.reason), real.props.map((q) => q.reason), 'everything but the headline is the real model\'s own stage');
+  assert.match(x.s.port.systems.at(-1), /65 characters, 10 words/, 'the real measured lengths are what the model is told');
+  assert.equal(x.s.port.caps.at(-1), 400);
 });
