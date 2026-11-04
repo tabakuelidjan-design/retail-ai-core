@@ -908,3 +908,21 @@ test('RESERVED REPAIR: a reservation that cannot exist is refused before anythin
     const s = setup(); await assert.rejects(() => runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2, reservedRepairs: bad }), TypeError, JSON.stringify(bad));
   }
 });
+
+test('n = 1 (the trial plan): ONE provider call carrying n = 1, the plate and the same model, endpoint and size; one image + the reference image reserved and settled', SLOW, async () => {
+  const s = setup({ variants: 1, answer: ['good'] });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.equal(s.provider.posts.length, 1);
+  const { body, url } = s.provider.posts[0];
+  assert.equal(url, 'https://ws-test-img-0001.eu-central-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation');
+  assert.equal(body.model, 'qwen-image-3.0-pro'); assert.equal(body.parameters.n, 1); assert.equal(body.parameters.size, '1080*1350');
+  assert.equal(body.parameters.prompt_extend, false); assert.equal(body.parameters.watermark, false);
+  assert.equal(body.input.messages[0].content.length, 2, 'exactly one reference image and one text part');
+  assert.match(body.input.messages[0].content[0].image, /^data:image\/png;base64,/);
+  const snap = s.budget.snapshot();
+  assert.equal(snap.images, 1); assert.equal(snap.reserved_eur, 0);
+  assert.ok(Math.abs(snap.settled_eur - (ALIBABA_PRICE_USD.image_1k + ALIBABA_PRICE_USD.image_input)) < 1e-9, JSON.stringify(snap));
+  assert.equal(r.proposals[0].scene.variants.length, 1); assert.equal(r.proposals[0].scene.chosen_variant, 1);
+  assert.equal(r.published, false);
+});

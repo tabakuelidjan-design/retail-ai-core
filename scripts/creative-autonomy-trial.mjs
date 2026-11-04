@@ -2,7 +2,7 @@
 //
 //   node scripts/creative-autonomy-trial.mjs --plan    --out <dir> --product gourde-noire --photo <file>     (no network, no cost)
 //   node scripts/creative-autonomy-trial.mjs --execute --out <dir> --product gourde-noire --photo <file>     (refused unless every gate below passes)
-//   ... --scene   PREMIUM PATH (Creative Production V1): Nordla's SELECTED concept only; ONE image edit (qwen-image-3.0-pro, GLOBAL scope, n = 3 variants) builds
+//   ... --scene   PREMIUM PATH (Creative Production V1): Nordla's SELECTED concept only; ONE image edit (qwen-image-3.0-pro, GLOBAL scope, n = 1) builds
 //                 the scene AROUND a plate made from the real photo; the authentic pixels are restored locally; text from the verified Shopify facts; 0.60 EUR ceiling (owner decision 2026-11-03: 3 repairs, one reserved for the stage).
 //                 Extra gates: an IMAGE workspace key (GLOBAL scope), the owner's NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE (purpose NORDLA_SCENE_PRODUCTION, IMAGE_EDIT,
 //                 derived images), and the provider's free model list showing qwen-image-3.0-pro in that workspace.
@@ -132,7 +132,7 @@ const CODE = codeFingerprint();
 // Everything that decides what is sent and what it may cost is in the plan: image model, its GLOBAL scope, variants, size, the reference image, the 0.60 EUR ceiling.
 const SCENE_TRIAL = Object.freeze({
   max_spend_eur: 0.6, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
-  image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: SCENE_DEFAULTS.variants, size: '1080*1350', reference_images: 1, sent: 'ONE_PLATE_DERIVED_FROM_THE_PHOTO (the cut-out product on a neutral grey canvas)' }),
+  image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: 1 /* n = 1: the only n proven live; n = 3 was refused (Model.Unsupported, 2026-11-03) */, size: '1080*1350', reference_images: 1, sent: 'ONE_PLATE_DERIVED_FROM_THE_PHOTO (the cut-out product on a neutral grey canvas)' }),
 });
 const products = [`${P.snap.product.id}${P.variant ? ` (variant ${P.variant})` : ''}`];
 const limits0 = ideation
