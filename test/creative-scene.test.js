@@ -281,7 +281,7 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   delete base.NORDLA_MEDIA_AUTHORIZATION_FILE; delete base.NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE; delete base.NODE_OPTIONS;
   const planDir = join(out, 'plan');
   const plan = JSON.parse(execFileSync(process.execPath, ['--import', preload, script, '--plan', '--scene', '--out', planDir, '--product', 'gourde-noire', '--photo', photo.path], { env: base }).toString());
-  assert.equal(plan.limits.mode, 'SCENE_AROUND_PRODUCT'); assert.equal(plan.limits.image.scope, 'GLOBAL'); assert.equal(plan.limits.image.variants, 3);
+  assert.equal(plan.limits.mode, 'SCENE_AROUND_PRODUCT'); assert.equal(plan.limits.image.scope, 'GLOBAL'); assert.equal(plan.limits.image.variants, 1);
   assert.equal(plan.preflight.find((c) => c.name.includes('critique visuel multimodal')).pass, true);
   // A GLOBAL text/vision scope cannot masquerade as an EU-only critic simply because the endpoint is Frankfurt.
   const badScopePlan = JSON.parse(execFileSync(process.execPath,
@@ -322,13 +322,13 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   assert.deepEqual(okCalls.slice(0, 2).map((c) => `${c.host} ${c.query}`), ['ws-test-text-eu.eu-central-1.maas.aliyuncs.com ?model=qwen3-vl-plus', 'ws-test-image-global.eu-central-1.maas.aliyuncs.com ?model=qwen-image-3.0-pro']);
   assert.equal(okCalls.filter((c) => c.path === '/compatible-mode/v1/chat/completions').length, 6, 'five text calls and one EU visual critique');
   const edits = okCalls.filter((c) => c.path === '/api/v1/services/aigc/multimodal-generation/generation');
-  assert.equal(edits.length, 1); assert.equal(edits[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com'); assert.equal(edits[0].n, 3);
+  assert.equal(edits.length, 1); assert.equal(edits[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com'); assert.equal(edits[0].n, 1);
   const props = JSON.parse(readFileSync(join(okDir, 'gourde-noire', 'propositions.json'), 'utf8'));
   assert.equal(props.length, 1); assert.equal(props[0].scene.chosen_variant, 1); assert.equal(props[0].technical_quality.product_fidelity.pass, true);
   assert.equal(props[0].creative_quality.state, 'CREATIVELY_SUFFICIENT_AWAITING_OWNER');
   assert.deepEqual(pngSize(readFileSync(props[0].image)), { w: 1080, h: 1350 });
   const result = JSON.parse(readFileSync(join(okDir, `${plan.plan_id}.result.json`), 'utf8'));
-  assert.ok(result.money.CEILING_ledger.settled_eur <= 0.5); assert.equal(result.money.CEILING_ledger.images, 3);
+  assert.ok(result.money.CEILING_ledger.settled_eur <= 0.5); assert.equal(result.money.CEILING_ledger.images, 1);
   assert.ok(existsSync(join(okDir, 'gourde-noire', 'RAPPORT.md')));
   const journal = readFileSync(join(okDir, `${plan.plan_id}.calls.jsonl`), 'utf8');
   assert.ok(!journal.includes('sk-test') && !journal.includes('base64'), 'no key, no image bytes in the journal');
