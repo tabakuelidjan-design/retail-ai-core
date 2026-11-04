@@ -22,8 +22,9 @@ export const CREATOR_WRITERS = new Set(['OWNER', 'ADMIN', 'COLLABORATOR']);
  *  catalogFor(merchantId)      the catalog function of that merchant (read only)
  *  tenantName    shown in the banner
  *  persistDirFor(merchantId, userId) optional history directory per person
+ *  revisions     optional revision service (the local, free revisions of createCreatorApp); the same for every person
  */
-export function createHostedCreator({ gate, merchantId, integrationFor, catalogFor, tenantName = null, persistDirFor = null, now = () => new Date() }) {
+export function createHostedCreator({ gate, merchantId, integrationFor, catalogFor, tenantName = null, persistDirFor = null, revisions = null, now = () => new Date() }) {
   if (!gate || typeof gate.authorize !== 'function' || typeof gate.handle !== 'function') throw new TypeError('a session gate is required');
   if (typeof merchantId !== 'string' || !merchantId) throw new TypeError('the merchant id of this server is required');
   if (typeof integrationFor !== 'function' || typeof catalogFor !== 'function') throw new TypeError('integrationFor and catalogFor are required');
@@ -36,7 +37,7 @@ export function createHostedCreator({ gate, merchantId, integrationFor, catalogF
     if (!apps.has(key)) {
       apps.set(key, createCreatorApp({
         integration: integrationFor(access.merchantId), catalog: catalogFor(access.merchantId), mode: 'SIMULATED', demo: true, tenantName,
-        actor: { id: access.userId, role: access.role }, persistDir: persistDirFor ? persistDirFor(access.merchantId, access.userId) : null, now,
+        actor: { id: access.userId, role: access.role }, revisions, persistDir: persistDirFor ? persistDirFor(access.merchantId, access.userId) : null, now,
       }));
     }
     return apps.get(key);

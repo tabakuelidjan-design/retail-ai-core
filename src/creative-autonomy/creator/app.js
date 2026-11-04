@@ -23,7 +23,6 @@ const STATIC = {
   '/creator.js': [UI, 'creator.js', JS],
   '/creator.css': [UI, 'creator.css', CSS],
   '/style.css': [ANALYTICS_UI, 'style.css', CSS],
-  '/nordla-tokens.css': [ANALYTICS_UI, 'nordla-tokens.css', CSS],
 };
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",

@@ -62,7 +62,8 @@
     "nordla:e2e": "node test/e2e/nordla-entry.e2e.js",
     "nordla:design:e2e": "node test/e2e/nordla-design.e2e.js",
     "growth": "node src/growth/server/serve.js",
-    "creator:demo": "node scripts/creator-demo.mjs"
+    "creator:demo": "node scripts/creator-demo.mjs",
+    "creator:hosted-demo": "node scripts/creator-hosted-demo.mjs"
   },
   "engines": {
     "node": ">=20"

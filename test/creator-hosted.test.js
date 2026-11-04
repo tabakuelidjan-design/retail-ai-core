@@ -6,6 +6,14 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHostedCreator } from '../src/creative-autonomy/creator/hosted.js';
 import { createSessionGate } from '../src/sourcing/server/session-gate.js';
+import { randomBytes } from 'node:crypto';
+import { createIdentityDb } from './fixtures/identity-db.js';
+import { createFakeGoTrue } from './fixtures/fake-gotrue.js';
+import { createIdentityService } from '../src/identity/service.js';
+import { createMemberService } from '../src/identity/members.js';
+import { createModuleProvisioning } from '../src/identity/provisioning.js';
+import { loadIdentityConfig, loadRateLimitConfig } from '../src/identity/config.js';
+import { createHttpSecurity } from '../src/security/index.js';
 
 const M = '36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5'; const OTHER = '11111111-1111-4111-8111-111111111111';
 const PID = 'gid://shopify/Product/1'; const V1 = 'gid://shopify/ProductVariant/11';
@@ -71,6 +79,9 @@ test('hosted Creator: the page is served without a session (it holds no data); e
   try {
     const page = await s.req('/'); assert.equal(page.status, 200); assert.match(page.type, /text\/html/);
     assert.equal((await s.req('/creator.js')).status, 200);
+    // the shared design system (served by the shared reader, not from a module folder): without the tokens the navigation grid collapses to one column
+    const tokens = await s.req('/nordla-tokens.css'); assert.equal(tokens.status, 200); assert.match(tokens.type, /text\/css/); assert.match(tokens.text, /--nordla-nav-width/);
+    assert.equal((await s.req('/nordla-ds.css')).status, 200); assert.equal((await s.req('/style.css')).status, 200);
     for (const p of ['/api/creator/status', '/api/creator/products', '/api/creator/creations']) { const r = await s.req(p); assert.equal(r.status, 401, p); assert.equal(r.body.error, 'SESSION_INVALID'); }
     assert.equal((await s.req('/api/creator/creations', { body: { product_id: PID, variant_id: V1, objective: 'x' } })).status, 401);
     assert.equal(s.built.length, 0, 'no hub was built for an anonymous visitor');
@@ -136,4 +147,39 @@ test('hosted Creator page: DEMO marks and a sign-in form exist in the page code,
   assert.match(ui, /DÉMO — aucune image réelle/); assert.match(ui, /cr-demo/); assert.match(ui, /\/api\/auth\/login/); assert.match(ui, /x-nordla-csrf/);
   const css = readFileSync(new URL('../src/creative-autonomy/creator/ui/creator.css', import.meta.url), 'utf8');
   assert.match(css, /\.cr-demo::before \{ content: 'DÉMO'/);
+});
+
+// ---- the REAL identity service, HTTP security (local mode) and session gate, over the in-memory identity database: the same stack as scripts/creator-hosted-demo.mjs ----
+test('hosted Creator over the REAL identity stack: the owner works, a viewer only reads, a member of ANOTHER merchant cannot sign in, and a session never crosses merchants', async () => {
+  const A = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'; const B = '5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9';
+  const people = ['owner', 'viewer', 'stranger'].map((k, i) => ({ key: k, id: `0000000${i + 1}-7777-4777-8777-00000000000${i + 1}`, email: `${k}@demo.nordla.test`, password: `synthetic passphrase for ${k}` }));
+  const P = Object.fromEntries(people.map((p) => [p.key, p]));
+  const db = createIdentityDb({ merchants: [A, B], users: people.map((p) => p.id) }); const auth = createFakeGoTrue({ users: people });
+  const members = (m) => createMemberService({ supabase: db.supabase, merchantId: m });
+  await members(A).bootstrapOwner({ userId: P.owner.id }); await members(A).addMember({ actorUserId: P.owner.id, targetUserId: P.viewer.id, role: 'VIEWER' }); await members(B).bootstrapOwner({ userId: P.stranger.id });
+  const prov = createModuleProvisioning({ supabase: db.supabase }); for (const m of [A, B]) await prov.enableModule({ merchantId: m, moduleCode: 'creator', source: 'provisioning:manual' });
+  const serverFor = async (merchantId) => {
+    const identity = createIdentityService({ merchantId, moduleCode: 'creator', supabase: db.supabase, auth: { baseUrl: 'https://ref.supabase.example', anonKey: `anon-${randomBytes(20).toString('hex')}` }, sessions: loadIdentityConfig({}), rateLimits: loadRateLimitConfig({}), rateLimitKey: randomBytes(32), fetchImpl: auth.fetchImpl });
+    const holder = {}; const srv = http.createServer((q, r) => holder.h(q, r)); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
+    const security = createHttpSecurity({ environment: 'local', proxy: 'none', allowedHosts: [`127.0.0.1:${port}`], allowedOrigins: [`http://127.0.0.1:${port}`], moduleCode: 'creator', loginTiming: { minMs: 200, jitterMs: 0 } });
+    holder.h = createHostedCreator({ gate: createSessionGate({ identity, security, moduleCode: 'creator' }), merchantId, integrationFor: (m) => hubFor(m, []), catalogFor: () => catalog });
+    const base = `http://127.0.0.1:${port}`; const origin = base; const jar = {};
+    const login = async (p) => { const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: p.email, password: p.password }) });
+      const set = r.headers.getSetCookie(); const pick = (n) => set.find((c) => c.startsWith(n))?.split(';')[0]; const sid = pick('nordla_dev_creator_sid='); const cs = pick('nordla_dev_creator_csrf=');
+      if (r.status === 200 && sid && cs) jar[p.key] = { cookie: `${sid}; ${cs}`, csrf: cs.split('=')[1] }; return r.status; };
+    const call = async (who, path, body) => { const j = jar[who]; const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { origin, ...(j ? { cookie: j.cookie } : {}), ...(body ? { 'content-type': 'application/json', 'x-nordla-csrf': j?.csrf ?? '' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    return { login, call, jar, close: () => new Promise((r) => srv.close(r)) };
+  };
+  const a = await serverFor(A); const b = await serverFor(B);
+  try {
+    assert.notEqual(await a.login(P.stranger), 200, 'a member of merchant B cannot sign in to merchant A');
+    assert.equal(await a.login(P.owner), 200); assert.equal(await a.login(P.viewer), 200);
+    assert.equal((await a.call('owner', '/api/creator/status')).body.demo, true);
+    assert.equal((await a.call('viewer', '/api/creator/products')).status, 200);
+    assert.equal((await a.call('viewer', '/api/creator/creations', { product_id: PID, variant_id: V1, objective: 'x' })).status, 403, 'a viewer cannot create');
+    assert.equal((await a.call('owner', '/api/creator/creations', { product_id: PID, variant_id: V1, objective: 'Faire découvrir' })).status, 202);
+    // REPLAY: the owner's session cookies of merchant A sent to the server of merchant B are worthless
+    b.jar.owner = a.jar.owner; assert.equal((await b.call('owner', '/api/creator/creations')).status, 401, 'a session of merchant A is not a session of merchant B');
+    assert.equal((await b.call('owner', '/api/creator/status')).status, 401);
+  } finally { await a.close(); await b.close(); }
 });

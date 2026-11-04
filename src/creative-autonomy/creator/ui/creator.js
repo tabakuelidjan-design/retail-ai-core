@@ -15,7 +15,9 @@ function h(tag, attrs, ...children) {
   return el;
 }
 // HOSTED: the page carries the HttpOnly session cookie, and every change carries the CSRF token (cookie __Host-nordla_creator_csrf) in x-nordla-csrf. A local demo server has neither: nothing is sent.
-const csrf = () => { for (const part of String(document.cookie).split(';')) { const i = part.indexOf('='); if (i > 0 && part.slice(0, i).trim() === '__Host-nordla_creator_csrf') return part.slice(i + 1).trim(); } return ''; };
+// (hosted: __Host-nordla_creator_csrf; the local loopback mode of the same server: nordla_dev_creator_csrf)
+const CSRF_COOKIES = ['__Host-nordla_creator_csrf', 'nordla_dev_creator_csrf'];
+const csrf = () => { for (const part of String(document.cookie).split(';')) { const i = part.indexOf('='); if (i > 0 && CSRF_COOKIES.includes(part.slice(0, i).trim())) return part.slice(i + 1).trim(); } return ''; };
 const api = async (path, body) => {
   const r = await fetch(path, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(csrf() ? { 'x-nordla-csrf': csrf() } : {}) }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
   const j = await r.json().catch(() => ({}));
@@ -202,10 +204,10 @@ async function signIn() {
   state.busy = false; render();
 }
 function loginCard() {
-  return h('section', { class: 'card cr-card' }, h('h2', null, 'Connexion'), h('p', { class: 'cr-hint' }, 'Connectez-vous avec votre compte Nordla pour utiliser le Créateur.'),
+  return h('section', { class: 'card cr-card cr-login' }, h('h2', null, 'Connexion'), h('p', { class: 'cr-hint' }, 'Connectez-vous avec votre compte Nordla pour utiliser le Créateur.'),
     state.loginError ? h('p', { class: 'cr-refused', role: 'alert' }, state.loginError) : null,
-    h('label', null, 'Adresse e-mail', h('input', { id: 'cr-login-email', type: 'email', autocomplete: 'username' })),
-    h('label', null, 'Mot de passe', h('input', { id: 'cr-login-password', type: 'password', autocomplete: 'current-password' })),
+    h('label', { class: 'cr-label', for: 'cr-login-email' }, 'Adresse e-mail'), h('input', { id: 'cr-login-email', class: 'cr-text', type: 'email', autocomplete: 'username' }),
+    h('label', { class: 'cr-label', for: 'cr-login-password' }, 'Mot de passe'), h('input', { id: 'cr-login-password', class: 'cr-text', type: 'password', autocomplete: 'current-password' }),
     h('button', { id: 'cr-login-go', type: 'button', class: 'btn-primary-sm', disabled: state.busy, on: { click: signIn } }, state.busy ? 'Connexion…' : 'Se connecter'));
 }
 function render() {
