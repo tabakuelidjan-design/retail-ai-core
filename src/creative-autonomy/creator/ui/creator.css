@@ -27,6 +27,10 @@
 .cr-img { width: 100%; max-width: 480px; height: auto; border-radius: 10px; border: 1px solid var(--nd-border); }
 .cr-caption { font-size: 12px; color: var(--nd-text-2); }
 .cr-sim { background: var(--nd-warning-tint); color: var(--nd-warning); font-weight: 700; }
+/* hosted DEMO: a visible mark ON the picture, so a screenshot of a simulated image cannot pass for a real one */
+.cr-demo { position: relative; }
+.cr-demo::before { content: 'DÉMO'; position: absolute; top: 8px; left: 8px; padding: 2px 8px; background: var(--nd-warning-tint); color: var(--nd-warning); font-weight: 700; letter-spacing: 0.08em; border-radius: 4px; z-index: 1; }
+.cr-demo-label { margin-right: 4px; }
 .cr-st-ready { background: var(--nd-success-tint); color: var(--nd-success); }
 .cr-st-refused, .cr-st-failed, .cr-st-no_result { background: var(--nd-error-tint); color: var(--nd-error); }
 .cr-refused { margin: 0; color: var(--nd-error); font-size: 13.5px; }

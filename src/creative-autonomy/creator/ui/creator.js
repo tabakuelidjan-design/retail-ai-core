@@ -14,15 +14,19 @@ function h(tag, attrs, ...children) {
   for (const c of children.flat(Infinity)) if (c != null) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
+// HOSTED: the page carries the HttpOnly session cookie, and every change carries the CSRF token (cookie __Host-nordla_creator_csrf) in x-nordla-csrf. A local demo server has neither: nothing is sent.
+const csrf = () => { for (const part of String(document.cookie).split(';')) { const i = part.indexOf('='); if (i > 0 && part.slice(0, i).trim() === '__Host-nordla_creator_csrf') return part.slice(i + 1).trim(); } return ''; };
 const api = async (path, body) => {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const r = await fetch(path, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(csrf() ? { 'x-nordla-csrf': csrf() } : {}) }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j?.error?.code || `HTTP ${r.status}`), { code: j?.error?.code, body: j });
+  const code = typeof j?.error === 'string' ? j.error : j?.error?.code;
+  if (r.status === 401 && code === 'SESSION_INVALID') state.needLogin = true;
+  if (!r.ok) throw Object.assign(new Error(code || `HTTP ${r.status}`), { code, body: j });
   return j;
 };
 
 const state = { status: null, products: [], productId: null, variantId: null, objective: 'Faire découvrir ce produit aux clients de la boutique, pour une publication Instagram.',
-  creations: [], currentId: null, revising: false, revisionNote: '', error: null, busy: false };
+  creations: [], currentId: null, revising: false, revisionNote: '', error: null, busy: false, needLogin: false, loginError: '' };
 const STATUS_LABEL = { RUNNING: 'Création en cours…', READY: 'Résultat prêt', REFUSED: 'Création refusée', NO_RESULT: 'Aucun résultat retenu', FAILED: 'Échec' };
 const DECISION_LABEL = { ACCEPTED: 'Accepté — non publié', REVISION_REQUESTED: 'Révision demandée', REJECTED: 'Rejeté' };
 const REFUSAL = { NO_VERIFIED_SOURCE_IMAGE: 'Nordla n’a trouvé aucune photo vérifiée liée à cette variante. Aucun visuel n’est créé : ajoutez une photo de cette variante dans le catalogue.',
@@ -112,7 +116,8 @@ function sidebar() {
 function banner() {
   const s = state.status;
   return h('div', { class: 'cr-banner', role: 'note' },
-    h('strong', null, 'Démonstration simulée.'),
+    s?.demo ? h('strong', { class: 'cr-demo-label' }, 'DÉMO — aucune image réelle.') : null,
+    h('strong', null, s?.demo ? ' Démonstration simulée.' : 'Démonstration simulée.'),
     ' Les images sont produites par la vraie chaîne Nordla avec des fournisseurs simulés : ce ne sont pas des images générées par un fournisseur réel. Aucun appel payant, rien n’est publié.',
     s?.tenant ? h('span', { class: 'cr-tenant' }, ` Boutique : ${s.tenant}.`) : null);
 }
@@ -150,9 +155,9 @@ function resultCard() {
   let body;
   if (c.status === 'RUNNING') body = h('div', { class: 'cr-running', role: 'status' }, h('span', { class: 'cr-spinner', 'aria-hidden': 'true' }), 'Nordla crée le visuel : photo du catalogue, concept, scène, contrôles techniques…');
   else if (c.status === 'READY') body = h('div', null,
-    h('div', { class: 'cr-images' }, c.result.images.map((src, i) => h('figure', { class: 'cr-figure' },
+    h('div', { class: 'cr-images' }, c.result.images.map((src, i) => h('figure', { class: c.demo ? 'cr-figure cr-demo' : 'cr-figure' },
       h('img', { src, alt: `Visuel ${i + 1} — ${c.product.title} ${c.variant.title}`, class: 'cr-img' }),
-      h('figcaption', { class: 'cr-caption' }, h('span', { class: 'ex-chip cr-sim' }, 'SIMULÉ'), ' Image de démonstration (fournisseur simulé), pas une image d’un fournisseur réel.')))),
+      h('figcaption', { class: 'cr-caption' }, h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULÉ'), ' Image de démonstration (fournisseur simulé), pas une image d’un fournisseur réel.')))),
     h('p', { class: 'cr-meta cr-small' }, `Photo source vérifiée ${c.result.media_id} · empreinte ${c.result.source_sha256.slice(0, 12)}… · règle v${c.result.policy_version} · dépense simulée ${c.result.reservation?.status === 'SETTLED' ? `réglée ${String(c.result.reservation.settled_eur).replace('.', ',')} € (plafond ${String(c.result.reservation.ceiling_eur).replace('.', ',')} €)` : (c.result.reservation?.status === 'NO_SPEND' ? 'aucune (retouche locale, sans appel fournisseur)' : (c.result.reservation?.status ?? '—'))} · non publié`),
     VERIF(c.verification),
     c.pending_revision ? planBox(c.pending_revision.plan, true) : null,
@@ -184,24 +189,49 @@ function history() {
       h('button', { type: 'button', class: `cr-history-item${c.creation_id === state.currentId ? ' on' : ''}`, on: { click: () => { state.currentId = c.creation_id; state.revising = false; render(); } } },
         `${c.variant.title} · ${c.decision ? DECISION_LABEL[c.decision.decision] : STATUS_LABEL[c.status]}${c.revision_of ? ' · révision' : ''}`)))));
 }
+async function signIn() {
+  const email = document.getElementById('cr-login-email')?.value.trim() ?? ''; const password = document.getElementById('cr-login-password')?.value ?? '';
+  if (!email || !password) { state.loginError = 'Indiquez votre adresse e-mail et votre mot de passe.'; return render(); }
+  state.busy = true; state.loginError = ''; render();
+  try {
+    const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const b = await r.json().catch(() => ({}));
+    if (r.ok && b.ok) { state.needLogin = false; state.busy = false; return load(); }
+    state.loginError = b.message ?? 'Connexion impossible.';
+  } catch { state.loginError = 'Le serveur ne répond pas.'; }
+  state.busy = false; render();
+}
+function loginCard() {
+  return h('section', { class: 'card cr-card' }, h('h2', null, 'Connexion'), h('p', { class: 'cr-hint' }, 'Connectez-vous avec votre compte Nordla pour utiliser le Créateur.'),
+    state.loginError ? h('p', { class: 'cr-refused', role: 'alert' }, state.loginError) : null,
+    h('label', null, 'Adresse e-mail', h('input', { id: 'cr-login-email', type: 'email', autocomplete: 'username' })),
+    h('label', null, 'Mot de passe', h('input', { id: 'cr-login-password', type: 'password', autocomplete: 'current-password' })),
+    h('button', { id: 'cr-login-go', type: 'button', class: 'btn-primary-sm', disabled: state.busy, on: { click: signIn } }, state.busy ? 'Connexion…' : 'Se connecter'));
+}
 function render() {
   const app = document.getElementById('app');
   const focusId = document.activeElement?.id;
+  if (state.needLogin) { app.replaceChildren(h('div', { class: 'shell' }, h('main', { class: 'main cr-main' }, h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur')), loginCard()))); return; }
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(),
     h('main', { class: 'main cr-main' },
-      h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur'), h('div', { class: 'topbar-right' }, h('span', { class: 'ex-chip cr-sim' }, 'Fournisseurs simulés'))),
+      h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur'), h('div', { class: 'topbar-right' }, h('span', { class: 'ex-chip cr-sim' }, state.status?.demo ? 'DÉMO · fournisseurs simulés' : 'Fournisseurs simulés'))),
       banner(),
       state.error ? h('p', { class: 'cr-refused', role: 'alert' }, `Erreur : ${state.error}`) : null,
       h('div', { class: 'cr-grid' }, h('div', { class: 'cr-col' }, productCard(), requestCard(), history()), h('div', { class: 'cr-col' }, resultCard())))));
   if (focusId) { const el = document.getElementById(focusId); if (el?.focus) el.focus(); }
 }
 
-(async () => {
-  render();
+async function load() {
   try {
     const [s, p, h] = await Promise.all([api('/api/creator/status'), api('/api/creator/products'), api('/api/creator/creations').catch(() => ({ creations: [] }))]);
     state.status = s; state.products = p.products; state.creations = h.creations ?? []; if (state.creations.length) state.currentId = state.creations.at(-1).creation_id;
   }
-  catch (e) { state.error = e.code || e.message; }
+  catch (e) { state.error = state.needLogin ? null : (e.code || e.message); }
   render();
+}
+(async () => {
+  render();
+  // a HOSTED server answers /api/auth/session ({ mode: 'session' }); a local demo server has no such route and goes straight to the screen
+  try { const r = await fetch('/api/auth/session', { credentials: 'same-origin', headers: { accept: 'application/json' } }); const b = r.ok ? await r.json() : null; if (b?.mode === 'session' && !b.authenticated) { state.needLogin = true; return render(); } } catch { /* no auth route: local demo */ }
+  await load();
 })();

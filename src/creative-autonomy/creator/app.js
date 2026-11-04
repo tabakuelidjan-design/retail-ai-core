@@ -45,7 +45,7 @@ async function readJson(req) {
  * mode:         'SIMULATED' is the only mode this screen accepts (NDR-D02); anything else refuses to start.
  * actor:        who decides on this screen (the tenant user), recorded with each decision.
  */
-export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null, persistDir = null }) {
+export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null, persistDir = null, demo = false }) {
   if (mode !== 'SIMULATED') throw new Error('NDR-D02: the Creator screen only runs with simulated providers');
   if (!integration?.call || typeof catalog !== 'function') throw new TypeError('integration and catalog are required');
   const creations = new Map(); // creation_id -> record
@@ -77,7 +77,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     revision_method: c.revisionMethod ?? null, verification: c.verification ?? null,
     pending_revision: c.pendingRevision ? { note: c.pendingRevision.note, plan: publicPlan(c.pendingRevision.plan) } : null,
     // EXPORT: only an ACCEPTED result can be exported (the owner's decision comes first); the list is what the screen offers as downloads
-    exports: c.decision?.decision === 'ACCEPTED' && c.result?.results ? c.result.results.map((_, i) => `/api/creator/creations/${c.id}/export/${i}.png`) : [],
+    ...(demo ? { demo: true } : {}), // hosted: every result is flagged DEMO in the data itself, so no client can mistake it for a real image
+    exports: !demo && c.decision?.decision === 'ACCEPTED' && c.result?.results ? c.result.results.map((_, i) => `/api/creator/creations/${c.id}/export/${i}.png`) : [],
   });
   const publicPlan = (pl) => pl && ({ method: pl.method, kind: pl.understood.kind, executable: pl.executable, estimated_cost_eur: pl.estimated_cost_eur, worst_case_eur: pl.worst_case_eur,
     needs_confirmation: pl.needs_confirmation, ask: pl.ask ?? null, changes: pl.changes, preserves: pl.preserves, refusals: pl.refusals, reason_not_local: pl.reason_not_local ?? null, provider_calls: pl.provider_calls });
@@ -135,7 +136,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       const p = url.pathname;
       if (req.method === 'GET' && STATIC[p]) { const [base, file, type] = STATIC[p]; return send(res, 200, type, await readFile(new URL(file, base))); }
       if (req.method === 'GET') { const shared = await readNordlaShared(p); if (shared) return send(res, 200, shared.type, shared.body); }
-      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, live_provider: false, auto_publish: false, tenant: tenantName });
+      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, ...(demo ? { demo: true } : {}), live_provider: false, auto_publish: false, tenant: tenantName });
       if (req.method === 'GET' && p === '/api/creator/products') {
         let products; try { products = await catalog(); } catch (e) { return json(res, 503, { error: { code: e?.code === 'CATALOG_UNAVAILABLE' ? 'CATALOG_UNAVAILABLE' : 'CATALOG_FAILED' } }); } // no stack, no provider message
         return json(res, 200, { products });
@@ -161,6 +162,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       if (req.method === 'GET' && m) {
         const c = creations.get(m[1]); const r = c?.result?.results?.[Number(m[2])];
         if (!r) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        if (demo) return json(res, 409, { error: { code: 'EXPORT_DISABLED_IN_DEMO' } }); // a simulated image is never handed out as a file
         if (c.decision?.decision !== 'ACCEPTED') return json(res, 409, { error: { code: 'EXPORT_REQUIRES_ACCEPTANCE' } });
         const name = [fileSlug(c.product?.title), fileSlug(c.variant?.title), c.id].filter(Boolean).join('-');
         return send(res, 200, 'image/png', await readImage(r.image), { 'Content-Disposition': `attachment; filename="${name}.png"` });
