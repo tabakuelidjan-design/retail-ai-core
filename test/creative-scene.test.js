@@ -312,6 +312,9 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   // an image workspace that does not serve the model (an EU workspace answers 403): refused after the FREE check, attempt NOT consumed
   const forbidden = run(join(out, 'forbidden'), { NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE: granted, NORDLA_MEDIA_AUTHORIZATION_FILE: criticGranted, NORDLA_SCENE_DOUBLE_IMAGE_LIST: 'FORBIDDEN' });
   assert.equal(forbidden.status, 3, forbidden.stderr.toString()); assert.match(forbidden.stderr.toString(), /IMAGE_MODEL_NOT_CONFIRMED_BY_PROVIDER/);
+  // the catalogue lists the model but the workspace's service scope does not serve it (the real failure of 2026-11-03/04): refused by the FREE invocation probe, BEFORE the lock
+  const unsupported = run(join(out, 'unsupported'), { NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE: granted, NORDLA_MEDIA_AUTHORIZATION_FILE: criticGranted, NORDLA_SCENE_DOUBLE_IMAGE_SITE: 'UNSUPPORTED' });
+  assert.equal(unsupported.status, 3, unsupported.stderr.toString()); assert.match(unsupported.stderr.toString(), /IMAGE_MODEL_NOT_INVOCABLE_IN_WORKSPACE/); assert.match(unsupported.stdout.toString(), /"invocable":false/);
   assert.ok(!existsSync(registry), 'the refused free check did not consume the attempt');
   const okDir = join(out, 'ok');
   const ok = run(okDir, { NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE: granted, NORDLA_MEDIA_AUTHORIZATION_FILE: criticGranted });
@@ -321,7 +324,9 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   const okCalls = calls.slice(calls.findLastIndex((c) => c.path === '/api/v1/models' && c.query === '?model=qwen3-vl-plus'));
   assert.deepEqual(okCalls.slice(0, 2).map((c) => `${c.host} ${c.query}`), ['ws-test-text-eu.eu-central-1.maas.aliyuncs.com ?model=qwen3-vl-plus', 'ws-test-image-global.eu-central-1.maas.aliyuncs.com ?model=qwen-image-3.0-pro']);
   assert.equal(okCalls.filter((c) => c.path === '/compatible-mode/v1/chat/completions').length, 6, 'five text calls and one EU visual critique');
-  const edits = okCalls.filter((c) => c.path === '/api/v1/services/aigc/multimodal-generation/generation');
+  const onImageEndpoint = okCalls.filter((c) => c.path === '/api/v1/services/aigc/multimodal-generation/generation');
+  const probes = onImageEndpoint.filter((c) => c.n === 99); const edits = onImageEndpoint.filter((c) => c.n !== 99);
+  assert.equal(probes.length, 1, 'ONE free invocation probe (invalid on purpose: n = 99, no image) before the lock'); assert.equal(probes[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com');
   assert.equal(edits.length, 1); assert.equal(edits[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com'); assert.equal(edits[0].n, 1);
   const props = JSON.parse(readFileSync(join(okDir, 'gourde-noire', 'propositions.json'), 'utf8'));
   assert.equal(props.length, 1); assert.equal(props[0].scene.chosen_variant, 1); assert.equal(props[0].technical_quality.product_fidelity.pass, true);

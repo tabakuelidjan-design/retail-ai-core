@@ -27,7 +27,7 @@ import { VISION_OPERATION } from '../src/marketing-creative/alibaba/qwen-vision.
 import { BRAIN_PORT_LIMITS } from '../src/marketing-creative/alibaba/qwen-brain-port.js';
 
 import { FRANKFURT_CATALOGUE, RECOMMENDED, TRIAL_LIMITS, trialPlanId, forecastCost, modelAllowedInScope, briefBinding, modelListUrl, providerConfirmsModel, codeFingerprint, secretsFileProblems, runtimeInjections } from '../src/creative-autonomy/trial.js';
-import { loadAlibabaCreativeConfig } from '../src/marketing-creative/alibaba/config.js';
+import { loadAlibabaCreativeConfig, alibabaCreativeEndpoints } from '../src/marketing-creative/alibaba/config.js';
 import { SpendGuard, priceImagesEur } from '../src/marketing-creative/alibaba/budget.js';
 import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { takeLiveCallLock } from '../src/marketing-creative/alibaba/live-call-lock.js';
@@ -316,6 +316,19 @@ if (scene) {
   const ci = providerConfirmsModel(li.body, IMAGE_EDIT_MODEL); const okImage = li.status === 200 && ci.confirmed;
   await journal.append({ event: 'MODEL_LIST_CHECK', provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, region: 'eu-central-1', request_id: ci.request_id, status: okImage ? 'SERVED' : `NOT_CONFIRMED_HTTP_${li.status}_SUCCESS_${ci.success}_TOTAL_${ci.total}` });
   console.log(JSON.stringify({ image_model_list_check: { http: li.status, success: ci.success, total: ci.total, confirmed: okImage, request_id: ci.request_id } }));
+  // The model LIST says only that the model exists in the catalogue. Two real attempts (2026-11-03/04) passed it and were then refused with Model.Unsupported
+  // ("not supported in current workspace service site"): the workspace's service scope (EU) does not serve qwen-image. This FREE probe asks the real endpoint with a request that is
+  // INVALID ON PURPOSE (n = 99, outside 1..6, no image): a workspace that serves the model answers with a parameter error before any inference (nothing billed); a workspace that does
+  // not answers Model.Unsupported first. It runs BEFORE the attempt lock, so a refusal here never consumes the attempt.
+  if (okImage) {
+    const probe = await fetch(alibabaCreativeEndpoints(imageCfg).imageDashScope, { method: 'POST', headers: { Authorization: `Bearer ${imageCfg.apiKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: IMAGE_EDIT_MODEL, input: { messages: [{ role: 'user', content: [{ text: 'invocation probe: invalid request, never generated' }] }] }, parameters: { n: 99, size: '1080*1350' } }) })
+      .then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })).catch((e) => ({ status: 0, body: null, error: e.code ?? 'NETWORK' }));
+    const probeCode = probe.body?.code ?? null; const invocable = probe.status === 400 && probeCode !== null && probeCode !== 'Model.Unsupported';
+    await journal.append({ event: 'MODEL_INVOCATION_PROBE', provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, region: 'eu-central-1', status: invocable ? 'INVOCABLE' : `NOT_INVOCABLE_HTTP_${probe.status}_${probeCode ?? 'NONE'}` });
+    console.log(JSON.stringify({ image_model_invocation_probe: { http: probe.status, code: probeCode, invocable } }));
+    if (!invocable) { console.error(JSON.stringify({ refused: 'IMAGE_MODEL_NOT_INVOCABLE_IN_WORKSPACE', hint: 'le catalogue liste qwen-image-3.0-pro mais le service de cet espace de travail ne permet pas de l’appeler (Model.Unsupported = périmètre de service). Utiliser un espace de travail Francfort de périmètre Global :ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID / ALIBABA_MODEL_STUDIO_IMAGE_API_KEY.', http: probe.status, code: probeCode }, null, 1)); process.exit(3); }
+  }
   if (!okImage) { console.error(JSON.stringify({ refused: 'IMAGE_MODEL_NOT_CONFIRMED_BY_PROVIDER', hint: 'qwen-image-3.0-pro est servi à Francfort en périmètre Global : un espace EU le refuse (403). Renseigner ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID / ALIBABA_MODEL_STUDIO_IMAGE_API_KEY d\'un espace Global.', http: li.status, request_id: ci.request_id }, null, 1)); process.exit(3); }
 }
 

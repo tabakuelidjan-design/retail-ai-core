@@ -32,6 +32,8 @@ globalThis.fetch = async (url, init = {}) => {
     return json({ success: true, output: { total: 1, page_no: 1, page_size: 20, models: [{ model }] }, request_id: `list-${model}` });
   }
   if (u.pathname === '/api/v1/services/aigc/multimodal-generation/generation') {
+    // the free INVOCATION probe (n = 99, no image): a workspace that serves the model rejects the parameter; one that does not says Model.Unsupported FIRST (as the real service does)
+    if (body?.parameters?.n === 99) return process.env.NORDLA_SCENE_DOUBLE_IMAGE_SITE === 'UNSUPPORTED' ? json({ code: 'Model.Unsupported', message: 'Model is not supported in current workspace service site', request_id: 'r-unsupported' }, 400) : json({ code: 'InvalidParameter', message: 'Range of n should be [1, 6]', request_id: 'r-probe' }, 400);
     const metaPath = find(OUT); const platePath = metaPath.replace(/\.json$/, '');
     const sent = Buffer.from(body.input.messages[0].content[0].image.split(',')[1], 'base64');
     if (!sent.equals(readFileSync(platePath))) return json({ code: 'TEST_DOUBLE', message: 'not the plate' }, 400);
