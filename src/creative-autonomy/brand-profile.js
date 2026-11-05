@@ -41,6 +41,7 @@ export function resolveBrandProfile(brand = {}) {
     product_nouns: [...(c?.product_nouns ?? [])],
     facts_rule: c?.facts_rule ?? GENERIC_FACTS_RULE,
     creative_requirements: [...(c?.creative_requirements ?? GENERIC_REQUIREMENTS)],
+    product_appearance: { ...(c?.product_appearance ?? {}) },
   });
 }
 

@@ -170,9 +170,13 @@ export function brandBriefFacts(brand, profile = resolveBrandProfile(brand)) {
  */
 export function commercialBrief(facts, profile) {
   const colours = facts.colours_available ?? [];
+  // WHAT THE REAL PRODUCT LOOKS LIKE (the director never sees the photograph): the owner-validated appearance sheet of this product, and the description claims the photograph does NOT show (never staged)
+  const sheet = profile?.product_appearance?.[String(facts.source?.product_id ?? '').split('/').pop()] ?? null;
   return {
     verified_selling_points: [
       `Produit : ${facts.product_title}${facts.variant ? `, coloris ${facts.variant}` : ''}.`,
+      ...(sheet ? [`Aspect RÉEL du produit (d'après la photo fournie ; c'est ce qui sera posé dans l'image, à ne jamais contredire ni remplacer) : ${sheet.appearance}`,
+        ...(sheet.not_visible_on_photo?.length ? [`Mentionné dans la fiche mais NON visible sur la photo, donc jamais montré ni mis en scène : ${sheet.not_visible_on_photo.join(', ')}.`] : [])] : []),
       `Description vérifiée : ${facts.description}`,
       `Prix vérifié : ${facts.price}.`,
       ...(colours.length > 1 ? [`Coloris existants (fiche Shopify) : ${colours.join(', ')}.`] : []),

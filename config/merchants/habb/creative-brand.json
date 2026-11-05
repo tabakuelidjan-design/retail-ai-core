@@ -113,8 +113,15 @@
  "creative_requirements": [
   "Une idée originale et mémorable : un seul geste visuel fort qu'un passant retient, pas une ambiance générique ni une carte postale de la ville utilisée comme décor.",
   "Le produit réel (la photo, inchangée) est le protagoniste : l'histoire se passe AUTOUR de lui et le rend désirable ; il n'est jamais un détail dans une scène.",
-  "Une raison concrète de venir le découvrir chez HABB, construite UNIQUEMENT sur les faits vérifiés ci-dessus (ce pour quoi il est conçu, sa paille, son couvercle verrouillable, sa contenance, ses coloris, son prix). Aucune fonctionnalité, promesse, service, événement ou disponibilité en boutique qui n'y figure pas.",
+  "Une raison concrète de venir le découvrir chez HABB, construite UNIQUEMENT sur les faits vérifiés ci-dessus (ce pour quoi il est conçu, ses caractéristiques écrites dans la fiche, ses coloris, son prix). Aucune fonctionnalité, promesse, service, événement ou disponibilité en boutique qui n'y figure pas.",
   "Premium sans clichés publicitaires ni faux luxe : retenue, lumière, matière et justesse plutôt que brillance ou superlatifs.",
-  "Un lien clair entre l'histoire, l'image et l'objectif : on doit pouvoir dire en une phrase pourquoi cette image donne envie de venir voir la gourde chez HABB."
- ]
+  "Un lien clair entre l'histoire, l'image et l'objectif : on doit pouvoir dire en une phrase pourquoi cette image donne envie de venir voir ce produit chez HABB."
+ ],
+ "product_appearance": {
+  "_comment": "What each REAL product looks like, written from its supplied photograph and validated by the owner. The creative director never sees the photograph, so it is told here; claims of the Shopify description that the photograph does not show are listed in not_visible_on_photo and are never staged. Keyed by the numeric Shopify product id.",
+  "15500510986588": {
+   "appearance": "Petite batterie externe compacte, noire brillante, en forme de carré aux angles arrondis (la taille d'une paume). Face avant lisse, sans écran ni bouton visibles. Deux câbles noirs tressés intégrés, terminés par des embouts USB-C et Lightning, pendent en boucle sur le côté, retenus par un petit clip métallique.",
+   "not_visible_on_photo": ["écran numérique", "cordon tour de cou séparé"]
+  }
+ }
 }

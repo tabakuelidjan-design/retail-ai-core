@@ -60,7 +60,7 @@ const snap = (f) => JSON.parse(readFileSync(new URL(`../test/fixtures/creative-a
 const CATALOG = {
   'gourde-noire': { snap: 'shopify-gourde-tyeso.json', variant: 'Noir', objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB' },
   // first premium benchmark (owner approval 2026-11-02: photo rights for this benchmark, 0,50 EUR maximum); Shopify read-only snapshot of 2026-11-02
-  'batterie-noire': { snap: 'shopify-batterie-mini-noir.json', variant: 'Noir / 10000mAh', objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors' },
+  'batterie-noire': { snap: 'shopify-batterie-mini-noir.json', variant: 'Noir / 10000mAh', objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors. Univers imposé pour ce premier test : énergie portable et mobilité, un quai de gare de nuit sous la pluie, des traînées de lumière chaude d\'un train qui part dans le haut du cadre. Aucune main, aucune personne, aucun appareil électronique ni écran dans la scène.' },
   'coque-iphone12': { snap: 'shopify-coque-iphone12.json', variant: null, objective: 'Faire commander des coques iPhone 12 personnalisées pour les cadeaux de fin d\'année' },
 };
 if (!CATALOG[productKey]) throw new Error(`unknown product ${productKey}`);
