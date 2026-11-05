@@ -931,3 +931,38 @@ test('n = 1 (the trial plan): ONE provider call carrying n = 1, the plate and th
   assert.equal(r.proposals[0].scene.variants.length, 1); assert.equal(r.proposals[0].scene.chosen_variant, 1);
   assert.equal(r.published, false);
 });
+
+// ---- REAL FAILURE OF 2026-11-05 (plan trial-e6bc58f0c58bb717): the STAGE answer put a BLOCK beneath (plinth rule), the single repair made it a PLINTH but wrote the prop reason in English,
+// without a word of the French concept (PROP_REASON_IN_THE_CONCEPT) and the run stopped before the image call. With the plan's SECOND stage repair the run goes on; if that one also fails it stops safely.
+const PLINTH_REPAIR = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] }
+  : { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: n === 2 ? 'A low concrete plinth grounds the product physically and visually' : reason2(c) }] });
+const runStage = async (reason2, { allowTwo = true } = {}) => {
+  const s = setup({ conceptsRaw: FR_CONCEPTS, stageOver: (c, n) => PLINTH_REPAIR(c, n, reason2) });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 3,
+    ...(allowTwo ? { reservedRepairs: { STAGE: 2 }, repairsPerStage: { STAGE: 2 } } : { reservedRepairs: { STAGE: 1 } }) });
+  return { s, r };
+};
+
+test('2026-11-05 failure reproduced, ONE repair only (the old plan): the English prop reason stops the run at STAGE_REPAIR, no image is bought', SLOW, async () => {
+  const { s, r } = await runStage((c) => c.visual_metaphor, { allowTwo: false });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION); assert.match(r.error.reason ?? r.error.message ?? '', /no reason in the concept/);
+  assert.equal(s.provider.posts.length, 0); assert.equal(s.budget.snapshot().images, 0);
+  assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 1);
+});
+
+test('2026-11-05 failure, SECOND stage repair (the new plan): the second repair is anchored on the French concept, the run reaches the image stage and buys exactly one image call', SLOW, async () => {
+  const { s, r } = await runStage((c) => c.visual_metaphor);
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 2); assert.equal(r.repairs.used, 2); assert.ok(r.repairs.used <= r.repairs.allowed && r.repairs.allowed === 3);
+  assert.equal(s.provider.posts.length, 1, 'ONE image provider call'); assert.equal(s.budget.snapshot().images, s.provider.posts[0].body.parameters.n, 'the images bought are the images asked for in the ONE call');
+  assert.deepEqual(pngSize(readFileSync(r.proposals[0].image)), { w: 1080, h: 1350 });
+  assert.equal(r.proposals[0].technical_quality.product_fidelity.pass, true, 'the product-fidelity proof still applies to the finished image');
+});
+
+test('2026-11-05 failure, the SECOND repair ALSO fails: the run stops safely at STAGE_REPAIR, never a third call, no image bought, no money for an image', SLOW, async () => {
+  const { s, r } = await runStage(() => 'Another English reason with no word of the concept at all');
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 2, 'exactly two repairs');
+  assert.equal(s.port.calls.filter((c) => c === 'STAGE').length, 3, '1 stage call + 2 repairs, never a third');
+  assert.equal(s.provider.posts.length, 0); assert.equal(s.budget.snapshot().images, 0); assert.equal(s.budget.snapshot().reserved_eur, 0);
+});

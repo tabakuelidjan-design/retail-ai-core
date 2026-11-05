@@ -63,5 +63,9 @@ const correction = (issue, concept) => {
 /** The ONE structured repair request: each field, the rule it breaks and the exact correction. */
 export function repairRequest(violations, concept) {
   const lines = violations.map((v, i) => `${i + 1}. field ${v.field}: ${v.issues.map((x) => `rule ${x.rule} (${x.message}) -> ${correction(x, concept)}`).join(' | ')}`);
-  return ` ALL the violations of your previous answer, to be fixed together in this one reply (there is no second repair):\n${lines.join('\n')}`;
+  // a repair that REWRITES a prop also rewrites its reason, and a reason in another language than the concept's has no word of the concept (real run 2026-11-05): say it up front
+  const props = [...new Set(violations.flatMap((v) => { const m = /\.props\[(\d+)\]/.exec(v.field); return m ? [Number(m[1])] : []; }))];
+  const anchors = concept ? conceptAnchorWords(concept) : [];
+  const reminder = props.length && anchors.length ? `\nWhenever you change a prop, write its reason in the SAME language as the concept and include at least one of these words of the concept: ${anchors.join(', ')} (prop ${props.join(', ')}).` : '';
+  return ` ALL the violations of your previous answer, to be fixed together in this one reply (there is no second repair):\n${lines.join('\n')}${reminder}`;
 }

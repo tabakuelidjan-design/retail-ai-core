@@ -237,9 +237,11 @@ function technicalQuality(report) {
  *   engines: localEngines()
  *   workdir: where every intermediate file is kept (the run is fully inspectable)
  */
-export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, reservedRepairs = {}, maxHeadlineCalls = 0, produce = 'ALL' }) {
+export async function runAutonomous({ input, ports, engines = localEngines(), workdir, now = () => Date.now(), mode = 'FULL', maxRepairCalls = 0, reservedRepairs = {}, repairsPerStage = {}, maxHeadlineCalls = 0, produce = 'ALL' }) {
   const profile = resolveBrandProfile(input?.brand); // the ACTIVE tenant's creative rules (GENERIC when it has none): never another merchant's
   if (!Number.isInteger(maxRepairCalls) || maxRepairCalls < 0) throw new TypeError('maxRepairCalls must be a non-negative integer');
+  // repairsPerStage: { STAGE: 2 } lets the plan allow a SECOND repair for a named stage (default 1 for every stage); both come from the shared pool and reservedRepairs should cover them
+  if (!repairsPerStage || typeof repairsPerStage !== 'object' || Array.isArray(repairsPerStage) || Object.entries(repairsPerStage).some(([k, v]) => !REPAIR_STAGES.includes(k) || !Number.isInteger(v) || v < 1 || v > 2)) throw new TypeError('repairsPerStage must name known stages with 1 or 2');
   // maxHeadlineCalls: dedicated headline calls (tiny, own cap, own allowance, NOT the shared repair pool) used only when the headline and all its alternatives break the hard rules; 0 = none
   if (!Number.isInteger(maxHeadlineCalls) || maxHeadlineCalls < 0) throw new TypeError('maxHeadlineCalls must be a non-negative integer');
   // reservedRepairs: { STAGE: 1 } keeps that many repairs of the shared pool (maxRepairCalls) for ONE stage: no other stage, and no protocol re-ask of another stage, can take them; the stage can always use them.
@@ -317,11 +319,18 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       // a rescue (the dedicated headline call) gets the first chance, with its OWN allowance: it never spends the shared repair pool; undefined = not rescued, the usual repair applies
       if (rescue && REPAIRABLE.has(error?.code)) { const rescued = await rescue(error); if (rescued !== undefined) return rescued; }
       if (!REPAIRABLE.has(error?.code) || !mayRepair(baseStage(rec.step))) throw error;
+      const repairCap = Math.max(1, repairsPerStage[baseStage(rec.step)] ?? 1); // the plan may allow ONE MORE repair of this stage (default 1: unchanged)
+      const firstText = lastReplyText; let refused = error; let broke = null;
+      for (let attempt = 1; attempt <= repairCap; attempt += 1) {
+      if (attempt > 1 && (!REPAIRABLE.has(refused?.code) || !mayRepair(baseStage(rec.step)))) throw refused;
       spendRepair(baseStage(rec.step));
-      const originalText = lastReplyText;
+      const originalText = attempt === 1 ? lastReplyText : firstText; // a rejected repair applied NOTHING: the second one starts again from the first answer
+      const error = refused;
       // the validators stop at the FIRST refusal: every violation of the answer (all rules) is collected now, so this ONE repair can fix them all
       let violations = collect && originalText ? collect(originalText) : [];
-      if (collect && error.field && !violations.some((v) => v.field === error.field || v.field.startsWith(`${error.field}.`) || v.field.startsWith(`${error.field}[`))) violations = [...violations, { field: error.field, issues: [{ rule: error.code, message: String(error.message).slice(0, 240) }] }];
+      if (collect && error.field && !broke?.field && !violations.some((v) => v.field === error.field || v.field.startsWith(`${error.field}.`) || v.field.startsWith(`${error.field}[`))) violations = [...violations, { field: error.field, issues: [{ rule: error.code, message: String(error.message).slice(0, 240) }] }];
+      // the second repair is also told what the FIRST repair broke (the rule its new text refused), so it cannot repeat it
+      if (broke?.field) { const issue = { rule: broke.rule, message: String(broke.message).slice(0, 240) }; const at = violations.find((v) => v.field === broke.field); if (at) { if (!at.issues.some((x) => x.rule === issue.rule)) at.issues.push(issue); } else violations = [...violations, { field: broke.field, issues: [issue] }]; }
       violations = violations.length ? violations : null;
       const repairFields = violations ? violations.map((v) => v.field) : error.field;
       const scoped = Boolean(originalText) && addressable(originalText, repairFields);
@@ -333,11 +342,14 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       } catch (e) {
         // the Brain wraps whatever its port throws into BRAIN_PORT_FAILED: a rejected repair is reported under its own, exact code
         const r = lastMerge?.rejected;
-        if (r) throw Object.assign(new Error(`the repair was REJECTED and nothing was applied: ${r.code} ${JSON.stringify(r.detail).slice(0, 200)}`), { code: r.code, field: r.detail?.field ?? null, detail: r.detail });
-        throw e;
+        const thrown = r ? Object.assign(new Error(`the repair was REJECTED and nothing was applied: ${r.code} ${JSON.stringify(r.detail).slice(0, 200)}`), { code: r.code, field: r.detail?.field ?? null, detail: r.detail }) : e;
+        // a repair that was merged but whose NEW text breaks another rule (the real case of 2026-11-05) throws that rule's error itself; either way the second repair is told exactly what broke
+        if (attempt < repairCap && REPAIRABLE.has(thrown?.code)) { refused = thrown; broke = { field: thrown.field ?? r?.detail?.field ?? null, rule: thrown.detail?.problem ?? r?.detail?.problem ?? thrown.code, message: thrown.message }; continue; }
+        throw thrown;
       } finally {
         const entry = trace.at(-1); if (entry && entry.step === repairRec.step) { entry.repair_merge = lastMerge; if (lastMerge?.rejected) Object.assign(entry, { outcome: 'REPAIR_REJECTED', detail: { code: lastMerge.rejected.code, message: 'the repair was REJECTED, nothing applied', field: lastMerge.rejected.detail?.field ?? null, ...lastMerge.rejected.detail } }); }
         repairNote = null; repairScope = null;
+      }
       }
     }
   }

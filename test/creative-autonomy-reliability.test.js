@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAutonomous, RUN_STATUS, REPAIRABLE } from '../src/creative-autonomy/run.js';
+import { repairRequest } from '../src/creative-autonomy/art-violations.js';
+import { conceptAnchorWords } from '../src/creative-brain/art-direction.js';
 import { normalizeStage as __normalizeStage, buildStageInstruction, STAGE_SPEC, assertArtDirectionBrandRules as __assertArtDirectionBrandRules, hasForbidden as __hasForbidden, createStageDirector } from '../src/creative-autonomy/stage-contract.js';
 
 import { normalizeConceptSet } from '../src/creative-brain/concept.js';
@@ -43,7 +45,7 @@ function port({ stage = () => ({}), art = () => ({}), fail = () => null } = {}) 
   };
   return { complete, calls };
 }
-const run = (p, maxRepairCalls = 0) => runAutonomous({ mode: 'IDEATION_ONLY', maxRepairCalls, input: { product: snap.product, variantTitle: 'Noir', readAt: snap.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: null }, ports: { text: p.complete, visionFor: null, state: { text: 'TEST_DOUBLE', vision: 'NOT_CONNECTED' } }, engines: {}, workdir: mkdtempSync(join(tmpdir(), 'rel-')) });
+const run = (p, maxRepairCalls = 0, extra = {}) => runAutonomous({ mode: 'IDEATION_ONLY', maxRepairCalls, ...extra, input: { product: snap.product, variantTitle: 'Noir', readAt: snap.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: null }, ports: { text: p.complete, visionFor: null, state: { text: 'TEST_DOUBLE', vision: 'NOT_CONNECTED' } }, engines: {}, workdir: mkdtempSync(join(tmpdir(), 'rel-')) });
 
 // ---------------- 1. rationale: target in the prompt, hard limit unchanged
 test('STAGE prompt asks for ONE concise rationale of 180 to 220 characters; the contract limit stays 300', () => {
@@ -314,4 +316,104 @@ test('no authorisation, no call: a configured key without the trial authorisatio
   const r = await runLane(ports, 2);
   assert.equal(r.status, RUN_STATUS.STOPPED_PROVIDER_NOT_CONNECTED);
   assert.equal(f.sent.length, 0);
+});
+
+// ---- A SECOND repair for the STAGE, only when the authorised plan says so (real run 2026-11-05: the single repair fixed the plinth but wrote the prop's reason in the wrong language)
+const PLINTH_FIRST = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] }
+  : n === 2 ? { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: 'A low concrete plinth grounds the product physically and visually' }] }
+  : { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: reason2(c) }] });
+const TWO = { repairsPerStage: { STAGE: 2 }, reservedRepairs: { STAGE: 2 } };
+
+test('DEFAULT (one repair per stage): the repair that fixes the plinth but writes an English reason stops the run, as before', async () => {
+  const p = port({ stage: (c, n) => PLINTH_FIRST(c, n, (x) => x.visual_metaphor) });
+  const r = await run(p, 2, { reservedRepairs: { STAGE: 1 } });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 2, 'one stage call + ONE repair');
+});
+
+test('SECOND STAGE REPAIR (plan allows 2): the first repair breaks the reason rule, the second is told exactly that and the run completes', async () => {
+  const p = port({ stage: (c, n) => PLINTH_FIRST(c, n, (x) => x.visual_metaphor) });
+  const r = await run(p, 2, TWO);
+  assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
+  assert.deepEqual(r.repairs.used, 2); assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 5, 'the first concept: 1 stage call + 2 repairs; the two other concepts: 1 call each');
+  const second = p.calls.filter((c) => c.kind === 'STAGE')[2];
+  assert.match(second.system, /stage\.props\[0\]\.reason/, 'the second repair names the field the first repair broke');
+  assert.match(second.system, /SAME language as the concept and include at least one of these words/);
+  assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 2);
+});
+
+test('SECOND STAGE REPAIR: never a third call for the stage, and the shared pool still bounds everything', async () => {
+  const p = port({ stage: (c, n) => (n <= 3 ? { headline: H9 } : {}) });
+  const r = await run(p, 3, TWO);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
+  assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 3, 'one stage call + at most TWO repairs');
+  const tight = port({ stage: (c, n) => (n <= 3 ? { headline: H9 } : {}) });
+  const r1 = await run(tight, 1, { repairsPerStage: { STAGE: 2 } });
+  assert.equal(r1.status, RUN_STATUS.STOPPED_ERROR); assert.equal(tight.calls.filter((c) => c.kind === 'STAGE').length, 2, 'a pool of 1 allows ONE repair even when the stage may have two');
+});
+
+test('repairsPerStage is validated: known stages, 1 or 2', async () => {
+  const p = port();
+  for (const bad of [{ NOPE: 2 }, { STAGE: 3 }, { STAGE: 0 }, [], null]) await assert.rejects(run(p, 2, { repairsPerStage: bad }), /repairsPerStage/);
+});
+
+test('the repair request reminds a rewritten PROP to keep its reason in the language of the concept, with the concept words', () => {
+  const text = repairRequest([{ field: 'stage.props[0]', issues: [{ rule: 'PLINTH_PLACEMENT', message: 'a plinth goes beneath, and only a plinth' }] }], CONCEPT);
+  assert.match(text, /Whenever you change a prop, write its reason in the SAME language as the concept/); assert.match(text, /\(prop 0\)/);
+  assert.doesNotMatch(repairRequest([{ field: 'stage.headline', issues: [{ rule: 'X', message: 'm' }] }], CONCEPT), /Whenever you change a prop/);
+});
+
+test('the SECOND repair receives the original concept, the exact rules (the first violation AND what the first repair broke) and the concept vocabulary', async () => {
+  const p = port({ stage: (c, n) => PLINTH_FIRST(c, n, (x) => x.visual_metaphor) });
+  const r = await run(p, 2, TWO);
+  assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
+  const [first, repair1, repair2] = p.calls.filter((c) => c.kind === 'STAGE');
+  const concept1 = JSON.parse(first.user).concept;
+  // the concept (in the concept's own language) is what the second repair is shown, unchanged
+  assert.deepEqual(JSON.parse(repair2.user).concept, concept1); assert.deepEqual(JSON.parse(repair1.user).concept, concept1);
+  // the exact rules: the original refusal and the rule the first repair broke, each with its field
+  assert.match(repair2.system, /field stage\.props\[0\]: rule PLINTH_PLACEMENT \(a plinth goes beneath, and only a plinth\)/);
+  assert.match(repair2.system, /field stage\.props\[0\]\.reason: rule PROP_WITHOUT_REASON \(prop 0 has no reason in the concept\) -> write this reason in the SAME language/);
+  assert.match(repair2.system, /REFUSED by Nordla's contract: BRAIN_RULE_VIOLATION at stage\.props\[0\]\.reason/, 'the header names what the FIRST repair broke');
+  // the vocabulary: every anchor word of the concept is listed
+  const anchors = conceptAnchorWords(CONCEPT); assert.ok(anchors.length >= 3, 'the concept offers anchor words');
+  for (const w of anchors) assert.ok(repair2.system.includes(w), `anchor word "${w}" is in the second repair`);
+  assert.match(repair2.system, /SAME language as the concept/);
+});
+
+test('the SECOND repair is judged by the SAME contract: it cannot change another field, and a text that breaks a rule (the merchant forbidden decor) is refused again', async () => {
+  // (a) a second repair that also rewrites the headline into a refused nine-word one: the change OUTSIDE the listed field is never applied, so the run completes
+  const sneaky = port({ stage: (c, n) => (n === 3 ? { headline: H9, props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] } : PLINTH_FIRST(c, n, (x) => x.visual_metaphor)) });
+  const ok = await run(sneaky, 2, TWO);
+  assert.equal(ok.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(ok.error ?? null));
+  const repaired = ok.trace.find((t) => t.step === 'STAGE_REPAIR' && t.outcome === 'STAGED');
+  assert.notEqual(repaired.detail.headline, H9, 'the headline outside the repaired field was not taken from the repair');
+  // (b) a second repair whose reason has the concept words but names the merchant's forbidden decor: the brand guard still refuses it
+  const decor = port({ stage: (c, n) => PLINTH_FIRST(c, n, (x) => `${x.visual_metaphor} dry leaves on the pavement`) });
+  const bad = await run(decor, 2, TWO);
+  assert.equal(bad.status, RUN_STATUS.STOPPED_ERROR, 'a repair never relaxes the merchant rules');
+  assert.equal(decor.calls.filter((c) => c.kind === 'STAGE').length, 3);
+});
+
+test('a SECOND repair that still fails stops safely: exactly three stage calls, the pool is never exceeded, nothing after the stage runs', async () => {
+  const p = port({ stage: (c, n) => PLINTH_FIRST(c, n, () => 'A low concrete plinth grounds the product physically and visually') }); // both repairs keep the English reason
+  const r = await run(p, 3, TWO);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION);
+  assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 3, '1 stage call + exactly 2 repairs, never a third');
+  assert.equal(r.repairs.used, 2); assert.ok(r.repairs.used <= r.repairs.allowed);
+  assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 2);
+  assert.ok(!r.trace.some((t) => /RENDER|COMPOSE/.test(t.step)), 'no later step ran');
+});
+
+test('GLOBAL caps stay: the pool of three is shared by every stage, the reserved stage repairs must fit in it, and the total of model calls is bounded', async () => {
+  await assert.rejects(run(port(), 1, { reservedRepairs: { STAGE: 2 }, repairsPerStage: { STAGE: 2 } }), /reservedRepairs/, 'two reserved repairs cannot fit a pool of one');
+  // art direction AND stage both fail every time: the whole run stays within 3 repairs
+  const p = port({ art: (c, n) => ({ atmosphere: 'leaves and foliage everywhere' }), stage: (c, n) => ({ headline: H9 }) });
+  const r = await run(p, 3, TWO);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR);
+  assert.ok(r.repairs.used <= 3, `repairs used ${r.repairs.used}`);
+  const planned = 9; assert.ok(p.calls.length <= planned + 3, `${p.calls.length} calls`);
+  // an all-failing STAGE with the art direction fine: still at most 1 + 2 stage calls for the first concept
+  const q = port({ stage: () => ({ headline: H9 }) });
+  const r2 = await run(q, 3, TWO); assert.equal(r2.status, RUN_STATUS.STOPPED_ERROR); assert.equal(q.calls.filter((c) => c.kind === 'STAGE').length, 3);
 });
