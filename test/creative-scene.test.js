@@ -1030,3 +1030,17 @@ test('ENVIRONMENT FIRST: when every room has an object in the reserved area, the
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.match(String(r.error?.message ?? r.error?.reason ?? ''), /NO_VARIANT_PASSED|PRODUCT_ZONE_NOT_EMPTY/);
   assert.equal(s.provider.posts.length, 1, 'ONE paid call, never another');
 });
+
+test('ENVIRONMENT FIRST (real run 2026-11-05): the sentences written by a model that KNEW the product never reach the image model, in English or French: no casing, display, device, cord, hand, battery; rooms, light and materials stay', () => {
+  const { prompt } = __buildPrompt(buildSceneRequest({ concept: { central_idea: 'La batterie dans la main, l’écran affiche 100%', visual_metaphor: 'Un cordon tendu comme une corde de sauvetage' },
+    artDirection: { atmosphere: 'A moment of decisive departure. A single fluid motion bridges intention and action.', material_language: 'Raw concrete and unfinished wood provide tactile grounding; the matte black casing reads as engineered minimalism; the digital display offers the only luminous interruption.',
+      lighting_intent: 'Directional side light reveals the contour of the hand and the subtle relief of the device; it also keeps the wall dark.', depth_model: 'LAYERED_DEPTH', negative_space_strategy: 'DIRECTIONAL_LEAD', realism: 'PHOTOREALISTIC',
+      narrative_elements: [{ element: 'The digital display lit with a clear numerical value', zone: 'MIDGROUND' }, { element: 'A band of grey light on the concrete wall', zone: 'BACKGROUND' }, { element: 'Une main qui saisit un cordon tour de cou', zone: 'FOREGROUND' }], forbidden_decorative_noise: [] },
+    stage: { camera: { height: 'PRODUCT_CENTER', framing: 'MEDIUM', product_position: 'LEFT_THIRD' }, key_light: { side: 'LEFT', temperature: 'COOL' }, backdrop: 'WALL_AND_FLOOR', backdrop_tone: 'DEEP_BLACK', floor_finish: 'MATTE',
+      wanted_but_not_available: ['Une main réelle en mouvement capturée en ralenti', 'Un cordon tour de cou en pleine oscillation'] }, width: 1080, height: 1350, n: 2, productless: true, zone: { canvas: [1080, 1350], box: { x0: 150, y0: 689, w: 330, h: 445 } } }));
+  assert.doesNotMatch(prompt, /(casing|display|screen|device|batter|cord|cordon|lanyard|numerical|digital|écran)/i);
+  // the only mentions of a hand / person / object are in the instruction to keep the reserved area clear
+  const outsideClearance = prompt.replace(/Reserved area:[^]*?overlaps it\./, '').replace(/Do not add any text[^]*$/, '');
+  assert.doesNotMatch(outsideClearance, /(hand|hands|person|people|object|casing|display|device|battery|cord)/i, outsideClearance);
+  assert.match(prompt, /concrete/); assert.match(prompt, /wood/); assert.match(prompt, /wall/); assert.match(prompt, /side light|key light comes from the left/);
+});

@@ -64,6 +64,12 @@ export const SCENE_NEGATIVE = Object.freeze([
   'neon', 'artificial glow', 'lens flare', 'cartoon', 'illustration', '3d render look', 'plastic look', 'distorted perspective',
 ]);
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[.\s]+$/, '');
+// ENVIRONMENT FIRST (real run 2026-11-05, plan trial-5ad42d1224fae431): the art direction and the stage were written by a model that KNEW the product, so their sentences name it ("the matte black casing", "the digital display",
+// "the contour of the hand and the relief of the device", "a lanyard"). Sent to an image model that is NOT shown the product, they made it DRAW one: both rooms held a power bank, one held by a hand. In product-less mode every
+// sentence that names the product, a device part, a cable or a person is dropped (English and French) and the concept's own story is not sent; only rooms, light and materials go.
+const PRODUCT_FREE_RE = /\b(batter(?:y|ies|ie|ies)|power ?banks?|devices?|appareils?|displays?|screens?|[ée]crans?|phones?|smartphones?|t[ée]l[ée]phones?|chargers?|chargeurs?|cables?|c[âa]bles?|cords?|cordons?|lanyards?|usb|casing|case|bo[iî]tiers?|products?|produits?|objects?|objets?|gadgets?|numerical|digital|led|port|connectors?|connecteurs?)\b/i;
+const screenProductFree = (text) => String(text ?? '').split(/(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s/).map((s) => s.trim().replace(/[.;!?]+$/, '')).filter((s) => s && !PRODUCT_FREE_RE.test(s) && !PEOPLE_RE.test(s)).join('. ');
+const productFreeWords = (text) => String(text ?? '').split(/(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s/).map((s) => s.trim()).filter((s) => s && (PRODUCT_FREE_RE.test(s) || PEOPLE_RE.test(s))).map((s) => clip(s, 90));
 // V1: no hand, finger or person touches or crowds the product (owner decision 2026-11-05): such narrative elements are not sent to the image model (recorded in execution.people_or_hands_withheld)
 const PEOPLE_RE = /\b(hands?|fingers?|thumbs?|palms?|arms?|persons?|people|man|men|woman|women|child|children|mains?|doigts?|pouces?|bras|personnes?|homme|femme|enfant)\b/i;
 /** Where the real product will stand, in plain words, from the plate's own geometry (the same numbers the compositor uses): the model is asked to keep that area clear. */
@@ -78,25 +84,26 @@ export function reservedAreaWords(zone, stage) {
 export function buildSceneRequest({ concept, artDirection: art, stage, width, height, n, purpose = SCENE_PURPOSE, profile = resolveBrandProfile({}), productless = false, zone = null }) {
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const withheld = [];
-  const ideaLines = [concept.central_idea, concept.visual_metaphor].filter((s) => { const w = substituteWordsIn(s); if (w.length) withheld.push(...w); return !w.length; }).map((s) => clip(s, 260));
+  const ideaLines = productless ? [] : [concept.central_idea, concept.visual_metaphor].filter((s) => { const w = substituteWordsIn(s); if (w.length) withheld.push(...w); return !w.length; }).map((s) => clip(s, 260));
   const realism = art.realism === 'EDITORIAL_STYLISED' ? 'an editorial commercial photograph' : 'a photorealistic commercial photograph, real materials, real optics';
   const scene = [
-    `${realism}, ${HEIGHT_WORDS[stage.camera.height] ?? ''}`,
+    `${realism}, ${productless ? String(HEIGHT_WORDS[stage.camera.height] ?? '').replace(/the object's mid height/, 'mid height') : (HEIGHT_WORDS[stage.camera.height] ?? '')}`,
     // the concept's own sentences go to the image model ONLY if they name no device, product substitute or text (the negative prompt forbids
     // those: a positive prompt that names them contradicts it; the story is then carried by the art direction's planes, never dropped silently)
     ...(ideaLines.length ? [`The image tells this idea: ${ideaLines.join('; ')}`] : []),
-    `Atmosphere: ${clip(art.atmosphere, 260)}`,
-    `Materials: ${clip(art.material_language, 220)}`,
-    `Light: ${clip(art.lighting_intent, 220)}; the key light comes ${SIDE_WORDS[stage.key_light.side] ?? 'from the side'}, ${String(stage.key_light.temperature ?? 'NEUTRAL').toLowerCase()} in colour`,
+    ...(productless ? [screenProductFree(clip(art.atmosphere, 260)) && `Atmosphere: ${screenProductFree(clip(art.atmosphere, 260))}`, screenProductFree(clip(art.material_language, 220)) && `Materials: ${screenProductFree(clip(art.material_language, 220))}`].filter(Boolean)
+      : [`Atmosphere: ${clip(art.atmosphere, 260)}`, `Materials: ${clip(art.material_language, 220)}`]),
+    `Light: ${(productless ? screenProductFree(clip(art.lighting_intent, 220)) : clip(art.lighting_intent, 220)) ? `${productless ? screenProductFree(clip(art.lighting_intent, 220)) : clip(art.lighting_intent, 220)}; ` : ''}the key light comes ${SIDE_WORDS[stage.key_light.side] ?? 'from the side'}, ${String(stage.key_light.temperature ?? 'NEUTRAL').toLowerCase()} in colour`,
     `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? 'a dark tone'}, ${productless ? 'a floor of' : 'the object standing on'} ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'}`,
     // THE STORY IN SPACE: the art direction's narrative elements, each in its plane, and the depth and space strategy (they used to stop at the art direction)
-    ...(art.depth_model ? [`Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}; ${SPACE_WORDS[art.negative_space_strategy] ?? ''}`] : []),
-    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = (art.narrative_elements ?? []).filter((e) => e.zone === z && !PEOPLE_RE.test(e.element ?? '')).map((e) => clip(e.element, 120)); return es.length ? [`${ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
-    ...(stage.wanted_but_not_available?.length ? [`The scene also needs: ${stage.wanted_but_not_available.map((w) => clip(w, 90)).join('; ')}`] : []),
+    ...(art.depth_model ? [`Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}; ${productless ? String(SPACE_WORDS[art.negative_space_strategy] ?? '').replace(/\bthe object\b/g, 'the reserved area') : (SPACE_WORDS[art.negative_space_strategy] ?? '')}`] : []),
+    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = (art.narrative_elements ?? []).filter((e) => e.zone === z && !PEOPLE_RE.test(e.element ?? '') && !(productless && PRODUCT_FREE_RE.test(e.element ?? ''))).map((e) => clip(e.element, 120)); return es.length ? [`${ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
+    ...(!productless && stage.wanted_but_not_available?.length ? [`The scene also needs: ${stage.wanted_but_not_available.map((w) => clip(w, 90)).join('; ')}`] : []),
     `Leave calm space on the side opposite the ${productless ? 'reserved area' : 'object'}, for a headline added later`,
   ].join('. ');
-  const narrative = (art.narrative_elements ?? []).filter((e) => !PEOPLE_RE.test(e.element ?? '')).map((e) => ({ element: e.element, zone: e.zone }));
-  const withheldPeople = (art.narrative_elements ?? []).filter((e) => PEOPLE_RE.test(e.element ?? '')).map((e) => clip(e.element, 90));
+  const narrative = (art.narrative_elements ?? []).filter((e) => !PEOPLE_RE.test(e.element ?? '') && !(productless && PRODUCT_FREE_RE.test(e.element ?? ''))).map((e) => ({ element: e.element, zone: e.zone }));
+  const withheldPeople = (art.narrative_elements ?? []).filter((e) => PEOPLE_RE.test(e.element ?? '') || (productless && PRODUCT_FREE_RE.test(e.element ?? ''))).map((e) => clip(e.element, 90));
+  const withheldProductWords = productless ? [...new Set([art.atmosphere, art.material_language, art.lighting_intent, concept.central_idea, concept.visual_metaphor, ...(stage.wanted_but_not_available ?? [])].flatMap(productFreeWords))].slice(0, 12) : [];
   return Object.freeze({
     request_id: `scene-${sha(scene).slice(0, 12)}`,
     capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose, size: `${width}*${height}`, n,
@@ -108,7 +115,7 @@ export function buildSceneRequest({ concept, artDirection: art, stage, width, he
     preserve: productless ? ['the frame and its proportions'] : ['its position and size in the frame', 'its outline and proportions', 'its lid, clip and every printed mark', 'its colour and finish'],
     forbid: [...new Set([...SCENE_NEGATIVE, ...(profile.scene_negative_terms ?? []), ...(art.forbidden_decorative_noise ?? []).map((x) => clip(x, 40)).filter(Boolean)])],
     // what the concept asked for and what was REQUESTED from the image model (requested, not proven drawn: the critic and the owner judge the image)
-    execution: { narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], people_or_hands_withheld: withheldPeople, product_in_reference: !productless, verified_in_image: false },
+    execution: { narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], people_or_hands_withheld: withheldPeople, ...(productless ? { product_words_withheld: withheldProductWords } : {}), product_in_reference: !productless, verified_in_image: false },
   });
 }
 
