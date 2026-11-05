@@ -93,7 +93,8 @@ hl, hn = ndi.label(holes)
 for i, sl in enumerate(ndi.find_objects(hl), 1):
     hm = hl[sl] == i
     md = float(np.median(d[sl][hm]))
-    if (hm.sum() <= 3000 and md > 20 and dark_near[sl][hm].mean() > 0.9) or md > (60 if dark_obj else 14): cand[sl] |= hm
+    # a LIGHT product printed with white or pale lettering encloses small near-white patches (the printed words): they are the product, not see-through (a handle or a loop is far bigger)
+    if (hm.sum() <= 3000 and md > 20 and dark_near[sl][hm].mean() > 0.9) or md > (60 if dark_obj else 14) or (not dark_obj and hm.sum() <= 2500): cand[sl] |= hm
 # a light metal face (a plug tip) is almost white like the background: only its thin outline is crisp, and the outline has gaps. A wider closing bridges them; what it adds is kept only
 # when it is a small compact patch right against dark housing (a plug face), never a long slit between two cables.
 disk = np.hypot(*np.mgrid[-5:6, -5:6]) <= 5
@@ -163,7 +164,7 @@ a = np.where(contaminated, np.where(a_un < 0.12, 0.0, a_un), a)
 # bright metal (clip, plug faces) whose neighbouring interior is bright too is not unmixed; its rim keeps full opacity so a metal edge never turns into a dashed line
 a = np.where(keep2 & protect & ~contaminated & (Floc_l >= 140), 1.0, a)
 # a near-white speck inside a dark cable's neighbourhood is the white studio background showing between two threads at the edge, not a thread (threads are grey): transparent
-speck = (a > 0.3) & ~protect & (lum0 > 205) & (ndi.uniform_filter(lum0, 5) < 175)
+speck = dark_obj & (a > 0.3) & ~protect & (lum0 > 205) & (ndi.uniform_filter(lum0, 5) < 175)
 a = np.where(speck, 0.0, a)
 filled = ndi.binary_fill_holes(keep2) | filled  # silhouette extents (body width, base) as before
 

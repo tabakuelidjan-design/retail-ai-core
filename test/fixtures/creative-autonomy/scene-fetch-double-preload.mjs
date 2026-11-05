@@ -22,6 +22,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const plates = (dir) => readdirSync(dir).flatMap((e) => { const p = join(dir, e); return statSync(p).isDirectory() ? plates(p) : e === 'scene_plate.png.json' ? [p] : []; });
 const find = (dir) => plates(dir).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? null;
 
+globalThis.__realFetch = globalThis.fetch; // kept ONLY so a simulation can read the real Shopify catalog (read-only) while every provider call stays on this double
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
   const body = init.body ? JSON.parse(init.body) : null;

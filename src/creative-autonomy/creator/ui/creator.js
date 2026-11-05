@@ -33,6 +33,7 @@ const STATUS_LABEL = { AWAITING_AUTHORIZATION: 'En attente de votre autorisation
 const isLive = () => state.status?.live_local === true;
 const DECISION_LABEL = { ACCEPTED: 'Accepté — non publié', REVISION_REQUESTED: 'Révision demandée', REJECTED: 'Rejeté' };
 const REFUSAL = { NO_VERIFIED_SOURCE_IMAGE: 'Nordla n’a trouvé aucune photo vérifiée liée à cette variante. Aucun visuel n’est créé : ajoutez une photo de cette variante dans le catalogue, ou importez votre propre photo (onglet « Importer une photo »).',
+  PHOTO_NOT_USABLE: 'La photo de ce produit ne peut pas être détourée fidèlement (fond non uni ou produit mal séparé du fond). Aucune dépense n’a été proposée. Importez une photo du même produit sur fond blanc uni ou transparent (onglet « Importer une photo »).',
   CANCELLED_BY_ADMIN: 'Création annulée par vous.', SPEND_NOT_RESERVED: 'La dépense n’a pas pu être réservée (plafond mensuel ou par tentative).',
   PROCESSING_NOT_AUTHORIZED: 'La règle de traitement des photos de cette boutique n’est pas en vigueur.', PROVIDER_CALL_REFUSED: 'Les fournisseurs réels sont bloqués (NDR-D02).' };
 const refusalText = (e) => { const k = Object.keys(REFUSAL).find((x) => String(e?.reason ?? '').includes(x) || e?.code === x); return k ? REFUSAL[k] : `${e?.code ?? ''} ${e?.reason ?? ''}`.trim(); };
@@ -164,7 +165,7 @@ function sidebar() {
 function banner() {
   const s = state.status;
   if (s?.live_local) return h('div', { class: 'cr-banner cr-banner-live', role: 'note' },
-    s.simulated_providers ? h('strong', { class: 'cr-demo-label' }, 'SIMULATION — fournisseurs simulés, aucune dépense réelle. ') : null,
+    s.simulated_providers ? h('strong', { class: 'cr-demo-label' }, 'SIMULATION — fournisseurs simulés, aucune dépense réelle. Les textes du concept et les images de décor sont des exemples génériques du simulateur ; seuls le produit, son nom, sa variante, son prix et ses caractéristiques viennent du catalogue. ') : null,
     h('strong', null, s.simulated_providers ? 'Mode réel local (parcours identique).' : 'MODE RÉEL LOCAL — dépenses réelles.'),
     ` Cet écran n’est accessible que depuis cet ordinateur. Chaque phase payante est affichée et doit être autorisée par vous avant de démarrer ; le plafond de ${String(s.caps.attempt_eur).replace('.', ',')} € couvre toute la tentative (concept, image et contrôles). Rien n’est publié automatiquement.`,
     s?.tenant ? h('span', { class: 'cr-tenant' }, ` Boutique : ${s.tenant}.`) : null);
@@ -205,7 +206,7 @@ function productCard() {
       h('div', { class: 'cr-variants', role: 'radiogroup', 'aria-label': 'Variante' },
         p.variants.map((v) => h('button', { type: 'button', role: 'radio', 'aria-checked': v.variant_id === state.variantId ? 'true' : 'false',
           class: `cr-variant${v.variant_id === state.variantId ? ' on' : ''}`, 'data-variant': v.title, on: { click: () => { state.variantId = v.variant_id; render(); } } },
-          h('span', { class: 'cr-variant-name' }, v.title), h('span', { class: 'cr-variant-price' }, v.price)))),
+          h('span', { class: 'cr-variant-name' }, v.title === 'Default Title' ? 'Modèle unique' : v.title), h('span', { class: 'cr-variant-price' }, v.price)))),
       variant() ? h('p', { class: 'cr-hint' }, 'Nordla récupère automatiquement la photo de cette variante dans le catalogue.') : null) : null);
 }
 function requestCard() {
@@ -230,7 +231,7 @@ function resultCard() {
   else if (c.status === 'READY') body = h('div', null,
     h('div', { class: 'cr-images' }, c.result.images.map((src, i) => h('figure', { class: c.demo ? 'cr-figure cr-demo' : 'cr-figure' },
       h('img', { src, alt: `Visuel ${i + 1} — ${c.product.title} ${c.variant.title}`, class: 'cr-img' }),
-      h('figcaption', { class: 'cr-caption' }, c.live_local && !c.simulated ? [h('span', { class: 'ex-chip cr-sim' }, 'RÉEL'), ' Image générée avec le fournisseur réel ; le produit est la photo authentique, vérifiée pixel à pixel. À contrôler avant de l’accepter.'] : [h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULÉ'), ' Image de démonstration (fournisseur simulé), pas une image d’un fournisseur réel.'])))),
+      h('figcaption', { class: 'cr-caption' }, c.live_local && !c.simulated ? [h('span', { class: 'ex-chip cr-sim' }, 'RÉEL'), ' Image générée avec le fournisseur réel ; le produit est la photo authentique, vérifiée pixel à pixel. À contrôler avant de l’accepter.'] : [h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULATION'), ' SIMULATION : image de démonstration produite par un fournisseur simulé, pas par un fournisseur réel. Le produit, son nom, sa variante et son prix viennent du catalogue.'])))),
     spendLine(c),
     h('p', { class: 'cr-meta cr-small' }, `Photo source vérifiée ${c.result.media_id} · empreinte ${c.result.source_sha256.slice(0, 12)}… · règle v${c.result.policy_version} · dépense ${c.live_local && !c.simulated ? 'réelle (application)' : 'simulée'} ${c.result.reservation?.status === 'SETTLED' ? `réglée ${String(c.result.reservation.settled_eur).replace('.', ',')} € (plafond ${String(c.result.reservation.ceiling_eur).replace('.', ',')} €)` : (c.result.reservation?.status === 'NO_SPEND' ? 'aucune (retouche locale, sans appel fournisseur)' : (c.result.reservation?.status ?? '—'))} · non publié`),
     VERIF(c.verification),

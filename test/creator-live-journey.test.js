@@ -53,8 +53,7 @@ test('LIVE_LOCAL journey: catalog product and imported photo, each concept -> au
     await journey({ product_id: gourde.product_id, variant_id: noir.variant_id }, 'catalog');
     // the white variant has no verified photo: refused, and the administrator is pointed at the import instead
     const white = (await api('/api/creator/creations', { product_id: gourde.product_id, variant_id: gourde.variants.find((v) => v.title === 'Blanc').variant_id, objective: 'x' })).json;
-    await api(`/api/creator/creations/${white.creation_id}/authorize`, { phase: 'CONCEPT', ceiling_eur: white.estimate.max_eur });
-    const refused = await until(white.creation_id, ['REFUSED', 'FAILED', 'READY', 'AWAITING_IMAGE_AUTHORIZATION'], 60_000); assert.equal(refused.status, 'REFUSED'); assert.match(refused.error.reason, /NO_VERIFIED_SOURCE_IMAGE/);
+    assert.equal(white.status, 'REFUSED', 'refused at creation by the FREE preflight, before any paid phase'); assert.equal(white.estimate, null); assert.match(white.error.reason, /NO_VERIFIED_SOURCE_IMAGE/);
     // an imported photo
     const photoPath = join(mkdtempSync(join(tmpdir(), 'up-')), 'p.jpg'); execFileSync(PY, [join(ROOT, 'test/helpers/scene_fixtures.py'), 'photo', photoPath]);
     const up = await api('/api/creator/uploads', { data_base64: readFileSync(photoPath).toString('base64'), title: 'Gourde importée 500 ml', price: '21,50', features: ['500 ml'] }); assert.equal(up.status, 201, JSON.stringify(up.json));

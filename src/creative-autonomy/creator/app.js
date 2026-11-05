@@ -76,7 +76,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   const view = (c) => ({
     creation_id: c.id, status: c.status, created_at: c.createdAt, product: c.product, variant: c.variant, objective: c.objective,
     revision_of: c.revisionOf, revision_note: c.revisionNote, simulated: !isLive || live.simulated === true, live_local: isLive, published: false,
-    ...(isLive ? { phase: c.phase ?? null, estimate: c.estimate ?? null, concept: c.concept ?? null, spend: c.status === 'RUNNING' ? { spent_eur: Math.round(live.spent() * 10000) / 10000, attempt_cap_eur: live.caps.attempt_eur } : (c.spend ?? null), upload: c.upload ?? null, authorizations: c.authorizations ?? [] } : {}),
+    ...(isLive ? { preflight: c.preflight ?? null, phase: c.phase ?? null, estimate: c.estimate ?? null, concept: c.concept ?? null, spend: c.status === 'RUNNING' ? { spent_eur: Math.round(live.spent() * 10000) / 10000, attempt_cap_eur: live.caps.attempt_eur } : (c.spend ?? null), upload: c.upload ?? null, authorizations: c.authorizations ?? [] } : {}),
     result: c.result ? { images: c.result.results.map((_, i) => `/api/creator/creations/${c.id}/images/${i}.png`), media_id: c.result.media_id,
       source_sha256: c.result.source_sha256, policy_version: c.result.policy_version, withheld: c.result.withheld,
       reservation: c.result.reservation ? { status: c.result.reservation.closing?.status ?? c.result.reservation.status, ceiling_eur: c.result.reservation.ceiling_eur,
@@ -96,11 +96,16 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   const conceptView = ({ stage, concept, artDirection }) => ({ headline: stage?.headline ?? null, central_idea: concept?.central_idea ?? null, story: concept?.story ?? null,
     emotional_intent: concept?.emotional_intent ?? null, atmosphere: artDirection?.atmosphere ?? null, text_placement: stage?.text_placement ?? null, show_price: stage?.show_price ?? null });
   /** A creation that WAITS for the administrator's authorisation of its first paid phase. Nothing is spent, no provider is contacted, the ledger is not touched. */
-  function openLive({ product, variant, objective, staged = null, upload = null }) {
+  async function openLive({ product, variant, objective, staged = null, upload = null }) {
     const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const c = { id, status: 'AWAITING_AUTHORIZATION', phase: 'CONCEPT', createdAt: now().toISOString(), product, variant, objective, revisionOf: null, revisionNote: null, result: null, error: null, decision: null,
-      estimate: live.estimate('CONCEPT'), concept: null, spend: { spent_eur: 0, attempt_cap_eur: live.caps.attempt_eur }, upload, authorizations: [] };
+      estimate: live.estimate('CONCEPT'), concept: null, spend: { spent_eur: 0, attempt_cap_eur: live.caps.attempt_eur }, upload, authorizations: [], preflight: null };
     if (staged) c.staged = true; // the bytes stay in memory (uploads map), never in the history file
+    // FREE preflight (photo found, validated, cut out locally): when it fails the creation is REFUSED here and NO paid phase is ever offered
+    try {
+      c.preflight = await live.preflight({ product_id: product.product_id, variant_id: variant.variant_id, variant_title: variant.title || null, staged });
+      if (!c.preflight.ok) { c.status = 'REFUSED'; c.estimate = null; c.error = { code: 'PHOTO_NOT_USABLE', reason: `${c.preflight.status}: ${(c.preflight.reasons ?? []).join(', ') || 'the photo cannot be cut out'}`.slice(0, 300) }; }
+    } catch (e) { c.status = 'REFUSED'; c.estimate = null; c.error = { code: e?.code ?? 'PHOTO_NOT_AVAILABLE', reason: String(e?.message ?? e).slice(0, 300) }; }
     creations.set(id, c); save(c);
     return c;
   }
@@ -192,13 +197,13 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         if (!objective) return json(res, 400, { error: { code: 'OBJECTIVE_REQUIRED' } });
         if (isLive && typeof b.upload_id === 'string') {
           const u = uploads.get(b.upload_id); if (!u) return json(res, 404, { error: { code: 'UPLOAD_NOT_FOUND' } });
-          const c = openLive({ product: { product_id: u.staged.identity.product_id, title: u.staged.snapshot.product.title }, variant: { variant_id: u.staged.identity.variant_id, title: u.staged.identity.variant_title ?? '', price: u.price },
+          const c = await openLive({ product: { product_id: u.staged.identity.product_id, title: u.staged.snapshot.product.title }, variant: { variant_id: u.staged.identity.variant_id, title: u.staged.identity.variant_title ?? '', price: u.price },
             objective, staged: u.staged, upload: { upload_id: b.upload_id, sha256_prefix: u.staged.sha256.slice(0, 12), title: u.staged.snapshot.product.title } });
           c.stagedRef = b.upload_id; return json(res, 202, view(c));
         }
         const found = await findVariant(b.product_id, b.variant_id);
         if (!found) return json(res, 400, { error: { code: 'UNKNOWN_PRODUCT_OR_VARIANT' } });
-        if (isLive) return json(res, 202, view(openLive({ ...found, objective })));
+        if (isLive) return json(res, 202, view(await openLive({ ...found, objective })));
         return json(res, 202, view(start({ ...found, objective })));
       }
       let m;

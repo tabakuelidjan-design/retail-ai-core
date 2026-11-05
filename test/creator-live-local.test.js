@@ -15,9 +15,9 @@ const CAPS = { concept_eur: 0.075, attempt_eur: 0.6 };
 
 /** A live world double: the same surface as createLiveWorld().live, with a hub double that waits at the image gate exactly like the real scene engine does. */
 function liveWorld() {
-  const state = { spent: 0, hooks: null, hubCalls: [], conceptSpend: 0.02, imageSpend: 0.09, ended: [], uploads: [] };
+  const state = { spent: 0, hooks: null, hubCalls: [], conceptSpend: 0.02, imageSpend: 0.09, ended: [], uploads: [], preflight: async () => ({ ok: true, status: 'CUT_OUT', reasons: [], sha256_prefix: 'abababababab' }), preflights: 0 };
   const live = {
-    caps: CAPS, spent: () => state.spent,
+    caps: CAPS, spent: () => state.spent, preflight: async (a) => { state.preflights += 1; return state.preflight(a); },
     estimate: (phase, { spent_eur = 0 } = {}) => phase === 'CONCEPT'
       ? { phase, label: 'Concept', expected_eur: 0.02, max_eur: CAPS.concept_eur, attempt_cap_eur: CAPS.attempt_eur, spent_eur: 0 }
       : { phase, label: 'Image', expected_eur: 0.09, max_eur: Math.round((CAPS.attempt_eur - spent_eur) * 10000) / 10000, attempt_cap_eur: CAPS.attempt_eur, spent_eur },
@@ -149,4 +149,15 @@ test('the hub: real providers are refused unless BOTH the world and its provider
     const r = await call(mkHub(cp)); assert.equal(r.ok, false); assert.match(r.reason ?? r.code ?? '', /NDR-D02|PROVIDER_CALL_REFUSED/, JSON.stringify(cp));
   }
   const r2 = await call(mkHub({ providers: { simulated: true } }), { staged_media: { x: 1 } }); assert.equal(r2.ok, false); assert.match(r2.reason ?? '', /LIVE_LOCAL/);
+});
+test('FREE preflight: a photo that cannot be cut out, or that has no verified source, is REFUSED at creation: no estimate, no paid phase is ever offered', async () => {
+  const w = liveWorld(); const s = await serve(mk(w));
+  w.state.preflight = async () => ({ ok: false, status: 'NEEDS_CLEAN_ASSET', reasons: ['BACKGROUND_NOT_PLAIN_OR_GRADIENT'] });
+  const c = (await s.req('/api/creator/creations', { product_id: PID, variant_id: V1, objective: 'obj' })).json;
+  assert.equal(c.status, 'REFUSED'); assert.equal(c.error.code, 'PHOTO_NOT_USABLE'); assert.match(c.error.reason, /NEEDS_CLEAN_ASSET/); assert.equal(c.estimate, null);
+  assert.equal((await s.req(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'CONCEPT', ceiling_eur: 0.075 })).status, 409, 'nothing can be authorised');
+  w.state.preflight = async () => { throw Object.assign(new Error('NO_VERIFIED_SOURCE_IMAGE: no unambiguous image'), { code: 'NO_VERIFIED_SOURCE_IMAGE' }); };
+  const d = (await s.req('/api/creator/creations', { product_id: PID, variant_id: V1, objective: 'obj' })).json;
+  assert.equal(d.status, 'REFUSED'); assert.equal(d.error.code, 'NO_VERIFIED_SOURCE_IMAGE');
+  assert.equal(w.state.hubCalls.length, 0, 'the hub and every provider stayed untouched'); assert.equal(w.state.preflights, 2); await s.close();
 });

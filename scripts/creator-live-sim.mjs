@@ -17,7 +17,7 @@ if (!process.env.NORDLA_CREATOR_SIM_CHILD) {
   const work = mkdtempSync(join(tmpdir(), 'nordla-creator-live-sim-'));
   const env = { ...process.env, NORDLA_CREATOR_SIM_CHILD: '1', NORDLA_CREATOR_SIM_DIR: work, NORDLA_SCENE_DOUBLE_DIR: work, NORDLA_PYTHON: PY };
   delete env.NODE_OPTIONS; delete env.NORDLA_MEDIA_AUTHORIZATION_FILE; delete env.NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE;
-  const child = spawn(process.execPath, ['--import', new URL('../test/fixtures/creative-autonomy/scene-fetch-double-preload.mjs', import.meta.url).href, fileURLToPath(import.meta.url)], { env, stdio: 'inherit', cwd: ROOT });
+  const child = spawn(process.execPath, ['--import', new URL('../test/fixtures/creative-autonomy/scene-fetch-double-preload.mjs', import.meta.url).href, fileURLToPath(import.meta.url), ...process.argv.slice(2)], { env, stdio: 'inherit', cwd: ROOT });
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));
   child.on('exit', (code) => process.exit(code ?? 1));
 } else {
@@ -27,6 +27,7 @@ if (!process.env.NORDLA_CREATOR_SIM_CHILD) {
   const work = process.env.NORDLA_CREATOR_SIM_DIR;
   const M = '00000000-0000-4000-8000-0000000000ab'; const ADMIN = '00000000-0000-4000-8000-0000000000a1';
   const photoPath = join(work, 'demo-gourde.jpg'); execFileSync(PY, [join(ROOT, 'test/helpers/scene_fixtures.py'), 'photo', photoPath]); const photo = readFileSync(photoPath);
+  const REAL_CATALOG = process.argv.includes('--habb') || process.env.CREATOR_LIVE_SIM_HABB === '1'; // the REAL HABB catalog (Shopify, read-only) with SIMULATED providers
   const PID = 'gid://shopify/Product/990000000001'; const BLACK = 'gid://shopify/ProductVariant/990000000101'; const WHITE = 'gid://shopify/ProductVariant/990000000102';
   const CDN = 'https://cdn.shopify.com/s/files/1/0000/0000/files/';
   const img = (id, file, alt) => ({ id: `gid://shopify/MediaImage/99${id}`, alt, image: { url: CDN + file, width: 900, height: 1200, altText: alt } });
@@ -42,8 +43,14 @@ if (!process.env.NORDLA_CREATOR_SIM_CHILD) {
   const cdnFetch = async (url) => (String(url).startsWith(CDN) ? new Response(photo) : new Response('', { status: 404 }));
   const policy = buildStandingPolicy({ merchantId: M, at: new Date().toISOString() });
   const env = { ...process.env, ALIBABA_MODEL_STUDIO_API_KEY: 'sk-test-double-0000000000', ALIBABA_MODEL_STUDIO_WORKSPACE_ID: 'ws-test-text-eu', ALIBABA_MODEL_STUDIO_IMAGE_API_KEY: 'sk-test-image-0000000000', ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID: 'ws-test-image-global' };
-  const world = await createLiveWorld({ merchantId: M, adminId: ADMIN, dataDir: join(work, 'data'), policy, shopify, env, simulatedProviders: true, catalogFn, cdnFetch, brandKey: 'habb' });
-  const inner = createCreatorApp({ integration: world.integration, catalog: world.catalog, mode: 'LIVE_LOCAL', live: world.live, actor: { id: ADMIN, role: 'OWNER' }, tenantName: 'HABB — SIMULATION (aucun fournisseur réel)', revisions: world.revisions, persistDir: join(work, 'data', 'history') });
+  let useShopify = shopify; let useCatalog = catalogFn; let useCdn = cdnFetch;
+  if (REAL_CATALOG) { // Shopify + its CDN through the REAL fetch (read-only); Alibaba stays on the double
+    const { loadShopifyEnv, createLiveShopify } = await import('../src/creative-autonomy/creator/live-shopify.js');
+    const file = process.env.CREATOR_SHOPIFY_ENV_FILE || 'C:/Users/etaba/Desktop/retail-ai-core/.env';
+    useShopify = createLiveShopify({ env: loadShopifyEnv(readFileSync(file, 'utf8')), merchantId: M, fetchImpl: globalThis.__realFetch }); useCatalog = null; useCdn = (u, i) => globalThis.__realFetch(u, i);
+  }
+  const world = await createLiveWorld({ merchantId: M, adminId: ADMIN, dataDir: join(work, 'data'), policy, shopify: useShopify, env, simulatedProviders: true, catalogFn: useCatalog, cdnFetch: useCdn, brandKey: 'habb' });
+  const inner = createCreatorApp({ integration: world.integration, catalog: world.catalog, mode: 'LIVE_LOCAL', live: world.live, actor: { id: ADMIN, role: 'OWNER' }, tenantName: REAL_CATALOG ? 'HABB — catalogue réel, fournisseurs SIMULÉS' : 'HABB — SIMULATION (aucun fournisseur réel)', revisions: world.revisions, persistDir: join(work, 'data', 'history') });
   const port = Number(process.env.CREATOR_LIVE_SIM_PORT || 4431);
   const { handler, startKey } = createLiveGuard({ inner, port });
   const server = http.createServer(handler); server.keepAliveTimeout = 65_000;

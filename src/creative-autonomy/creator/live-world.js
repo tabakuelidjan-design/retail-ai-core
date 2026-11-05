@@ -22,6 +22,7 @@ import { createRevisionService } from '../revision-planner.js';
 import { CATALOG_ORIGIN, ADMIN_UPLOAD_ORIGIN } from '../media-processing-policy.js';
 import { createShopifyCatalog } from './shopify-catalog.js';
 import { stageAdminUpload, inspectUpload } from '../uploaded-media.js';
+import { stageVerifiedShopifyMedia } from '../product-media.js';
 import { TRIAL_LIMITS, RECOMMENDED } from '../trial.js';
 
 export const LIVE_CAPS = Object.freeze({ concept_eur: 0.075, attempt_eur: 0.6 });
@@ -108,8 +109,17 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
     workdirFor: (runId) => join(dataDir, 'runs', runId), providers } });
   const revisions = createRevisionService({ engines: local, profile, ceilingEur: LIVE_CAPS.attempt_eur });
 
+  // FREE preflight, before any paid phase is offered: the verified photo is staged (Shopify read + CDN download, or the uploaded file) and examined by the LOCAL cut-out engine.
+  // A photo without a plain or transparent background cannot become a faithful visual: the administrator is told now, instead of paying for a concept that could never be finished.
+  const preflight = async ({ product_id, variant_id, variant_title = null, staged = null }) => {
+    const st = staged ?? await stageVerifiedShopifyMedia({ shopify, request: { merchantId, productId: product_id, variantId: variant_id, expectedVariantTitle: variant_title }, workdir: join(dataDir, 'preflight', `${product_id}`.split('/').pop()), fetchImpl: cdnFetch ?? fetch, now });
+    const outDir = join(dataDir, 'preflight', st.sha256.slice(0, 16)); mkdirSync(outDir, { recursive: true });
+    const r = await local.examine({ photoPath: st.photoPath, outDir });
+    return { ok: r.status === 'CUT_OUT', status: r.status, reasons: r.reasons ?? [], sha256_prefix: st.sha256.slice(0, 12), width_px: st.photoMeta?.width_px ?? null, height_px: st.photoMeta?.height_px ?? null };
+  };
+
   const live = {
-    caps: LIVE_CAPS, estimate, spent, simulated: simulatedProviders === true,
+    caps: LIVE_CAPS, preflight, estimate, spent, simulated: simulatedProviders === true,
     begin: (creationId, hooks) => { ctx = { creationId, hooks }; runGuard = null; },
     end: (creationId) => { if (ctx?.creationId === creationId) ctx = null; },
     stageUpload: ({ bytes, facts }) => { const { sha256 } = inspectUpload({ bytes }); return stageAdminUpload({ bytes, facts, workdir: join(dataDir, 'uploads', sha256.slice(0, 16)) }); },
