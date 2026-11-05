@@ -115,7 +115,8 @@
   "Le produit réel (la photo, inchangée) est le protagoniste : l'histoire se passe AUTOUR de lui et le rend désirable ; il n'est jamais un détail dans une scène.",
   "Une raison concrète de venir le découvrir chez HABB, construite UNIQUEMENT sur les faits vérifiés ci-dessus (ce pour quoi il est conçu, ses caractéristiques écrites dans la fiche, ses coloris, son prix). Aucune fonctionnalité, promesse, service, événement ou disponibilité en boutique qui n'y figure pas.",
   "Premium sans clichés publicitaires ni faux luxe : retenue, lumière, matière et justesse plutôt que brillance ou superlatifs.",
-  "Un lien clair entre l'histoire, l'image et l'objectif : on doit pouvoir dire en une phrase pourquoi cette image donne envie de venir voir ce produit chez HABB."
+  "Un lien clair entre l'histoire, l'image et l'objectif : on doit pouvoir dire en une phrase pourquoi cette image donne envie de venir voir ce produit chez HABB.",
+  "Le décor est construit EN PREMIER, sans le produit ; le produit réel y est ensuite posé tel quel, sur le sol, côté gauche ou au centre du cadre (ses pixels ne sont jamais modifiés). L'histoire doit donc vivre dans le décor SEUL : rien ne touche le produit, ne repose sur lui, ne l'entoure, ne s'accroche à ses câbles, ne s'y reflète ni ne dépend de sa forme (pas de goutte sur le câble, pas de câbles qui encerclent quelque chose, pas de fissure qui part du produit) ; aucun texte, aucune écriture, aucune main, aucune personne, aucun écran ni appareil électronique dans le décor."
  ],
  "product_appearance": {
   "_comment": "What each REAL product looks like, written from its supplied photograph and validated by the owner. The creative director never sees the photograph, so it is told here; claims of the Shopify description that the photograph does not show are listed in not_visible_on_photo and are never staged. Keyed by the numeric Shopify product id.",

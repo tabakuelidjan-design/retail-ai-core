@@ -31,6 +31,7 @@ test('another product of the same merchant gets no appearance claim of this one,
   assert.doesNotMatch(brief.public_facts.verified_selling_points.join('\n'), /Aspect RÉEL/);
   const requirements = resolveBrandProfile(HABB).creative_requirements.join('\n');
   assert.doesNotMatch(requirements, /paille|couvercle|gourde/i); assert.match(requirements, /venir voir ce produit chez HABB/);
+  assert.match(requirements, /Le décor est construit EN PREMIER, sans le produit/); assert.match(requirements, /rien ne touche le produit, ne repose sur lui, ne l'entoure, ne s'accroche à ses câbles/); assert.match(requirements, /aucun texte, aucune écriture, aucune main, aucune personne, aucun écran/);
   assert.equal(Object.keys(resolveBrandProfile(HABB).product_appearance).filter((k) => k !== '_comment').join(), '15500510986588');
 });
 
