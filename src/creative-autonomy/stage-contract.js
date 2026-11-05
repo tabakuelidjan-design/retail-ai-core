@@ -59,6 +59,8 @@ export const STAGE_SPEC = obj({
 const PERSONALISATION_WORDS = /(personnalis|grav|ton nom|votre nom|prénom|prenom|initiales|custom|engrav|monogram|à ton image|imprimé pour)/i;
 // placeholder copy a model (or a test double) may leave in a headline: never shown as a proposal
 const PLACEHOLDER_HEADLINE = /(^|\s)(titre|title|headline|accroche|slogan|texte|text)\s+(de\s+|d['’])?(test|exemple|example|placeholder|démo|demo)(\s|$)|lorem\s+ipsum|placeholder|\btbd\b|\bxxx+\b|(votre|ton|your)\s+(texte|titre|text|headline)\s+(ici|here)|^(titre|title|headline|test)$/iu;
+// A headline that sets the product against weather, water or dust ("même sous la pluie") promises a resistance the product sheet never states (real run 2026-11-05). The ENVIRONMENT may be rainy; the TEXT may not say so.
+const RESISTANCE_IMPLIED = /(?<![\p{L}])(pluie|pleut\p{L}*|averse|orage|temp[eê]te|neige|humid\p{L}*|mouill\p{L}*|eau|éclabouss\p{L}*|poussi[eè]re|boue|intemp[eé]ries|rain\p{L}*|water\p{L}*|wet|storm\p{L}*|snow\p{L}*|splash\p{L}*|dust\p{L}*|weather\p{L}*|résist\p{L}*|resist\p{L}*|robuste|solide|tout[- ]terrain|indestructible)(?![\p{L}])/iu;
 const CLAIM_WORDS = /(meilleur|best|n°\s?1|numéro un|garanti|guarantee|100\s?%|isotherme|insulated|24\s?h|12\s?h|incassable|unbreakable|gratuit|free)/i;
 
 /** NFC + invisible characters removed: "be\u200Bige" and a decomposed "cre\u0300me" are the same words as "beige" and "crème". */
@@ -129,6 +131,7 @@ export const STAGE_RULES = Object.freeze([
     check: (v) => {
       if (/[0-9€%]/.test(v.headline)) fail(BRAIN_ERROR.RULE_VIOLATION, 'the headline may not contain a figure', 'stage.headline', { problem: 'HEADLINE_HAS_A_FIGURE' });
       if (CLAIM_WORDS.test(v.headline)) fail(BRAIN_ERROR.RULE_VIOLATION, 'the headline states an unverified claim', 'stage.headline', { problem: 'HEADLINE_INVENTS_A_CLAIM' });
+      if (RESISTANCE_IMPLIED.test(v.headline)) fail(BRAIN_ERROR.RULE_VIOLATION, 'the headline implies a resistance (weather, water, dust, toughness) the product sheet does not state', 'stage.headline', { problem: 'HEADLINE_IMPLIES_RESISTANCE' });
       if (v.headline.split(/\s+/).filter(Boolean).length > 8) fail(BRAIN_ERROR.RULE_VIOLATION, 'the headline is longer than eight words', 'stage.headline', { problem: 'HEADLINE_TOO_LONG' });
     } },
   { id: 'NO_PERSONALISATION_PROMISE_UNLESS_OFFERED', statement: 'if the facts say personalisation is NOT offered for this product, no text (headline, reasons, extruded word) may mention a name, an engraving, a print or any personalisation.',
@@ -174,6 +177,7 @@ export function headlineProblem(candidate, ctx) {
   if (!ctx.personalisation_offered && PERSONALISATION_WORDS.test(t)) return 'PERSONALISATION_NOT_OFFERED';
   if (hasForbidden(t, ctx.profile?.forbidden_decor)) return 'FORBIDDEN_DECOR';
   if (ctx.headlineCheck) { try { ctx.headlineCheck(t); } catch (e) { return e?.detail?.problem ?? e?.code ?? 'BRAND_GUARD'; } }
+  if (RESISTANCE_IMPLIED.test(t)) return 'HEADLINE_IMPLIES_RESISTANCE';
   return null;
 }
 /** The answer with its headline resolved and the alternatives removed (the closed stage keeps ONE headline). selection = null when the answer offered no alternatives. */

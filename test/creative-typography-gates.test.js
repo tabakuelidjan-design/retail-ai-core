@@ -65,7 +65,9 @@ test('a word longer than the text column at the smallest size is a defect (not c
 
 test('info lines: contrast measured on THEIR background (a light floor under dark-scene ink is caught), width bounded', OPT, () => {
   const low = compose({ tag: 'lowinfo', top: [30, 32, 36], bottom: [235, 235, 232] });
-  assert.ok(low.r.technical.defects.includes('LOW_INFO_TEXT_CONTRAST'), JSON.stringify(low.r.technical));
+  // the layout engine now moves the facts to a legible zone (or darkens the scene behind them); the gate must then MEASURE a legible block, and it still reports it whenever it is not
+  const worst = low.r.technical.typography.info_contrast_ratio_worst_tenth;
+  assert.ok(low.r.technical.defects.includes('LOW_INFO_TEXT_CONTRAST') || (worst !== null && worst >= 4.5), JSON.stringify(low.r.technical));
   const wide = compose({ tag: 'wide', merchant: 'Une boutique au nom extraordinairement long qui ne tiendra jamais dans la largeur utile, Namur, Belgique' });
   assert.ok(wide.r.technical.defects.includes('INFO_LINE_TOO_WIDE') || wide.r.technical.defects.includes('INFO_TEXT_OUTSIDE_MARGINS'), JSON.stringify(wide.r.technical));
 });

@@ -77,8 +77,12 @@ inside_body = ndi.binary_dilation(thick & ~housings, iterations=14)  # the body 
 soft_near = dark_near  # a plug face is within a few px of its housing; a slit between two cables is not
 # a soft edge (gradient 8-20) counts only next to a housing (the faint outline of a plug face); elsewhere a soft edge is a cast shadow
 # a near-white pixel between two dark cables has crisp edges on both sides (a 3-4 px slit) without being product: near-white counts as product only next to a plug housing
-bright = lum0 > 215
+# the slit / near-white rules below exist for DARK products on white (cables, plugs). A light product (pastel, white, metal) is itself near-white: for it the old silhouette rule applies
+# (everything enclosed by the outline that differs from the background is product).
+dark_obj = float(np.median(lum0[filled & (d > 12)])) < 110 if (filled & (d > 12)).any() else False
+bright = (lum0 > 215) if dark_obj else np.zeros_like(lum0, bool)
 cand = ((lum0 < 130) | ((g > 20) & (~bright | soft_near | inside_body)) | ((g > 8) & soft_near)) & (d > 6)
+if not dark_obj: cand = (d > 12) | cand  # light product: its body differs from the white background by more than noise, with or without a crisp edge
 # a plug face is metal: it differs from the white background by 20-50 levels (the background itself by < 6) even where it has no crisp edge. Right at a housing that is enough to be product;
 # the grey cast shadow hanging under the housing is removed afterwards by the 'under dark product' rule.
 # (only the part thicker than 5 px: the grey anti-aliased ring around a housing is thinner and must not become a white outline)
@@ -89,7 +93,7 @@ hl, hn = ndi.label(holes)
 for i, sl in enumerate(ndi.find_objects(hl), 1):
     hm = hl[sl] == i
     md = float(np.median(d[sl][hm]))
-    if (hm.sum() <= 3000 and md > 20 and dark_near[sl][hm].mean() > 0.9) or md > 60: cand[sl] |= hm
+    if (hm.sum() <= 3000 and md > 20 and dark_near[sl][hm].mean() > 0.9) or md > (60 if dark_obj else 14): cand[sl] |= hm
 # a light metal face (a plug tip) is almost white like the background: only its thin outline is crisp, and the outline has gaps. A wider closing bridges them; what it adds is kept only
 # when it is a small compact patch right against dark housing (a plug face), never a long slit between two cables.
 disk = np.hypot(*np.mgrid[-5:6, -5:6]) <= 5
