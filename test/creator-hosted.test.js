@@ -33,7 +33,7 @@ function hubFor(merchantId, built) {
 function gateOver(sessions, moduleCode = 'creator') {
   const identity = { context: { module: moduleCode },
     resolveAccessSession: async (t) => sessions[t] ? { ok: true, ...sessions[t] } : { ok: false },
-    authenticateAndOpenSession: async ({ email }) => (email === 'owner@habb.test' ? { ok: true, token: 'tok-owner', session: { role: 'OWNER' } } : { ok: false, status: 401, error: 'LOGIN_FAILED', message: 'Connexion impossible.' }),
+    authenticateAndOpenSession: async ({ email }) => (email === 'owner@nordla-test.example' ? { ok: true, token: 'tok-owner', session: { role: 'OWNER' } } : { ok: false, status: 401, error: 'LOGIN_FAILED', message: 'Connexion impossible.' }),
     logoutSession: async () => {} };
   const security = { module: moduleCode, cookies: { read: (c) => ({ session: /sid=([^;]+)/.exec(c ?? '')?.[1] ?? null }), sessionCookie: (t) => `sid=${t}`, csrfCookie: (t) => `csrf=${t}`, clearSessionCookie: () => 'sid=;', clearCsrfCookie: () => 'csrf=;' },
     csrfTokenFor: (t) => `csrf-${t}`,
@@ -92,8 +92,8 @@ test('hosted Creator: the page is served without a session (it holds no data); e
 test('hosted Creator: sign-in through the gate, then the screen works for THIS merchant only and is flagged DEMO in the data', async () => {
   const s = await boot();
   try {
-    const bad = await s.req('/api/auth/login', { body: { email: 'nobody@habb.test', password: 'x' }, csrf: null }); assert.equal(bad.status, 401);
-    const ok = await s.req('/api/auth/login', { body: { email: 'owner@habb.test', password: 'x' }, csrf: null }); assert.equal(ok.status, 200); assert.equal(ok.body.role, 'OWNER');
+    const bad = await s.req('/api/auth/login', { body: { email: 'nobody@nordla-test.example', password: 'x' }, csrf: null }); assert.equal(bad.status, 401);
+    const ok = await s.req('/api/auth/login', { body: { email: 'owner@nordla-test.example', password: 'x' }, csrf: null }); assert.equal(ok.status, 200); assert.equal(ok.body.role, 'OWNER');
     const t = 'tok-owner';
     const st = (await s.req('/api/creator/status', { token: t })).body; assert.deepEqual(st, { mode: 'SIMULATED', demo: true, live_provider: false, auto_publish: false, tenant: 'HABB (démo)' });
     assert.equal((await s.req('/api/creator/products', { token: t })).body.products.length, 1);
