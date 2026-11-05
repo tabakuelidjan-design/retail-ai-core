@@ -192,7 +192,7 @@ export const renderRules = (rules) => rules.map((r) => `RULE ${r.id}: ${r.statem
 // It repairs only SYNTACTIC near misses, never a creative meaning: (1) a key misspelled within two edits when exactly one key is unknown and exactly one is missing (so no choice is made);
 // (2) line breaks, tabs and runs of blanks inside a one-line text; (3) another casing of a word of a closed vocabulary. It never chooses between contradictory values, never fills a missing value,
 // never turns one word of a vocabulary into a different one, never drops a relation. Every repair is returned as journal evidence: { path, kind, from, to }.
-export const REPAIR_KIND = Object.freeze({ ENVELOPE: 'ENVELOPE', KEY_NEAR_MISS: 'KEY_NEAR_MISS', WHITESPACE: 'WHITESPACE', WORD_CASE: 'WORD_CASE', OPTIONAL_EMPTY: 'OPTIONAL_EMPTY', LENGTH_FIT: 'LENGTH_FIT', LIST_FIT: 'LIST_FIT', JSON_SYNTAX: 'JSON_SYNTAX' });
+export const REPAIR_KIND = Object.freeze({ ENVELOPE: 'ENVELOPE', KEY_NEAR_MISS: 'KEY_NEAR_MISS', WHITESPACE: 'WHITESPACE', WORD_CASE: 'WORD_CASE', OPTIONAL_EMPTY: 'OPTIONAL_EMPTY', LENGTH_FIT: 'LENGTH_FIT', LIST_FIT: 'LIST_FIT', JSON_SYNTAX: 'JSON_SYNTAX', SUPPORT_AS_PLINTH: 'SUPPORT_AS_PLINTH' });
 const MAX_KEY_EDITS = 2;
 
 function editDistance(a, b) {
@@ -271,7 +271,8 @@ export function normalizeNearMisses(spec, value, repairs = [], path = 'answer') 
         repairs.push({ path, kind: REPAIR_KIND.KEY_NEAR_MISS, from: unknown[0], to: missing[0] });
       }
       for (const key of keys) if (key in out) out[key] = normalizeNearMisses(spec.fields[key], out[key], repairs, `${path}.${key}`);
-      return out;
+      // a contract may declare ONE deterministic correction of its whole object (recorded like every other near-miss; the rules still judge the result)
+      return typeof spec.nearMiss === 'function' ? spec.nearMiss(out, repairs, path) : out;
     }
     default: return value;
   }

@@ -33,7 +33,15 @@ export const TEXT_PLACEMENT = V('TOP_LEFT', 'TOP_RIGHT', 'LEFT_COLUMN', 'RIGHT_C
 export const YES_NO = V('YES', 'NO');
 
 const LIGHT = obj({ kind: word(LIGHT_KIND), side: word(SIDE), intensity: word(LEVEL), temperature: word(TEMPERATURE), purpose: text({ max: 160, fit: true }) });
-const PROP = obj({ shape: word(SHAPE), material: word(MATERIAL), placement: word(PLACEMENT), scale: word(LEVEL), word: text({ max: 14 }), reason: text({ max: 220, fit: true }) }, { optional: ['word'] });
+// V1 (real runs 2026-11-05: the first STAGE answer put a BLOCK beneath the product in 4 of 4 runs and two repairs left it unchanged): a BLOCK placed BENEATH the product IS the support the product
+// stands on, i.e. a PLINTH. Nordla makes that ONE deterministic, logged correction before validation; nothing else is touched (another shape beneath, a plinth elsewhere, a block elsewhere stay
+// for the rules, and for the repair). PLINTH_IS_BENEATH still judges the result.
+export function supportBlockIsAPlinth(prop, repairs = [], path = 'stage.props[]') {
+  if (prop?.shape !== 'BLOCK' || prop?.placement !== 'BENEATH') return prop;
+  repairs.push({ path: `${path}.shape`, kind: 'SUPPORT_AS_PLINTH', from: 'BLOCK (placed BENEATH the product)', to: 'PLINTH (the support the product stands on)' });
+  return { ...prop, shape: 'PLINTH' };
+}
+const PROP = { ...obj({ shape: word(SHAPE), material: word(MATERIAL), placement: word(PLACEMENT), scale: word(LEVEL), word: text({ max: 14 }), reason: text({ max: 220, fit: true }) }, { optional: ['word'] }), nearMiss: supportBlockIsAPlinth };
 
 export const STAGE_SPEC = obj({
   backdrop: word(BACKDROP), backdrop_tone: word(TONE), floor_finish: word(FLOOR),
@@ -197,6 +205,7 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
   const system = [
     'You are the Nordla set designer and photographer. From the selected concept and its art direction, you decide the mise en scène of ONE advertising image: the set, the light, the camera, the props and where the text goes.',
     'The real product is a protected photograph that the system places standing on the floor (or on a plinth if you choose one); you never describe, redraw or modify the product, and you never invent a fact about it.',
+    'PROPS UNDER THE PRODUCT: a surface the product stands on has the shape PLINTH and the placement BENEATH (a PLINTH is the ONLY shape that may be BENEATH, and every PLINTH must be BENEATH). Every other shape goes BEHIND, BESIDE_LEFT, BESIDE_RIGHT, FOREGROUND_LEFT or FOREGROUND_RIGHT: a BLOCK or a CYLINDER is never BENEATH.',
     'The concept decides the image: the set, the props and the light must make the concept\'s idea visible at a glance. A plain product shot on a backdrop is a failure unless the concept is precisely about emptiness.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
     ...renderContract(STAGE_SPEC, 'answer'),

@@ -319,7 +319,7 @@ test('no authorisation, no call: a configured key without the trial authorisatio
 });
 
 // ---- A SECOND repair for the STAGE, only when the authorised plan says so (real run 2026-11-05: the single repair fixed the plinth but wrote the prop's reason in the wrong language)
-const PLINTH_FIRST = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] }
+const PLINTH_FIRST = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'CYLINDER', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] } // a CYLINDER beneath: refused by the plinth rule, NOT corrected by Nordla (only a BLOCK is)
   : n === 2 ? { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: 'A low concrete plinth grounds the product physically and visually' }] }
   : { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: reason2(c) }] });
 const TWO = { repairsPerStage: { STAGE: 2 }, reservedRepairs: { STAGE: 2 } };
@@ -453,4 +453,33 @@ test('POOL OF FOUR: the earlier stages can never take the repair kept for the ST
   const r2 = await run(q, 4, POOL4);
   assert.equal(r2.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r2.repairs.used, 4); assert.equal(q.calls.filter((c) => c.kind === 'STAGE').length, 3);
   assert.ok(q.calls.length <= 5 + 4 + 1 + 3, 'model calls stay within the planned calls + the pool');
+});
+
+// ---- V1 PLINTH FIX: a BLOCK placed BENEATH the product is the support it stands on = a PLINTH. ONE deterministic, logged correction; every other prop is left to the rules.
+const prop = (shape, placement, c) => ({ shape, material: 'CONCRETE', placement, scale: 'LOW', reason: c.visual_metaphor });
+import { collectStageViolations } from '../src/creative-autonomy/stage-violations.js';
+
+test('PLINTH FIX: BLOCK + BENEATH is made a PLINTH by Nordla BEFORE validation (no repair spent), the correction is recorded, and the other props are untouched', async () => {
+  const p = port({ stage: (c) => ({ props: [prop('BLOCK', 'BENEATH', c), prop('BLOCK', 'BESIDE_RIGHT', c), prop('CYLINDER', 'FOREGROUND_LEFT', c)] }) });
+  const r = await run(p, 0);
+  assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
+  assert.equal(r.repairs.used, 0, 'no model repair was needed');
+  const staged = r.trace.find((t) => t.step === 'STAGE' && t.outcome === 'STAGED');
+  assert.deepEqual(staged.detail.nordla_normalizations.map((n) => [n.kind, n.path, n.from, n.to]), [['SUPPORT_AS_PLINTH', 'STAGE.props[0].shape', 'BLOCK (placed BENEATH the product)', 'PLINTH (the support the product stands on)']]);
+  assert.deepEqual(staged.detail.props.map((x) => [x.shape, x.placement]), [['PLINTH', 'BENEATH'], ['BLOCK', 'BESIDE_RIGHT'], ['CYLINDER', 'FOREGROUND_LEFT']], 'only the support beneath the product changed');
+  // the violation collector (used by a repair) does not report what Nordla corrects itself
+  const concept = CONCEPT; const answer = JSON.stringify(baseStage(concept, { props: [prop('BLOCK', 'BENEATH', concept)] }));
+  assert.deepEqual(collectStageViolations(answer, { concept, facts: {}, profile: HABB_BRAND }).filter((v) => /props\[0\]/.test(v.field)), []);
+});
+
+test('PLINTH FIX: the rule still judges everything else (another shape BENEATH, a PLINTH elsewhere), and the stage prompt states the rule up front', async () => {
+  for (const [shape, placement] of [['CYLINDER', 'BENEATH'], ['PLINTH', 'BESIDE_LEFT'], ['PANEL', 'BENEATH']]) {
+    const p = port({ stage: (c) => ({ props: [prop(shape, placement, c)] }) });
+    const r = await run(p, 0);
+    assert.equal(r.status, RUN_STATUS.STOPPED_ERROR, `${shape} ${placement} is not a support block: the rule refuses it`);
+    assert.equal(r.error.code, BRAIN_ERROR.RULE_VIOLATION); assert.match(String(r.error.message ?? r.error.reason ?? ''), /plinth goes beneath/);
+  }
+  const { system } = buildStageInstruction({ frame: {}, concept: CONCEPT, artDirection: {}, facts: {} });
+  assert.match(system, /PROPS UNDER THE PRODUCT: a surface the product stands on has the shape PLINTH and the placement BENEATH/);
+  assert.match(system, /a BLOCK or a CYLINDER is never BENEATH/);
 });

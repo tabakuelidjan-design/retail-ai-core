@@ -500,7 +500,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) });
         assertStageGuard(s, facts, profile);
-        return { outcome: 'STAGED', detail: meta?.headline_selection ? { ...s, headline_selection: meta.headline_selection } : s, value: s };
+        // what NORDLA corrected deterministically before validation (e.g. a BLOCK beneath the product made a PLINTH) is part of the record, never silent
+        const normalizations = (meta?.repairs ?? []).filter((x) => x.kind === 'SUPPORT_AS_PLINTH');
+        return { outcome: 'STAGED', detail: { ...s, ...(meta?.headline_selection ? { headline_selection: meta.headline_selection } : {}), ...(normalizations.length ? { nordla_normalizations: normalizations } : {}) }, value: s };
       }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }), headlineRescue({ concept, art, cid }));
       progress.stages[cid] = stage;
       } catch (error) {

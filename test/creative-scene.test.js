@@ -934,7 +934,7 @@ test('n = 1 (the trial plan): ONE provider call carrying n = 1, the plate and th
 
 // ---- REAL FAILURE OF 2026-11-05 (plan trial-e6bc58f0c58bb717): the STAGE answer put a BLOCK beneath (plinth rule), the single repair made it a PLINTH but wrote the prop reason in English,
 // without a word of the French concept (PROP_REASON_IN_THE_CONCEPT) and the run stopped before the image call. With the plan's SECOND stage repair the run goes on; if that one also fails it stops safely.
-const PLINTH_REPAIR = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] }
+const PLINTH_REPAIR = (c, n, reason2) => (n === 1 ? { props: [{ shape: 'CYLINDER', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }] }
   : { props: [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: n === 2 ? 'A low concrete plinth grounds the product physically and visually' : reason2(c) }] });
 const runStage = async (reason2, { allowTwo = true } = {}) => {
   const s = setup({ conceptsRaw: FR_CONCEPTS, stageOver: (c, n) => PLINTH_REPAIR(c, n, reason2) });
