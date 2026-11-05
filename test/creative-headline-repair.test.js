@@ -105,13 +105,13 @@ test('and it is PRICED as a small call: a ceiling that cannot absorb a 4000-toke
 });
 
 // ---- the TRIAL PLAN: what the owner authorises is explicit and still fits its ceiling
-test('the scene trial plan authorises 3 repairs (two reserved for the stage) and exactly ONE dedicated headline call, sizes them honestly, and its provable maximum still fits under the 0.60 ceiling', () => {
+test('the scene trial plan authorises a pool of 4 repairs (one always kept for the stage, which may spend two) and exactly ONE dedicated headline call, sizes them honestly, and its provable maximum still fits under the 0.60 ceiling', () => {
   const work = mkdtempSync(join(tmpdir(), 'plan-headline-')); const photo = join(work, 'photo.png'); writeFileSync(photo, Buffer.from('not-a-real-photo'));
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ALIBABA_|NORDLA_)/.test(k)) delete env[k]; delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [join(ROOT, 'scripts/creative-autonomy-trial.mjs'), '--plan', '--scene', '--out', join(work, 'out'), '--product', 'batterie-noire', '--photo', photo], { env, cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
   assert.equal(r.status, 0, r.stderr.slice(0, 400));
   const plan = JSON.parse(r.stdout);
-  assert.equal(plan.limits.max_headline_calls, 1); assert.equal(plan.limits.max_repair_calls, 3); assert.deepEqual(plan.limits.reserved_repairs, { STAGE: 2 }); assert.deepEqual(plan.limits.repairs_per_stage, { STAGE: 2 }, 'the STAGE may spend two of the three repairs'); assert.equal(plan.limits.max_text_calls_per_product, 9, '5 planned + 3 repairs (one reserved for the stage) + 1 headline call');
+  assert.equal(plan.limits.max_headline_calls, 1); assert.equal(plan.limits.max_repair_calls, 4); assert.deepEqual(plan.limits.reserved_repairs, { STAGE: 1 }); assert.deepEqual(plan.limits.repairs_per_stage, { STAGE: 2 }, 'the STAGE may spend two of the four repairs'); assert.equal(plan.limits.max_text_calls_per_product, 10, '5 planned + 4 repairs (one always kept for the stage) + 1 headline call');
   assert.equal(plan.calls_by_stage.HEADLINE_REPAIR, 1);
   assert.equal(plan.money.CEILING_application_eur, 0.6); assert.equal(plan.money.CEILING_provable_max_fits, true); assert.ok(plan.money.CEILING_provable_max_ledger_eur <= 0.6, String(plan.money.CEILING_provable_max_ledger_eur));
   assert.ok(plan.money.ESTIMATE_worst_case_eur < 0.2 && plan.money.ESTIMATE_expected_eur < 0.15, JSON.stringify(plan.money));

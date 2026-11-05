@@ -116,9 +116,10 @@ function criticMediaRecord() {
 // what Nordla is ASKED is part of what the owner authorises: objective, product snapshot, variant, format and brand rules are bound to the plan id
 const BRIEF_BINDING = briefBinding({ snapshot: P.snap, variant: P.variant, objective: P.objective, format: 'INSTAGRAM_FEED_4_5', brand: HABB_BRAND });
 // max_repair_calls: contract repairs (one more call of the SAME stage with the exact violation), part of what the owner authorises; 0 = none
-// The scene path allows 3 repairs, ONE of them reserved for the stage: in the last two real runs IDEATE and ART_DIRECT spent the whole pool of 2 and the stage had none left. The other modes keep 2.
-const MAX_REPAIR_CALLS = scene ? 3 : 2;
-const RESERVED_REPAIRS = scene ? { STAGE: 2 } : {}; // the STAGE may spend TWO repairs (real run 2026-11-05: the single repair rewrote a prop in the wrong language)
+// The scene path allows a pool of 4 repairs, shared DYNAMICALLY by every stage, ONE of them always kept for the stage (real runs: IDEATE and ART_DIRECT spent the whole pool of 2 and the stage had none left),
+// and the STAGE may spend TWO of the pool (real run 2026-11-05: the single repair rewrote a prop in the wrong language). Reserving TWO for the stage starved ART_DIRECT in the next real run (pool 3, IDEATE took the only free repair). The other modes keep 2.
+const MAX_REPAIR_CALLS = scene ? 4 : 2;
+const RESERVED_REPAIRS = scene ? { STAGE: 1 } : {};
 const REPAIRS_PER_STAGE = scene ? { STAGE: 2 } : {};
 // max_headline_calls: dedicated headline calls (tiny: own 400-token output cap, priced as such, NOT part of the shared repair pool), used only when the model's headline and all its alternatives break the
 // hard rules (60 characters, 8 words, ...). Nordla only CHOOSES among the model's own candidates; part of what the owner authorises; 0 = none.

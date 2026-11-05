@@ -28,7 +28,7 @@ const [CONCEPT] = normalizeConceptSet(CONCEPTS);
 const baseStage = (c, over = {}) => ({ backdrop: 'SEAMLESS_SWEEP', backdrop_tone: 'CHARCOAL', floor_finish: 'SATIN', key_light: { kind: 'STRIP', side: 'LEFT', intensity: 'MEDIUM', temperature: 'NEUTRAL', purpose: 'double' }, accent_lights: [], camera: { height: 'PRODUCT_CENTER', framing: 'MEDIUM', product_position: 'LEFT_THIRD' }, props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: c.visual_metaphor }], headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'double', ...over });
 
 /** TEST_DOUBLE language port with per-call scripted deviations. */
-function port({ stage = () => ({}), art = () => ({}), fail = () => null } = {}) {
+function port({ stage = () => ({}), art = () => ({}), fail = () => null, ideate = () => null } = {}) {
   const calls = [];
   const complete = async ({ system, user }) => {
     const kind = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : 'STAGE';
@@ -37,7 +37,7 @@ function port({ stage = () => ({}), art = () => ({}), fail = () => null } = {}) 
     const f = fail(kind, n); if (f) throw f;
     let body;
     if (kind === 'FRAME') body = frameAnswer();
-    else if (kind === 'IDEATE') body = { concepts: CONCEPTS };
+    else if (kind === 'IDEATE') body = ideate(n) ?? { concepts: CONCEPTS };
     else if (kind === 'SELECT') body = evaluationsAnswer(normalizeConceptSet(CONCEPTS), []);
     else if (kind === 'ART_DIRECT') { const c = JSON.parse(user).concept; body = artDirectionAnswer({ narrative_elements: [{ element: 'one element of the set', reason: c.visual_metaphor, zone: 'BACKGROUND' }, { element: 'a second element', reason: c.story, zone: 'FOREGROUND' }], ...art(c, n) }); }
     else { const c = JSON.parse(user).concept; body = baseStage(c, stage(c, n)); }
@@ -416,4 +416,41 @@ test('GLOBAL caps stay: the pool of three is shared by every stage, the reserved
   // an all-failing STAGE with the art direction fine: still at most 1 + 2 stage calls for the first concept
   const q = port({ stage: () => ({ headline: H9 }) });
   const r2 = await run(q, 3, TWO); assert.equal(r2.status, RUN_STATUS.STOPPED_ERROR); assert.equal(q.calls.filter((c) => c.kind === 'STAGE').length, 3);
+});
+
+// ---- POOL OF FOUR, shared dynamically (V1 plan): every stage may repair once, the STAGE twice, one repair is always kept for the STAGE, the pool is never exceeded
+const POOL4 = { reservedRepairs: { STAGE: 1 }, repairsPerStage: { STAGE: 2 } };
+const BAD_ART = { atmosphere: 'leaves and foliage everywhere' };
+const BAD_IDEATE = (n) => (n === 1 ? { concepts: [CONCEPTS[0]] } : null); // one concept only: refused, repairable
+
+test('POOL OF FOUR, the real 2026-11-05 sequence: IDEATE needs a repair, ART_DIRECT needs a repair, the STAGE needs TWO: all four are granted and the run completes', async () => {
+  const p = port({ ideate: BAD_IDEATE, art: (c, n) => (n === 1 ? BAD_ART : {}), stage: (c, n) => (n <= 2 ? { headline: H9 } : {}) });
+  const r = await run(p, 4, POOL4);
+  assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
+  assert.equal(r.repairs.used, 4); assert.equal(r.repairs.allowed, 4);
+  const steps = r.trace.map((t) => t.step);
+  for (const st of ['IDEATE_REPAIR', 'ART_DIRECT_REPAIR']) assert.ok(steps.includes(st), st);
+  assert.equal(steps.filter((x) => x === 'STAGE_REPAIR').length, 2);
+});
+
+test('POOL OF FOUR: the old pool of 3 with TWO reserved for the stage starved ART_DIRECT after one IDEATE repair; with the pool of four and one kept, ART_DIRECT still gets its repair', async () => {
+  const starved = port({ ideate: BAD_IDEATE, art: (c, n) => (n === 1 ? BAD_ART : {}) });
+  const bad = await run(starved, 3, { reservedRepairs: { STAGE: 2 }, repairsPerStage: { STAGE: 2 } });
+  assert.equal(bad.status, RUN_STATUS.STOPPED_ERROR, 'the old allocation (pool 3, 2 reserved) stops at ART_DIRECT, as in the real run');
+  assert.deepEqual(bad.repairs.used, 1);
+  const ok = port({ ideate: BAD_IDEATE, art: (c, n) => (n === 1 ? BAD_ART : {}) });
+  const good = await run(ok, 4, POOL4);
+  assert.equal(good.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(good.error ?? null)); assert.equal(good.repairs.used, 2);
+});
+
+test('POOL OF FOUR: the earlier stages can never take the repair kept for the STAGE; the pool is never exceeded and the stage repairs stay bounded', async () => {
+  // IDEATE + ART_DIRECT of three concepts all need a repair: IDEATE (1), ART c1 (2), ART c2 (3); ART c3 would be the 4th, but it is the one KEPT for the stage: refused
+  const p = port({ ideate: BAD_IDEATE, art: (c, n) => (n % 2 === 1 ? BAD_ART : {}) });
+  const r = await run(p, 4, POOL4);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.repairs.used, 3, 'three used by the earlier stages, the fourth is kept for the stage');
+  // the stage fails three times in a row after an IDEATE and an ART_DIRECT repair: exactly two stage repairs (pool 4 = 1 + 1 + 2), never a fifth repair or a third stage repair
+  const q = port({ ideate: BAD_IDEATE, art: (c, n) => (n === 1 ? BAD_ART : {}), stage: (c, n) => (n <= 3 ? { headline: H9 } : {}) });
+  const r2 = await run(q, 4, POOL4);
+  assert.equal(r2.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r2.repairs.used, 4); assert.equal(q.calls.filter((c) => c.kind === 'STAGE').length, 3);
+  assert.ok(q.calls.length <= 5 + 4 + 1 + 3, 'model calls stay within the planned calls + the pool');
 });
