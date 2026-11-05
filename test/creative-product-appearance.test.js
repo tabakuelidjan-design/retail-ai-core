@@ -21,7 +21,7 @@ test('the director is told what the REAL power bank looks like, and that the dis
   const points = brief.public_facts.verified_selling_points.join('\n');
   assert.match(points, /Aspect RÉEL du produit/); assert.match(points, /noire brillante/); assert.match(points, /Deux câbles noirs tressés intégrés/); assert.match(points, /USB-C et Lightning/);
   assert.match(points, /sans écran ni bouton visibles/);
-  assert.match(points, /NON visible sur la photo, donc jamais montré ni mis en scène : écran numérique, cordon tour de cou séparé/);
+  assert.match(points, /NON visible sur la photo, donc jamais montré ni mis en scène : affichage numérique LED/);
   // every later stage sees it too (the stages after FRAME get the brief as a note)
   assert.match(commercialBriefNote(brief.public_facts), /Aspect RÉEL du produit/);
 });

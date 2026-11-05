@@ -60,7 +60,7 @@ const snap = (f) => JSON.parse(readFileSync(new URL(`../test/fixtures/creative-a
 const CATALOG = {
   'gourde-noire': { snap: 'shopify-gourde-tyeso.json', variant: 'Noir', objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB' },
   // first premium benchmark (owner approval 2026-11-02: photo rights for this benchmark, 0,50 EUR maximum); Shopify read-only snapshot of 2026-11-02
-  'batterie-noire': { snap: 'shopify-batterie-mini-noir.json', variant: 'Noir / 10000mAh', objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors. UNIVERS OBLIGATOIRE pour ce premier test, pour les trois concepts : énergie portable et mobilité, un quai de gare la nuit sous la pluie fine (béton mouillé, lumières lointaines, traînées de lumière chaude d\'un train qui part dans le haut du cadre). Le décor seul raconte l\'histoire : aucune main, aucune personne, aucun texte, aucun appareil ni écran.' },
+  'batterie-noire': { snap: 'shopify-batterie-mini-noir-20261105.json', variant: 'Noir / 10000mAh', objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors. UNIVERS OBLIGATOIRE pour ce premier test, pour les trois concepts : énergie portable et mobilité, un quai de gare la nuit sous la pluie fine (béton mouillé, lumières lointaines, traînées de lumière chaude d\'un train qui part dans le haut du cadre). Le décor seul raconte l\'histoire : aucune main, aucune personne, aucun texte, aucun appareil ni écran.' },
   'coque-iphone12': { snap: 'shopify-coque-iphone12.json', variant: null, objective: 'Faire commander des coques iPhone 12 personnalisées pour les cadeaux de fin d\'année' },
 };
 if (!CATALOG[productKey]) throw new Error(`unknown product ${productKey}`);
@@ -123,7 +123,7 @@ const RESERVED_REPAIRS = scene ? { STAGE: 1 } : {};
 const REPAIRS_PER_STAGE = scene ? { STAGE: 2 } : {};
 // ATTEMPT COUNTER of the scene plan, part of the plan id: a lock is never released, so a run that ended WITHOUT any provider answer (2026-11-05: the first text call died on the connection after
 // 63 s, nothing billed) needs a new plan id. Raising this number is the honest, visible way to ask for it; it changes nothing else (no budget, cap, rule or safeguard).
-const SCENE_ATTEMPT = 4; // 2: the first text call died on the connection (63 s); 3: the selection call died on the connection (102 s); 4: the first two REAL rooms (both refused: a power bank drawn in the reserved area, the prompt named the product). Each used its lock.
+const SCENE_ATTEMPT = 5; // 2: the first text call died on the connection (63 s); 3: the selection call died on the connection (102 s); 4: the first two REAL rooms (both refused: a power bank drawn in the reserved area, the prompt named the product). Each used its lock.
 // max_headline_calls: dedicated headline calls (tiny: own 400-token output cap, priced as such, NOT part of the shared repair pool), used only when the model's headline and all its alternatives break the
 // hard rules (60 characters, 8 words, ...). Nordla only CHOOSES among the model's own candidates; part of what the owner authorises; 0 = none.
 const MAX_HEADLINE_CALLS = 1; // one (the scene plan's provable worst case would still fit the 0.60 EUR ceiling with two: the owner may ask for it)

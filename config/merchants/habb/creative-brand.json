@@ -122,7 +122,7 @@
   "_comment": "What each REAL product looks like, written from its supplied photograph and validated by the owner. The creative director never sees the photograph, so it is told here; claims of the Shopify description that the photograph does not show are listed in not_visible_on_photo and are never staged. Keyed by the numeric Shopify product id.",
   "15500510986588": {
    "appearance": "Petite batterie externe compacte, noire brillante, en forme de carré aux angles arrondis (la taille d'une paume). Face avant lisse, sans écran ni bouton visibles. Deux câbles noirs tressés intégrés, terminés par des embouts USB-C et Lightning, pendent en boucle sur le côté, retenus par un petit clip métallique.",
-   "not_visible_on_photo": ["écran numérique", "cordon tour de cou séparé"]
+   "not_visible_on_photo": ["affichage numérique LED (la fiche l'indique, mais il n'est pas visible sur la photo : ne pas le montrer ni le mettre en scène)"]
   }
  }
 }
