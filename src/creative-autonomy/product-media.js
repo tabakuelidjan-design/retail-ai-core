@@ -365,7 +365,7 @@ export async function runAutonomousWithShopifyMedia({
   if (!['RESERVED', 'ALREADY_RESERVED'].includes(reservation?.status) || (reservation.status === 'ALREADY_RESERVED' && reservation.run_status !== 'RESERVED'))
     throw new CreativeMediaError(MEDIA_ERROR.SPEND_NOT_RESERVED, reservation?.reason ?? reservation?.run_status ?? 'REFUSED');
   await recorder.authorized(); await recorder.reserved();
-  let result; let failure = null; let guard = null;
+  let result; let failure = null; let guard = null; let started = false;
   try {
     const journal = recorder.providerJournal(null);
     const bound = { photoBytes: staged.photoBytes, sha256: staged.sha256, asset_ref: staged.asset_ref, journal };
@@ -376,6 +376,7 @@ export async function runAutonomousWithShopifyMedia({
     guard = runPorts.budget;
     if (!guard?.snapshot || !(guard.maxSpendEur <= runCeilingEur)) throw new CreativeMediaError(MEDIA_ERROR.PROVIDER_BINDING_NOT_ESTABLISHED, 'the run spend guard must exist and not exceed the reserved ceiling');
     if (scene && runEngines.spendGuard !== guard) throw new CreativeMediaError(MEDIA_ERROR.PROVIDER_BINDING_NOT_ESTABLISHED, 'the scene engine must spend through the same guard as the critic');
+    started = true; // from here on the providers may have been billed: what the application spend guard counted is real money
     result = await run({ input: { product: staged.snapshot.product, variantTitle: staged.identity.variant_title, readAt: staged.snapshot.read_at,
       objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta },
       ports: runPorts, engines: runEngines, workdir, produce: 'SELECTED' });
@@ -383,8 +384,12 @@ export async function runAutonomousWithShopifyMedia({
   const spent = guard?.snapshot ? guard.snapshot() : null;
   // 9 close the reservation: settle what may have been spent, release what never was (attempt evidence comes from the ledger itself)
   let closing;
-  if (recorder.attemptedAny()) {
+  // SETTLE when a MEDIA call was attempted (as before) OR when the run itself started and the application guard counted real spend (text calls are billed even when the run then stops).
+  // RELEASE only a reservation that was never consumed: a run that never started, or that spent nothing.
+  const consumed = started && spent ? Math.round((spent.settled_eur + spent.reserved_eur) * 10000) / 10000 : 0;
+  if (recorder.attemptedAny() || consumed > 0) {
     // settled + still-held reservations of the application spend guard (a failed call keeps its reservation: its cost is unknown, counted)
+    if (!recorder.attemptedAny()) await recorder.cancelled(failure ? String(failure.code ?? 'RUN_FAILED') : 'NO_MEDIA_ATTEMPT'); // no media was sent: documented as such, the TEXT spend is still settled
     closing = await ledger.settle({ merchantId: request.merchantId, runId, settledEur: spent ? Math.round((spent.settled_eur + spent.reserved_eur) * 10000) / 10000 : runCeilingEur,
       basis: spent ? 'APPLICATION_SPEND_GUARD' : 'CEILING_OUTCOME_UNKNOWN', now: now() });
   } else {

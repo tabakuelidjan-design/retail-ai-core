@@ -41,3 +41,12 @@ Depuis `C:\Users\etaba\Desktop\nordla-creator-live` :
 1. Choisir un produit dont la photo passe le contrôle (ex. Câble USB-C vers Lightning 2 m, 6,99 €) **ou** importer une photo HABB sur fond blanc uni.
 2. Exécuter `npm run creator:live -- --accept-policy` (une fois), vérifier plafond mensuel.
 3. Me donner l'autorisation explicite du premier essai réel (plafond 0,60 €, produit choisi). Dans l'écran : autoriser le concept (≤ 0,075 €), lire le concept, autoriser l'image, contrôler, accepter, exporter. Contrôler la dépense réelle dans la console Alibaba.
+
+---
+## Mise à jour — premiers essais réels (2026-11-05, soir)
+Produit : Batterie externe Remax 20 000 mAh – 45W, Bleu, 49,00 € (photo HABB importée, détourage OK).
+- **Essai 1** (plafond de phase 0,075 €) : arrêt à la sélection du concept, `BUDGET_PRECHECK_REFUSED` (pire cas 0,0549 € > reste du plafond). Dépensé 0,0221 € (cadrage + 3 concepts). Corrigé : plafond de la phase concept 0,20 € (tentative toujours 0,60 €, mois 5 €).
+- **Essai 2** (plafond 0,20 €, cadrage et concepts rejoués gratuitement depuis le cache) : sélection, direction artistique et mise en scène faites, puis arrêt à l'étape STAGE : `BRAIN_RULE_VIOLATION prop 1 has no reason in the concept`, réparation rejetée (`REPAIR_ARRAY_LENGTH_CHANGED`, le modèle a supprimé un accessoire). Dépensé 0,0635 € (réglé au registre). Aucune image générée.
+- Dépense réelle cumulée : environ 0,0856 € (à vérifier dans la console Alibaba). Le premier essai (0,0221 €) n'est pas compté au registre mensuel (corrigé ensuite pour tous les essais suivants).
+- Corrections livrées : dépense texte comptée même si la tentative échoue ; plafond concept 0,20 € ; rejeu gratuit des réponses texte déjà payées (lecture seule, amorcé avec FRAME, IDEATE, SELECT, ART_DIRECT de l'essai 2) ; message d'arrêt précis.
+- **Prochain blocage réel** : une réparation rejetée (`REPAIR_ARRAY_LENGTH_CHANGED`) n'est pas dans la liste des erreurs réparables : la seconde réparation, pourtant prévue et budgétée, n'a pas lieu. Correction minimale proposée (une ligne : ajouter ce code à `REPAIRABLE` dans `src/creative-autonomy/run.js`), à autoriser. Coût d'une nouvelle tentative : environ 0,03 à 0,06 € (seuls STAGE et ses réparations sont repayés), puis l'image.

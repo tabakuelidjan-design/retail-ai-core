@@ -1,6 +1,8 @@
 // Nordla integration (pre-China): wires the EXISTING modules behind one hub, one identity registry, one approval policy and one trace ledger.
 // It does not move, rewrite or replace any module. Every adapter below calls the module's own exported functions; the few new objects the platform lacked
 // (BUY_CANDIDATE, PurchasePlan, IncomingExpectation, CampaignContract, TrackingDefinition) live in an in-memory store here and are listed as NOT_PERSISTED.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MODULE as M, ID_KIND as K, ERR, IntegrationError, fail, INTEGRATION_VERSION } from './constants.js';
 import { createIdentityRegistry, ref, parseRef } from './ids.js';
 import { createTraceLedger } from './ledger.js';
@@ -117,9 +119,13 @@ export function createIntegration({ tenant_id, finance = null, readOnHand = () =
             runId: run_id, nonProduction: c.nonProduction === true, ...(staged_media ? { staged: staged_media } : {}), ...(liveLocal && c.run ? { run: c.run } : {}), ...(c.fetchImpl ? { fetchImpl: c.fetchImpl } : {}), ...(c.now ? { now: c.now } : {}) });
         } catch (e) { fail(ERR.HANDOFF_INVALID, `${e.code ?? 'CREATIVE_FAILED'}: ${String(e.message).slice(0, 200)}`, { code: e.code ?? null }); }
         const shown = (r.proposals ?? []).filter((p) => p.image && p.technical_quality?.state === 'PASS');
+        // WHY a run ended without a result: the last stage error the Brain journaled (a code and a short message that never carries a key or a provider body)
+        let stop_reason = null;
+        if (!shown.length && liveLocal) { const bad = [...(r.trace ?? [])].reverse().find((x) => /ERROR|REJECTED/.test(String(x.outcome))); if (bad) stop_reason = { code: String(bad.detail?.code ?? bad.outcome).slice(0, 60), message: `${bad.step}: ${String(bad.detail?.message ?? '')}${bad.detail?.field ? ` (${bad.detail.field})` : ''}`.slice(0, 300) }; }
+        if (!shown.length && liveLocal && !stop_reason) { try { const dir = join(c.workdirFor(run_id), 'brain-calls'); const f = readdirSync(dir).filter((x) => x.endsWith('.error.json')).sort().at(-1); if (f) { const e = JSON.parse(readFileSync(join(dir, f), 'utf8')); stop_reason = { code: String(e.code ?? '').slice(0, 60), message: String(e.message ?? '').slice(0, 300) }; } } catch { /* nothing journaled */ } }
         return { run_id, status: r.status, published: false, customer_review: 'PENDING', live_provider: liveLocal,
           product_id, variant_id, media_id: r.media_selection.media_id, source_sha256: r.media_selection.sha256, policy_version: r.policy.version,
-          results: shown.map((p) => ({ image: p.image, technical: p.technical_quality.state, creative: p.creative_quality?.state ?? null })),
+          ...(stop_reason ? { stop_reason } : {}), results: shown.map((p) => ({ image: p.image, technical: p.technical_quality.state, creative: p.creative_quality?.state ?? null })),
           withheld: (r.proposals ?? []).length - shown.length, reservation: r.reservation };
       },
       produce_draft: async ({ campaign_ref, run_id, at, ceiling_eur = 2 }) => {

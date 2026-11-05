@@ -125,7 +125,12 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
           { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: c.objective, run_id: c.id, ...(staged ? { staged_media: staged } : {}) },
           { workflow_id: `creator:${c.id}`, initiated_by: { kind: 'HUMAN', id: actor.id, role: actor.role } });
         if (out.ok && out.result?.results?.length) { c.result = out.result; c.status = 'READY'; }
-        else if (out.ok) { c.result = out.result; c.status = 'NO_RESULT'; c.error = { code: 'NO_RESULT_PASSED_CHECKS', reason: 'every proposal was withheld by the technical checks' }; }
+        else if (out.ok) {
+          c.result = out.result; c.status = 'NO_RESULT';
+          const why = out.result?.stop_reason; // the run stopped BEFORE any proposal existed: say exactly why (a ceiling too low is not "every proposal withheld")
+          c.error = why ? { code: /BUDGET_PRECHECK_REFUSED/.test(`${why.code} ${why.message}`) ? 'BUDGET_CEILING_TOO_LOW' : (why.code || 'RUN_STOPPED'), reason: String(why.message ?? '').slice(0, 300) }
+            : { code: 'NO_RESULT_PASSED_CHECKS', reason: 'every proposal was withheld by the technical checks' };
+        }
         else if (c.error?.code === 'CANCELLED_BY_ADMIN') { c.status = 'CANCELLED'; }
         else { c.status = 'REFUSED'; c.error = { code: out.code ?? 'REFUSED', reason: String(out.reason ?? '').slice(0, 300) }; }
       } finally { const sp = live.spent(); c.spend = { spent_eur: r4(sp), attempt_cap_eur: live.caps.attempt_eur }; gates.delete(c.id); live.end(c.id); }

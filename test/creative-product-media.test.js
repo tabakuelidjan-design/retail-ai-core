@@ -230,11 +230,27 @@ test('end of the chain: photo chosen and validated, SHA computed, ACCEPTED polic
 });
 
 test('no media attempted -> the reservation is RELEASED and each operation is CANCELLED (never SENT)', PIL, async () => {
-  const { args, ledger } = await harness({ run: async () => ({ status: 'CONCEPTS_ONLY_ASSET_NOT_USABLE', human_interventions: [] }) });
+  const { args, ledger } = await harness({ guard: guardOf(0.5, 0), run: async () => ({ status: 'CONCEPTS_ONLY_ASSET_NOT_USABLE', human_interventions: [] }) });
   await runAutonomousWithShopifyMedia(args);
   const snap = ledger.snapshot();
   assert.equal(snap.reservations[0].status, 'RELEASED');
   assert.deepEqual(snap.events.map((e) => e.event).filter((e) => !['AUTHORIZED', 'RESERVED'].includes(e)), ['CANCELLED', 'CANCELLED']);
+});
+
+test('TEXT spend of a run that stops is still SETTLED (counted in the monthly budget); only a reservation that was never consumed is RELEASED', PIL, async () => {
+  // the run started, billed text calls (guard counted 0.0221) and then stopped before any media call: settled, not released
+  const stopped = await harness({ guard: guardOf(0.5, 0.0221), run: async () => ({ status: 'STOPPED_ERROR', human_interventions: [] }) });
+  await runAutonomousWithShopifyMedia(stopped.args);
+  assert.deepEqual(stopped.ledger.snapshot().reservations.map((x) => [x.status, x.settled_eur]), [['SETTLED', 0.0221]]);
+  assert.ok(stopped.ledger.snapshot().events.filter((e) => e.event === 'CANCELLED').length === 2, 'no media was ever sent: documented');
+  assert.ok(!stopped.ledger.snapshot().events.some((e) => e.event === 'SENT'));
+  // the same run that throws after spending text: settled too
+  const thrown = await harness({ guard: guardOf(0.5, 0.0221), run: async () => { throw Object.assign(new Error('boom'), { code: 'BOOM' }); } });
+  await assert.rejects(() => runAutonomousWithShopifyMedia(thrown.args), /boom/);
+  assert.deepEqual(thrown.ledger.snapshot().reservations.map((x) => [x.status, x.settled_eur]), [['SETTLED', 0.0221]]);
+  // nothing was spent: released
+  const free = await harness({ guard: guardOf(0.5, 0), run: async () => ({ status: 'STOPPED_ERROR', human_interventions: [] }) });
+  await runAutonomousWithShopifyMedia(free.args); assert.equal(free.ledger.snapshot().reservations[0].status, 'RELEASED');
 });
 
 test('a call that fails without a provider request id is FAILED with transmission UNKNOWN, never SENT; the reservation is settled conservatively', PIL, async () => {

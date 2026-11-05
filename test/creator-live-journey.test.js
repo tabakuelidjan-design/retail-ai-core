@@ -34,11 +34,11 @@ test('LIVE_LOCAL journey: catalog product and imported photo, each concept -> au
 
     async function journey(createBody, label) {
       const c = (await api('/api/creator/creations', { ...createBody, objective: 'Faire découvrir ce produit' })).json; assert.equal(c.status, 'AWAITING_AUTHORIZATION', label);
-      assert.equal(c.estimate.phase, 'CONCEPT'); assert.ok(c.estimate.max_eur <= 0.075); assert.equal(c.spend.spent_eur, 0);
+      assert.equal(c.estimate.phase, 'CONCEPT'); assert.ok(c.estimate.max_eur <= 0.2); assert.equal(c.spend.spent_eur, 0);
       assert.equal((await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'CONCEPT', ceiling_eur: c.estimate.max_eur })).status, 200);
       const gate = await until(c.creation_id, ['AWAITING_IMAGE_AUTHORIZATION', 'READY', 'REFUSED', 'FAILED', 'NO_RESULT']);
       assert.equal(gate.status, 'AWAITING_IMAGE_AUTHORIZATION', `${label}: ${JSON.stringify(gate.error)}`);
-      assert.ok(gate.concept.headline, 'the concept and its headline are shown before the image is authorised'); assert.ok(gate.spend.spent_eur <= 0.075, `concept phase stayed under its cap (${gate.spend.spent_eur})`);
+      assert.ok(gate.concept.headline, 'the concept and its headline are shown before the image is authorised'); assert.ok(gate.spend.spent_eur <= 0.2, `concept phase stayed under its cap (${gate.spend.spent_eur})`);
       assert.ok(gate.estimate.max_eur > 0.4 && gate.estimate.max_eur <= 0.6, 'the image phase can use what is left of the 0,60 EUR attempt');
       assert.equal((await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate.estimate.max_eur })).status, 200);
       const done = await until(c.creation_id, ['READY', 'REFUSED', 'FAILED', 'NO_RESULT', 'CANCELLED']);

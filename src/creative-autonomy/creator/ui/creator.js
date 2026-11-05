@@ -34,6 +34,7 @@ const isLive = () => state.status?.live_local === true;
 const DECISION_LABEL = { ACCEPTED: 'Accepté — non publié', REVISION_REQUESTED: 'Révision demandée', REJECTED: 'Rejeté' };
 const REFUSAL = { NO_VERIFIED_SOURCE_IMAGE: 'Nordla n’a trouvé aucune photo vérifiée liée à cette variante. Aucun visuel n’est créé : ajoutez une photo de cette variante dans le catalogue, ou importez votre propre photo (onglet « Importer une photo »).',
   PHOTO_NOT_USABLE: 'La photo de ce produit ne peut pas être détourée fidèlement (fond non uni ou produit mal séparé du fond). Aucune dépense n’a été proposée. Importez une photo du même produit sur fond blanc uni ou transparent (onglet « Importer une photo »).',
+  BUDGET_CEILING_TOO_LOW: 'Le plafond de cette phase est insuffisant pour le pire cas du prochain appel : rien n’a été envoyé pour cet appel. Les dépenses déjà faites restent comptées. Aucune relance automatique.',
   CANCELLED_BY_ADMIN: 'Création annulée par vous.', SPEND_NOT_RESERVED: 'La dépense n’a pas pu être réservée (plafond mensuel ou par tentative).',
   PROCESSING_NOT_AUTHORIZED: 'La règle de traitement des photos de cette boutique n’est pas en vigueur.', PROVIDER_CALL_REFUSED: 'Les fournisseurs réels sont bloqués (NDR-D02).' };
 const refusalText = (e) => { const k = Object.keys(REFUSAL).find((x) => String(e?.reason ?? '').includes(x) || e?.code === x); return k ? REFUSAL[k] : `${e?.code ?? ''} ${e?.reason ?? ''}`.trim(); };

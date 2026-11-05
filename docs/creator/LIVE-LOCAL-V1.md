@@ -9,7 +9,7 @@ Décision du propriétaire du 2026-11-05 : NDR-D02 est levée **uniquement** pou
 4. Contrôle gratuit du catalogue Shopify : `npm run creator:live-check`.
 
 ## Parcours
-Choisir un produit du catalogue **ou** importer une photo (nom, prix, caractéristiques que vous saisissez) → *Préparer la création* (aucune dépense) → **autoriser la phase concept** (texte seul, plafond affiché 0,075 €) → lire le concept et le titre proposés → **autoriser la phase image** (plafond affiché = ce qu'il reste des 0,60 € de la tentative) → contrôler le visuel → accepter → exporter (PNG). Annuler est possible avant chaque phase. Rien n'est publié.
+Choisir un produit du catalogue **ou** importer une photo (nom, prix, caractéristiques que vous saisissez) → *Préparer la création* (aucune dépense) → **autoriser la phase concept** (texte seul, plafond affiché 0,20 €) → lire le concept et le titre proposés → **autoriser la phase image** (plafond affiché = ce qu'il reste des 0,60 € de la tentative) → contrôler le visuel → accepter → exporter (PNG). Annuler est possible avant chaque phase. Rien n'est publié.
 
 ## Garanties
 - Accès : 127.0.0.1 uniquement, en-tête Host vérifié, session administrateur (cookie HttpOnly SameSite=Strict), jeton CSRF sur toute modification.
