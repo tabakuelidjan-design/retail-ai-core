@@ -38,8 +38,9 @@ globalThis.fetch = async (url, init = {}) => {
     const sent = Buffer.from(body.input.messages[0].content[0].image.split(',')[1], 'base64');
     if (!sent.equals(readFileSync(platePath))) return json({ code: 'TEST_DOUBLE', message: 'not the plate' }, 400);
     const out = mkdtempSync(join(tmpdir(), 'scene-double-'));
-    execFileSync(PY, [FIX, 'scenes', platePath, metaPath, out]);
-    const urls = ['good', 'moved', 'double'].slice(0, body?.parameters?.n ?? 3).map((name, i) => { const x = `https://dashscope-result-test.oss-eu-central-1.aliyuncs.com/scene/${i}-${name}.png`; files.set(x, readFileSync(join(out, `${name}.png`))); return x; });
+    const productless = JSON.parse(readFileSync(metaPath, 'utf8')).productless === true;
+    execFileSync(PY, [FIX, productless ? 'envs' : 'scenes', platePath, metaPath, out]);
+    const urls = (productless ? ['clean', 'occupied'] : ['good', 'moved', 'double']).slice(0, body?.parameters?.n ?? 3).map((name, i) => { const x = `https://dashscope-result-test.oss-eu-central-1.aliyuncs.com/scene/${i}-${name}.png`; files.set(x, readFileSync(join(out, `${name}.png`))); return x; });
     return json({ request_id: 'req-scene-double', output: { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: urls.map((image) => ({ image })) } }] }, usage: { image_count: urls.length, width: 1080, height: 1350 } });
   }
   if (u.host === 'dashscope-result-test.oss-eu-central-1.aliyuncs.com') {

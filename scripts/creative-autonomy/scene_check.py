@@ -111,7 +111,7 @@ def main(argv=None):
 
     # ---- ALIGNEMENT : échelle (autour du pied) puis décalage, sur les contours
     trials = []
-    for s in LIMITS['scales']:
+    for s in ([] if meta.get('productless') else LIMITS['scales']):
         ty = round(by - (by - ty0) * s)
         pr, x0, y0, tw, th, P, A, Lp, memo = placed(exam_path, exam, rgba_path, bx, by, ty, W, H, grey)
         if 'Gp' not in memo:
@@ -124,15 +124,19 @@ def main(argv=None):
         dx, dy = best_shift(Gp[ya:yb, xa:xb], Gm[ya:yb, xa:xb], wgt, R)
         score = ncc(Gp[ya:yb, xa:xb], shifted(Gm, -dx, -dy)[ya:yb, xa:xb], wgt)
         trials.append({'scale': s, 'dx': int(dx), 'dy': int(dy), 'edge_ncc': round(score, 4), 'ty': ty})
-    if not trials: raise SystemExit('PRODUCT_OUTSIDE_CANVAS')
-    best = max(trials, key=lambda t: t['edge_ncc'])
+    if not trials and not meta.get('productless'): raise SystemExit('PRODUCT_OUTSIDE_CANVAS')
+    if meta.get('productless'):
+        # ENVIRONMENT FIRST: the model never saw the product, so there is nothing to find; the authentic pixels go EXACTLY where Nordla's STAGE put them
+        trials = [{'scale': 1.0, 'dx': 0, 'dy': 0, 'edge_ncc': None, 'ty': ty0}]
+    best = trials[0] if meta.get('productless') else max(trials, key=lambda t: t['edge_ncc'])
     dx, dy, s = best['dx'], best['dy'], best['scale']
     bxa, bya, tya = bx + dx, by + dy, best['ty'] + dy
     pr, x0, y0, tw, th, P, A, Lp, _ = placed(exam_path, exam, rgba_path, bxa, bya, tya, W, H, grey)
     solid = A >= 0.99; anyp = A > 0.02
     rejections, warnings = [], []
-    if best['edge_ncc'] < LIMITS['min_edge_ncc']: rejections.append('PRODUCT_NOT_FOUND_WHERE_EXPECTED')
-    if max(abs(dx), abs(dy)) >= R: rejections.append('PRODUCT_MOVED_BEYOND_SEARCH')
+    productless = bool(meta.get('productless'))
+    if not productless and best['edge_ncc'] < LIMITS['min_edge_ncc']: rejections.append('PRODUCT_NOT_FOUND_WHERE_EXPECTED')
+    if not productless and max(abs(dx), abs(dy)) >= R: rejections.append('PRODUCT_MOVED_BEYOND_SEARCH')
 
     # ---- FANTÔME : bordure de 2 à 6 px autour du produit restauré, hors bande du pied (ombre, reflet)
     foot = np.zeros((H, W), bool); foot[max(0, bya - round(0.06 * th)):, :] = True
@@ -140,7 +144,7 @@ def main(argv=None):
     inner = solid & ~ndi.binary_erosion(solid, iterations=5) & ~foot
     outer = ndi.binary_dilation(anyp, iterations=22) & ~ndi.binary_dilation(anyp, iterations=12) & ~foot
     ghost = {'share': None, 'contrast': None}
-    if ring.any() and inner.any() and outer.any():
+    if not productless and ring.any() and inner.any() and outer.any():
         mi = np.median(M[inner], 0); mo = np.median(M[outer], 0); contrast = float(np.linalg.norm(mi - mo))
         share = 0.0
         if contrast >= LIMITS['ghost_min_contrast']:
@@ -183,7 +187,7 @@ def main(argv=None):
     sides = [(round(bxa - 1.4 * tw), round(bxa - 0.9 * tw)), (round(bxa + 0.9 * tw), round(bxa + 1.4 * tw))]
     refs = [Lm[r0:r1, max(0, a):min(W, b)] for a, b in sides if min(W, b) - max(0, a) > 4]
     shadow = {'ratio': None, 'present': None}
-    if r1 > r0 and cxb > cxa and refs:
+    if not productless and r1 > r0 and cxb > cxa and refs:
         ref = float(np.mean([r.mean() for r in refs]))
         ratio = float(Lm[r0:r1, cxa:cxb].mean()) / max(ref, 1e-4)
         shadow = {'ratio': round(ratio, 4), 'present': ratio < LIMITS['shadow_present_below']}
@@ -192,7 +196,7 @@ def main(argv=None):
     # ---- REFLET : sous le pied, le produit retourné
     hr = min(round(0.3 * th), H - bya - 3)
     reflection = {'ncc': None, 'present': None, 'expected': stage.get('floor_finish') == 'MIRROR'}
-    if hr > 8:
+    if hr > 8 and not productless:
         xa_, xb_ = max(0, x0), min(W, x0 + tw)
         below = Lm[bya + 2:bya + 2 + hr, xa_:xb_]; above = np.flipud(Lm[bya - hr:bya, xa_:xb_])
         mask = np.flipud(A[bya - hr:bya, xa_:xb_] > 0.5)
@@ -205,21 +209,22 @@ def main(argv=None):
     lr = lambda L: (float(L[left].mean()) - float(L[right].mean())) / (float(L[left].mean()) + float(L[right].mean()) + 1e-6) if left.any() and right.any() else None
     m_lr, p_lr = lr(Lm), lr(Lp)
     light = {'scene_lr': None if m_lr is None else round(m_lr, 4), 'photo_lr': None if p_lr is None else round(p_lr, 4), 'consistent': None}
-    if m_lr is not None and p_lr is not None:
+    if m_lr is not None and p_lr is not None and not productless:
         light['consistent'] = not (m_lr * p_lr < 0 and abs(m_lr) > 0.1 and abs(p_lr) > 0.05)
         if not light['consistent']: warnings.append('LIGHT_SIDE_DIFFERS_FROM_PHOTO')
     lo, hi = LIMITS['product_level_range']
     level = 1.0
     if solid.any():
         level = float(np.clip(np.percentile(Lm[solid], 90) / max(np.percentile(Lp[solid], 90), 1e-4), lo, hi))
-    if abs(level - 1.0) > 0.1: warnings.append('SCENE_PRODUCT_LIGHT_LEVEL_DIFFERS')
+    if abs(level - 1.0) > 0.1 and not productless: warnings.append('SCENE_PRODUCT_LIGHT_LEVEL_DIFFERS')
+    if productless: level = 1.0
 
     compose_meta = {'bottom_front': [int(bxa), int(bya)], 'top_front': [int(bxa), int(tya)], 'foreground_mask': None, 'slit_y': None,
-                    'render_backend': 'SCENE_AROUND_PRODUCT', 'contact_shadow': False, 'product_level': 1.0,
+                    'render_backend': 'SCENE_AROUND_PRODUCT', 'contact_shadow': productless, 'product_level': 1.0,  # productless: the compositor draws the contact shadow (the scene has no product to cast one)
                     'blender_capabilities_used': [], 'resolution': [W, H], 'foreground_props': 0, 'product_photo_untouched': True}
     json.dump(compose_meta, open(out_path + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     report = {'pass': not rejections, 'rejections': rejections, 'warnings': warnings, 'resized_from': resized_from,
-              'alignment': {'dx': dx, 'dy': dy, 'scale': s, 'edge_ncc': best['edge_ncc'], 'trials': trials},
+              'productless': productless, 'alignment': {'dx': dx, 'dy': dy, 'scale': s, 'edge_ncc': best['edge_ncc'], 'trials': trials},
               'ghost': ghost, 'duplicate': duplicate, 'contact_shadow': shadow, 'reflection': reflection, 'light': light,
               'product_level': 1.0, 'measured_scene_level_ratio': round(level, 4), 'limits': LIMITS, 'compose_meta': compose_meta}
     return report

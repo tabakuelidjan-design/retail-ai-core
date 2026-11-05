@@ -77,6 +77,24 @@ def scenes(plate_path, meta_path, out_dir):
     out('ghost.png', compose(0, 0, 1.0, widen=1.12))
 
 
+def envs(plate_path, meta_path, out_dir):
+    """ENVIRONMENT FIRST: rooms drawn by a model that never saw the product. clean = a calm room (wall, floor, window light); occupied = the same room with a dark object standing in the reserved area."""
+    meta = json.load(open(meta_path)); W, H = meta['canvas']
+    bx, by = meta['bottom_front']; box = meta['box']
+    y = np.arange(H)[:, None] / H; x = np.arange(W)[None, :] / W
+    horizon = (by - 0.18 * box['h']) / H
+    wall = 0.20 + 0.10 * np.exp(-((x - 0.7) / 0.35) ** 2) + 0.01 * np.sin(x * 40)
+    floor = 0.26 + 0.12 * (y - horizon)
+    L = np.where(y < horizon, wall, floor) * np.ones((1, W))
+    clean = np.dstack([L * 0.92, L * 0.97, L * 1.06])
+    occupied = clean.copy()
+    x0, y0, w, h = box['x0'], box['y0'], box['w'], box['h']
+    occupied[y0 + h // 6:y0 + h, x0 + w // 5:x0 + w - w // 5] = 0.03  # a dark object standing in the reserved area
+    out = lambda name, img: Image.fromarray((np.clip(img, 0, 1) * 255).round().astype(np.uint8)).save(f'{out_dir}/{name}', format='PNG')
+    out('clean.png', clean); out('occupied.png', occupied)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'photo': photo(sys.argv[2])
+    elif sys.argv[1] == 'envs': envs(sys.argv[2], sys.argv[3], sys.argv[4])
     else: scenes(sys.argv[2], sys.argv[3], sys.argv[4])

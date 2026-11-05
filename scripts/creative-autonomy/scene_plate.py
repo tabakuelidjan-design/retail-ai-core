@@ -4,8 +4,10 @@ La vraie photo détourée est posée sur une toile neutre, au format final, exac
 C'est la RÉFÉRENCE envoyée au modèle d'édition : il construit la scène autour d'un objet qu'il voit, à sa place, à sa taille.
 Le placement est la copie conforme de compose_stage.py (même formule, même rééchantillonnage) : un test le vérifie au pixel près.
 
-Usage : python scene_plate.py <examen.json> <produit_rgba.png> <stage.json> <largeur> <hauteur> <plaque.png>
+Usage : python scene_plate.py <examen.json> <produit_rgba.png> <stage.json> <largeur> <hauteur> <plaque.png> [--empty]
 Écrit <plaque.png> et <plaque.png>.json : { canvas, bottom_front, top_front, box, plate_grey, mask }.
+--empty (ENVIRONNEMENT D'ABORD) : la toile reste entièrement neutre, AUCUN pixel du produit n'y figure ; la géométrie (où le compositeur posera le produit) est écrite dans le json avec
+'productless': true. Le modèle construit un environnement avec une zone libre ; le compositeur pose les pixels authentiques à cette place exacte, sans recherche d'alignement.
 """
 import json, sys
 import numpy as np
@@ -57,12 +59,13 @@ def main():
     bx, by, ty = geometry(stage, W, H)
     pr, x0, y0, tw, th = place(exam, rgba_path, bx, by, ty)
     P, A = on_canvas(pr, x0, y0, W, H)
-    plate = P + (PLATE_GREY / 255) * (1 - A[..., None])
+    empty = '--empty' in sys.argv[7:]
+    plate = np.full((H, W, 3), PLATE_GREY / 255, np.float32) if empty else P + (PLATE_GREY / 255) * (1 - A[..., None])
     Image.fromarray((np.clip(plate, 0, 1) * 255).round().astype(np.uint8)).save(out, format='PNG')
     mask = out + '.mask.png'
     Image.fromarray((A * 255).round().astype(np.uint8), 'L').save(mask, format='PNG')
     meta = {'canvas': [W, H], 'bottom_front': [bx, by], 'top_front': [bx, ty], 'box': {'x0': x0, 'y0': y0, 'w': tw, 'h': th},
-            'plate_grey': PLATE_GREY, 'mask': mask, 'product_photo_untouched': True}
+            'plate_grey': PLATE_GREY, 'mask': mask, 'product_photo_untouched': True, **({'productless': True} if empty else {})}
     json.dump(meta, open(out + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(json.dumps(meta, ensure_ascii=False))
 

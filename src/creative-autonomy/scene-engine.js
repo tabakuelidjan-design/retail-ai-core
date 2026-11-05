@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { editProductImage, IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID } from '../marketing-creative/alibaba/qwen-image-edit.js';
 import { deriveCandidateAuthorization } from '../marketing-creative/alibaba/qwen-vision.js';
 import { decodePng } from '../creative-intelligence/png-pixels.js';
-import { zoneObjectStructure, SUITABILITY } from '../creative-runtime/environment-suitability.js';
+import { zoneObjectStructure, assessEnvironment, SUITABILITY } from '../creative-runtime/environment-suitability.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
 
@@ -64,9 +64,18 @@ export const SCENE_NEGATIVE = Object.freeze([
   'neon', 'artificial glow', 'lens flare', 'cartoon', 'illustration', '3d render look', 'plastic look', 'distorted perspective',
 ]);
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[.\s]+$/, '');
+// V1: no hand, finger or person touches or crowds the product (owner decision 2026-11-05): such narrative elements are not sent to the image model (recorded in execution.people_or_hands_withheld)
+const PEOPLE_RE = /\b(hands?|fingers?|thumbs?|palms?|arms?|persons?|people|man|men|woman|women|child|children|mains?|doigts?|pouces?|bras|personnes?|homme|femme|enfant)\b/i;
+/** Where the real product will stand, in plain words, from the plate's own geometry (the same numbers the compositor uses): the model is asked to keep that area clear. */
+export function reservedAreaWords(zone, stage) {
+  if (!zone?.canvas || !zone?.box) return 'an empty floor area where an object will stand later: keep it completely clear';
+  const [W, H] = zone.canvas; const b = zone.box; const pct = (v, of) => Math.round((v / of) * 100);
+  const x0 = pct(b.x0, W); const x1 = pct(b.x0 + b.w, W); const y0 = pct(b.y0, H); const y1 = pct(b.y0 + b.h, H);
+  return `an empty area of the floor where an object will stand later, between ${x0}% and ${x1}% of the frame width and between ${y0}% and ${y1}% of the frame height (its lower edge rests on the floor); nothing stands, lies, leans or hangs there or in front of it, and no window, lamp or bright source is placed there`;
+}
 
 /** The structured edit request (qwen-image-edit.js builds the provider prompt from it). Exported for review and tests: no hidden wording. */
-export function buildSceneRequest({ concept, artDirection: art, stage, width, height, n, purpose = SCENE_PURPOSE, profile = resolveBrandProfile({}) }) {
+export function buildSceneRequest({ concept, artDirection: art, stage, width, height, n, purpose = SCENE_PURPOSE, profile = resolveBrandProfile({}), productless = false, zone = null }) {
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const withheld = [];
   const ideaLines = [concept.central_idea, concept.visual_metaphor].filter((s) => { const w = substituteWordsIn(s); if (w.length) withheld.push(...w); return !w.length; }).map((s) => clip(s, 260));
@@ -79,24 +88,27 @@ export function buildSceneRequest({ concept, artDirection: art, stage, width, he
     `Atmosphere: ${clip(art.atmosphere, 260)}`,
     `Materials: ${clip(art.material_language, 220)}`,
     `Light: ${clip(art.lighting_intent, 220)}; the key light comes ${SIDE_WORDS[stage.key_light.side] ?? 'from the side'}, ${String(stage.key_light.temperature ?? 'NEUTRAL').toLowerCase()} in colour`,
-    `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? 'a dark tone'}, the object standing on ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'}`,
+    `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? 'a dark tone'}, ${productless ? 'a floor of' : 'the object standing on'} ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'}`,
     // THE STORY IN SPACE: the art direction's narrative elements, each in its plane, and the depth and space strategy (they used to stop at the art direction)
     ...(art.depth_model ? [`Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}; ${SPACE_WORDS[art.negative_space_strategy] ?? ''}`] : []),
-    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = (art.narrative_elements ?? []).filter((e) => e.zone === z).map((e) => clip(e.element, 120)); return es.length ? [`${ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
+    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = (art.narrative_elements ?? []).filter((e) => e.zone === z && !PEOPLE_RE.test(e.element ?? '')).map((e) => clip(e.element, 120)); return es.length ? [`${ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
     ...(stage.wanted_but_not_available?.length ? [`The scene also needs: ${stage.wanted_but_not_available.map((w) => clip(w, 90)).join('; ')}`] : []),
-    'Leave calm space on the side opposite the object, for a headline added later',
+    `Leave calm space on the side opposite the ${productless ? 'reserved area' : 'object'}, for a headline added later`,
   ].join('. ');
-  const narrative = (art.narrative_elements ?? []).map((e) => ({ element: e.element, zone: e.zone }));
+  const narrative = (art.narrative_elements ?? []).filter((e) => !PEOPLE_RE.test(e.element ?? '')).map((e) => ({ element: e.element, zone: e.zone }));
+  const withheldPeople = (art.narrative_elements ?? []).filter((e) => PEOPLE_RE.test(e.element ?? '')).map((e) => clip(e.element, 90));
   return Object.freeze({
     request_id: `scene-${sha(scene).slice(0, 12)}`,
     capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose, size: `${width}*${height}`, n,
+    ...(productless ? { kind: 'ENVIRONMENT' } : {}),
     scene,
-    product_role: 'it stays exactly where it stands in the reference image, at the same size, upright and resting on the surface, with a natural contact shadow under it'
+    product_role: productless ? reservedAreaWords(zone, stage)
+      : 'it stays exactly where it stands in the reference image, at the same size, upright and resting on the surface, with a natural contact shadow under it'
       + (stage.floor_finish === 'MIRROR' ? ' and its reflection directly below it' : '') + ', lit by the same light as the scene',
-    preserve: ['its position and size in the frame', 'its outline and proportions', 'its lid, clip and every printed mark', 'its colour and finish'],
+    preserve: productless ? ['the frame and its proportions'] : ['its position and size in the frame', 'its outline and proportions', 'its lid, clip and every printed mark', 'its colour and finish'],
     forbid: [...new Set([...SCENE_NEGATIVE, ...(profile.scene_negative_terms ?? []), ...(art.forbidden_decorative_noise ?? []).map((x) => clip(x, 40)).filter(Boolean)])],
     // what the concept asked for and what was REQUESTED from the image model (requested, not proven drawn: the critic and the owner judge the image)
-    execution: { narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], verified_in_image: false },
+    execution: { narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], people_or_hands_withheld: withheldPeople, product_in_reference: !productless, verified_in_image: false },
   });
 }
 
@@ -124,7 +136,7 @@ export function integrationZones(png, meta) {
  *  variants      images in the ONE call (default 3)        maxImageCalls  default 1
  */
 export function createSceneEngine({ baseEngines, config, authorization, photoSha256, budget, journal = null, outputStore, fetchImpl = globalThis.fetch, profile = resolveBrandProfile({}),
-  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
+  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, productless = false, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
   python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), exec = run$ } = {}) {
   if (typeof baseEngines?.examine !== 'function' || typeof baseEngines?.compose !== 'function') throw new TypeError('the real local examination and compositor are required');
   if (config?.imageModel !== IMAGE_EDIT_MODEL || config?.region !== 'eu-central-1') throw new Error('the scene engine runs qwen-image-3.0-pro in Frankfurt only');
@@ -148,12 +160,12 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     if (calls >= maxImageCalls) throw Object.assign(new Error(`${SCENE_ERROR.CALL_LIMIT}: ${maxImageCalls} image call(s) authorised`), { code: SCENE_ERROR.CALL_LIMIT });
     const dir = dirname(outPath);
     const platePath = join(dir, 'scene_plate.png');
-    const plate = await py('scene_plate.py', [examPath, rgbaPath, stagePath, String(W), String(H), platePath]);
+    const plate = await py('scene_plate.py', [examPath, rgbaPath, stagePath, String(W), String(H), platePath, ...(productless ? ['--empty'] : [])]);
     const plateBytes = readFileSync(platePath);
     const plateSha = sha(plateBytes);
     // the plate is an image DERIVED from the authorised photo: its clearance is the owner's record, bound to the plate's own bytes (refused otherwise)
     const clearance = deriveCandidateAuthorization({ authorization, source_asset_sha256: photoSha256, candidate_ref: `scene-plate://${plateSha}`, candidate_sha256: plateSha });
-    const baseRequest = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile });
+    const baseRequest = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile, productless, zone: productless ? { canvas: plate.canvas, box: plate.box } : null });
     let retried = false;
     // ROUND 0 is the authorised scene. A further round exists only when the owner's plan allows more image calls AND `regenerate` is on: it is a FRESH generation (another seed) judged
     // by exactly the same checks; no threshold is ever relaxed. The spend guard refuses any call the remaining budget cannot cover.
@@ -196,10 +208,18 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       if (rep.compose_meta) {
         try { rep.integration_zone = integrationZones(readFileSync(normPath), rep.compose_meta); if (rep.integration_zone.busy) rep.warnings.push('BUSY_INTEGRATION_ZONE'); } catch { rep.integration_zone = null; }
       }
+      if (productless && rep.pass) {
+        // ENVIRONMENT FIRST: the real product goes where the plate says; the scene must be CALM there (the calibrated structure measure of environment-suitability.js): an object, a hand or a prop in the zone refuses the variant
+        try {
+          const verdict = assessEnvironment({ environment: decodePng(readFileSync(normPath)), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h } });
+          rep.zone_suitability = { suitable: verdict.suitable, structure_share: verdict.measured.structure_share ?? null, limit: verdict.limit.max_structure_share };
+          if (!verdict.suitable) { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
+        } catch { rep.pass = false; rep.rejections.push('SCENE_NOT_MEASURABLE'); }
+      }
       reports.push({ variant: i + 1, provider_sha256: providerSha[i], path: normPath, ...rep });
     }
-    const summary = reports.map(({ variant, pass, rejections, warnings, alignment, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone, provider_sha256: psha }) => ({
-      variant, pass, rejections, warnings, provider_sha256: psha,
+    const summary = reports.map(({ variant, pass, rejections, warnings, alignment, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone, zone_suitability: zoneSuit, provider_sha256: psha }) => ({
+      variant, pass, rejections, warnings, provider_sha256: psha, ...(zoneSuit ? { zone_suitability: zoneSuit } : {}),
       alignment: alignment && { dx: alignment.dx, dy: alignment.dy, scale: alignment.scale, edge_ncc: alignment.edge_ncc }, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone,
     }));
     writeFileSync(join(dir, `${tag}scene_variants.json`), JSON.stringify({ request: { ...request, prompt_note: 'the provider prompt is built from this request by qwen-image-edit.js#buildProductEditPrompt' }, plate: { ...plate, sha256: plateSha }, model: result.model, negative_dropped: result.negative_dropped ?? [], request_id: result.request_id, cost_eur: result.cost_eur_estimated, variants: summary }, null, 1));
@@ -210,13 +230,13 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       throw Object.assign(new Error(`${SCENE_ERROR.NO_VARIANT_PASSED}: ${summary.map((v) => `v${v.variant} ${v.rejections.join('+')}`).join('; ')}`), { code: SCENE_ERROR.NO_VARIANT_PASSED, evidence: { variants: summary } });
     }
     // the best passing variant: the product where the model drew it, no ghost, then fewer realism warnings, then a measured contact shadow
-    const score = (r) => r.alignment.edge_ncc - (r.ghost?.share ?? 0) - 0.05 * r.warnings.length + (r.contact_shadow?.present ? 0.05 : 0);
+    const score = (r) => (productless ? -(r.zone_suitability?.structure_share ?? 1) : r.alignment.edge_ncc - (r.ghost?.share ?? 0) + (r.contact_shadow?.present ? 0.05 : 0)) - 0.05 * r.warnings.length;
     const chosen = passing.reduce((a, b) => (score(b) > score(a) ? b : a));
     copyFileSync(chosen.path, outPath); copyFileSync(`${chosen.path}.json`, `${outPath}.json`);
     const info = Object.freeze({
       resolution: [W, H], foreground_props: 0, render_backend: SCENE_BACKEND, model: result.model, request_id: result.request_id ?? null,
       image_sha256: chosen.provider_sha256, image_cost_eur: result.cost_eur_estimated ?? null, images_billed: outputs.length,
-      source_photo_transmitted: 'PLATE_DERIVED_FROM_THE_AUTHORISED_PHOTO', clearance_id: result.clearance_id ?? null, plate_sha256: plateSha,
+      source_photo_transmitted: productless ? 'NONE_EMPTY_FRAME_ONLY' : 'PLATE_DERIVED_FROM_THE_AUTHORISED_PHOTO', productless, clearance_id: result.clearance_id ?? null, plate_sha256: plateSha,
       chosen_variant: chosen.variant, variants: summary, reused_scene: false,
     });
     cache = { key, scenePath: chosen.path, info };

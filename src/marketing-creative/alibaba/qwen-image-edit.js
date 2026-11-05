@@ -44,7 +44,28 @@ const FIXED_CLAUSES = Object.freeze([
  */
 export const NEGATIVE_PROMPT_MAX_CHARS = 500;
 const PRODUCT_PROTECTION_NEGATIVES = Object.freeze(['distorted product', 'changed printed text', 'redrawn artwork', 'altered camera module', 'extra lens', 'missing lens', 'added text', 'watermark']);
+const ENVIRONMENT_NEGATIVES = Object.freeze(['product', 'electronic device', 'object in the reserved area', 'person', 'hand', 'text', 'watermark']);
+/** ENVIRONMENT FIRST: the reference image is an EMPTY neutral frame (no product pixel was sent); the model builds the environment, with a reserved clear area where Nordla's compositor puts the real product. */
+function buildEnvironmentPrompt(request) {
+  const reserved = request.product_role.trim().replace(/[.\s]+$/, '');
+  const prompt = [
+    'The referenced image is an empty neutral frame: build the photograph described below in exactly that frame and those proportions.',
+    `Scene: ${request.scene.trim().replace(/[.\s]+$/, '')}.`,
+    `Reserved area: ${reserved}. Keep that whole area, and the floor under it, calm, open and uncluttered. No object, prop, person, hand, plant or text is in it or overlaps it.`,
+    'Do not add any text, letters, numbers, prices, logos, labels, captions or watermarks anywhere in the image.',
+  ].join(' ');
+  const forbid = Array.isArray(request.forbid) ? request.forbid.filter((s) => typeof s === 'string' && s.trim()) : [];
+  const terms = [...new Set([...ENVIRONMENT_NEGATIVES, ...forbid].map((s) => s.trim().toLowerCase()))];
+  const kept = []; const dropped = []; let len = 0;
+  for (const term of terms) { const add = (kept.length ? 2 : 0) + term.length; if (len + add <= NEGATIVE_PROMPT_MAX_CHARS) { kept.push(term); len += add; } else dropped.push(term); }
+  return Object.freeze({ prompt, negative_prompt: kept.join(', '), negative_dropped: Object.freeze(dropped) });
+}
 export function buildProductEditPrompt(request) {
+  if (request?.kind === 'ENVIRONMENT') {
+    if (typeof request.scene !== 'string' || !request.scene.trim()) throw new TypeError('scene is required');
+    if (typeof request.product_role !== 'string' || !request.product_role.trim()) throw new TypeError('the reserved area (product_role) is required');
+    return buildEnvironmentPrompt(request);
+  }
   const list = (value, field) => {
     if (!Array.isArray(value) || value.length === 0 || !value.every((s) => typeof s === 'string' && s.trim())) throw new TypeError(`${field} must be a non-empty list of strings`);
     return value.map((s) => s.trim().replace(/[.\s]+$/, ''));

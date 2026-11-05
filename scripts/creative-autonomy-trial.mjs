@@ -134,7 +134,7 @@ const CODE = codeFingerprint();
 // Everything that decides what is sent and what it may cost is in the plan: image model, its GLOBAL scope, variants, size, the reference image, the 0.60 EUR ceiling.
 const SCENE_TRIAL = Object.freeze({
   max_spend_eur: 0.6, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
-  image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: 1 /* n = 1: the only n proven live; n = 3 was refused (Model.Unsupported, 2026-11-03) */, size: '1080*1350', reference_images: 1, sent: 'ONE_PLATE_DERIVED_FROM_THE_PHOTO (the cut-out product on a neutral grey canvas)' }),
+  image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: 2, size: '1080*1350', reference_images: 1, productless: true, sent: 'ONE_EMPTY_NEUTRAL_FRAME (ENVIRONMENT FIRST: no product pixel leaves the machine; the real product is composited locally, pixel for pixel, at the position Nordla decided)' }),
 });
 const products = [`${P.snap.product.id}${P.variant ? ` (variant ${P.variant})` : ''}`];
 const limits0 = ideation
@@ -343,7 +343,7 @@ const ports = ideation
   : connectProviders({ env, journal, budget, sourcePhotoBytes: photoBytes, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: limits.max_vision_calls_per_product });
 const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TRIAL_LIMITS.render.samples });
 const engines = scene
-  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_TRIAL.image.variants, maxImageCalls: SCENE_TRIAL.image.calls })
+  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_TRIAL.image.variants, maxImageCalls: SCENE_TRIAL.image.calls, productless: SCENE_TRIAL.image.productless === true })
   : local;
 const r = await runAutonomous({ mode: ideation ? 'IDEATION_ONLY' : 'FULL', produce: scene ? 'SELECTED' : 'ALL', maxRepairCalls: limits.max_repair_calls, reservedRepairs: limits.reserved_repairs ?? {}, repairsPerStage: limits.repairs_per_stage ?? {}, maxHeadlineCalls: limits.max_headline_calls ?? 0, input: inputFor(), ports, engines, workdir: join(outDir, productKey) });
 

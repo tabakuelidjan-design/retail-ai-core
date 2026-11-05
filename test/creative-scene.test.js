@@ -93,7 +93,7 @@ function simulatedProvider({ workdir, answer = ['good', 'moved', 'double'], plan
       const sent = Buffer.from(body.input.messages[0].content[0].image.split(',')[1], 'base64');
       assert.deepEqual(sent, readFileSync(platePath), 'the request carries exactly the plate (the authorised derived image), nothing else');
       const out = mkdtempSync(join(tmpdir(), 'scene-provider-'));
-      execFileSync(PY, [FIX, 'scenes', platePath, metaPath, out]);
+      execFileSync(PY, [FIX, JSON.parse(readFileSync(metaPath, 'utf8')).productless === true ? 'envs' : 'scenes', platePath, metaPath, out]);
       const urls = answer.map((name, i) => { const u = `https://dashscope-result-test.oss-eu-central-1.aliyuncs.com/scene/${i}-${name}.png`; files.set(u, readFileSync(join(out, `${name}.png`))); return u; });
       return { ok: true, status: 200, text: async () => JSON.stringify({ request_id: 'req-scene-sim-1', output: { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: urls.map((image) => ({ image })) } }] }, usage: { image_count: urls.length, width: 1080, height: 1350 } }) };
     }
@@ -281,7 +281,7 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   delete base.NORDLA_MEDIA_AUTHORIZATION_FILE; delete base.NORDLA_SCENE_MEDIA_AUTHORIZATION_FILE; delete base.NODE_OPTIONS;
   const planDir = join(out, 'plan');
   const plan = JSON.parse(execFileSync(process.execPath, ['--import', preload, script, '--plan', '--scene', '--out', planDir, '--product', 'gourde-noire', '--photo', photo.path], { env: base }).toString());
-  assert.equal(plan.limits.mode, 'SCENE_AROUND_PRODUCT'); assert.equal(plan.limits.image.scope, 'GLOBAL'); assert.equal(plan.limits.image.variants, 1);
+  assert.equal(plan.limits.mode, 'SCENE_AROUND_PRODUCT'); assert.equal(plan.limits.image.scope, 'GLOBAL'); assert.equal(plan.limits.image.variants, 2); assert.equal(plan.limits.image.productless, true, 'ENVIRONMENT FIRST: the real product is never sent');
   assert.equal(plan.preflight.find((c) => c.name.includes('critique visuel multimodal')).pass, true);
   // A GLOBAL text/vision scope cannot masquerade as an EU-only critic simply because the endpoint is Frankfurt.
   const badScopePlan = JSON.parse(execFileSync(process.execPath,
@@ -327,13 +327,13 @@ test('trial --execute --scene end to end against a fetch double: gates, free che
   const onImageEndpoint = okCalls.filter((c) => c.path === '/api/v1/services/aigc/multimodal-generation/generation');
   const probes = onImageEndpoint.filter((c) => c.n === 99); const edits = onImageEndpoint.filter((c) => c.n !== 99);
   assert.equal(probes.length, 1, 'ONE free invocation probe (invalid on purpose: n = 99, no image) before the lock'); assert.equal(probes[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com');
-  assert.equal(edits.length, 1); assert.equal(edits[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com'); assert.equal(edits[0].n, 1);
+  assert.equal(edits.length, 1); assert.equal(edits[0].host, 'ws-test-image-global.eu-central-1.maas.aliyuncs.com'); assert.equal(edits[0].n, 2);
   const props = JSON.parse(readFileSync(join(okDir, 'gourde-noire', 'propositions.json'), 'utf8'));
   assert.equal(props.length, 1); assert.equal(props[0].scene.chosen_variant, 1); assert.equal(props[0].technical_quality.product_fidelity.pass, true);
   assert.equal(props[0].creative_quality.state, 'CREATIVELY_SUFFICIENT_AWAITING_OWNER');
   assert.deepEqual(pngSize(readFileSync(props[0].image)), { w: 1080, h: 1350 });
   const result = JSON.parse(readFileSync(join(okDir, `${plan.plan_id}.result.json`), 'utf8'));
-  assert.ok(result.money.CEILING_ledger.settled_eur <= 0.5); assert.equal(result.money.CEILING_ledger.images, 1);
+  assert.ok(result.money.CEILING_ledger.settled_eur <= 0.5); assert.equal(result.money.CEILING_ledger.images, 2);
   assert.ok(existsSync(join(okDir, 'gourde-noire', 'RAPPORT.md')));
   const journal = readFileSync(join(okDir, `${plan.plan_id}.calls.jsonl`), 'utf8');
   assert.ok(!journal.includes('sk-test') && !journal.includes('base64'), 'no key, no image bytes in the journal');
@@ -965,4 +965,68 @@ test('2026-11-05 failure, the SECOND repair ALSO fails: the run stops safely at 
   assert.equal(r.trace.filter((t) => t.step === 'STAGE_REPAIR').length, 2, 'exactly two repairs');
   assert.equal(s.port.calls.filter((c) => c === 'STAGE').length, 3, '1 stage call + 2 repairs, never a third');
   assert.equal(s.provider.posts.length, 0); assert.equal(s.budget.snapshot().images, 0); assert.equal(s.budget.snapshot().reserved_eur, 0);
+});
+
+// ---- ENVIRONMENT FIRST (V1 product-fidelity fix, 2026-11-05): the model never sees the product; Nordla composites the authentic pixels at the position the STAGE decided
+import { buildProductEditPrompt as __buildPrompt } from '../src/marketing-creative/alibaba/qwen-image-edit.js';
+const envScene = async ({ answer = ['clean', 'occupied'], stageOver = {}, artOver } = {}) => {
+  const s = setup({ variants: 2, answer, stageOver, ...(artOver ? { artOver } : {}), sceneOpts: { productless: true } });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+  return { s, r };
+};
+
+test('ENVIRONMENT FIRST: the plate has NO product pixel (a flat neutral frame) and the same geometry as the plate with the product', SLOW, () => {
+  const photo = syntheticPhoto(); const d = mkdtempSync(join(tmpdir(), 'scene-empty-'));
+  execFileSync(PY, [join(ROOT, 'scripts/creative-autonomy/examine_product.py'), photo.path, d]);
+  const stage = stageAnswer({ visual_metaphor: 'x' }); writeFileSync(join(d, 'stage.json'), JSON.stringify(stage));
+  const args = (out, extra = []) => [join(ROOT, 'scripts/creative-autonomy/scene_plate.py'), join(d, 'examen.json'), join(d, 'produit_rgba.png'), join(d, 'stage.json'), '1080', '1350', join(d, out), ...extra];
+  const full = JSON.parse(execFileSync(PY, args('plate_full.png')).toString()); const empty = JSON.parse(execFileSync(PY, args('plate_empty.png', ['--empty'])).toString());
+  assert.deepEqual([empty.bottom_front, empty.top_front, empty.box], [full.bottom_front, full.top_front, full.box], 'the reserved area is exactly where the product would have been');
+  assert.equal(empty.productless, true); assert.equal(full.productless, undefined);
+  const flat = execFileSync(PY, ['-c', `import sys,numpy as np
+from PIL import Image
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB'));print(int(a.min()),int(a.max()))`, join(d, 'plate_empty.png')]).toString().trim();
+  assert.equal(flat, `${empty.plate_grey} ${empty.plate_grey}`, 'every pixel of the frame sent to the provider is the same neutral grey: no product pixel');
+});
+
+test('ENVIRONMENT FIRST: the provider prompt asks for an environment with a clear reserved area, never "keep the real product", and carries no product', () => {
+  const req = buildSceneRequest({ concept: CONCEPTS[0], artDirection: JSON.parse(JSON.stringify({ atmosphere: 'calm', material_language: 'concrete', lighting_intent: 'window light', depth_model: 'LAYERED_DEPTH', negative_space_strategy: 'SURROUNDING_REST', narrative_elements: [{ element: 'a worn concrete step', reason: 'x', zone: 'FOREGROUND' }, { element: 'a hand reaching toward the cable', reason: 'x', zone: 'MIDGROUND' }], realism: 'PHOTOREALISTIC', forbidden_decorative_noise: [] })),
+    stage: { camera: { height: 'PRODUCT_CENTER', framing: 'MEDIUM', product_position: 'LEFT_THIRD' }, key_light: { side: 'LEFT', temperature: 'COOL' }, backdrop: 'WALL_AND_FLOOR', backdrop_tone: 'CHARCOAL', floor_finish: 'MATTE' }, width: 1080, height: 1350, n: 2, productless: true,
+    zone: { canvas: [1080, 1350], box: { x0: 150, y0: 689, w: 330, h: 445 } } });
+  assert.equal(req.kind, 'ENVIRONMENT'); assert.equal(req.execution.product_in_reference, false);
+  const { prompt, negative_prompt: negative } = __buildPrompt(req);
+  assert.match(prompt, /empty neutral frame/); assert.match(prompt, /Reserved area: an empty area of the floor where an object will stand later, between 14% and 44% of the frame width/);
+  assert.doesNotMatch(prompt, /real product|keep the real/i); assert.doesNotMatch(prompt, /reaching toward the cable/, 'a narrative element with a hand is never sent');
+  assert.deepEqual(req.execution.people_or_hands_withheld, ['a hand reaching toward the cable'], 'V1: no hand touches or crowds the product; the withheld element is recorded');
+  assert.match(negative, /hand/); assert.match(negative, /product/);
+});
+
+test('ENVIRONMENT FIRST end to end: the model draws a room (no product), the calm one is chosen, the AUTHENTIC pixels are composited at the decided place and survive unchanged, with a contact shadow', SLOW, async () => {
+  const { s, r } = await envScene();
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  assert.equal(s.provider.posts.length, 1); const { body } = s.provider.posts[0];
+  assert.equal(body.parameters.n, 2);
+  const sent = Buffer.from(body.input.messages[0].content[0].image.split(',')[1], 'base64');
+  const pixels = execFileSync(PY, ['-c', `import sys,io,numpy as np
+from PIL import Image
+a=np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGB'));print(int(a.min()),int(a.max()))`], { input: sent }).toString().trim().split(' ');
+  assert.equal(pixels[0], pixels[1], 'the frame sent to the provider is flat: not one product pixel');
+  assert.doesNotMatch(body.input.messages[0].content[1].text, /real product/i);
+  const sc = r.proposals[0].scene;
+  assert.equal(sc.chosen_variant, 1); assert.deepEqual(sc.variants.map((v) => v.pass), [true, false]);
+  assert.ok(sc.variants[1].rejections.includes('PRODUCT_ZONE_NOT_EMPTY'), JSON.stringify(sc.variants[1]));
+  assert.deepEqual([sc.variants[0].alignment.dx, sc.variants[0].alignment.dy, sc.variants[0].alignment.scale], [0, 0, 1], 'no search: the product goes exactly where Nordla decided');
+  // THE PIXEL PROOF: the authentic product pixels of the finished image equal the photo's, at the plate geometry
+  const tq = r.proposals[0].technical_quality;
+  assert.equal(tq.product_fidelity.pass, true, JSON.stringify(tq)); assert.ok(tq.product_fidelity.max_level_difference_after_removing_layers <= 2);
+  assert.equal(r.proposals[0].scene.source_photo_transmitted ?? 'NONE_EMPTY_FRAME_ONLY', 'NONE_EMPTY_FRAME_ONLY');
+  assert.deepEqual(pngSize(readFileSync(r.proposals[0].image)), { w: 1080, h: 1350 });
+  const snap = s.budget.snapshot(); assert.equal(snap.images, 2); assert.ok(Math.abs(snap.settled_eur - (2 * ALIBABA_PRICE_USD.image_1k + ALIBABA_PRICE_USD.image_input)) < 1e-9, JSON.stringify(snap));
+  assert.equal(r.published, false);
+});
+
+test('ENVIRONMENT FIRST: when every room has an object in the reserved area, the run stops safely (nothing composited over clutter, no second paid call)', SLOW, async () => {
+  const { s, r } = await envScene({ answer: ['occupied', 'occupied'] });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.match(String(r.error?.message ?? r.error?.reason ?? ''), /NO_VARIANT_PASSED|PRODUCT_ZONE_NOT_EMPTY/);
+  assert.equal(s.provider.posts.length, 1, 'ONE paid call, never another');
 });
