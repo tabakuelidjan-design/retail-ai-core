@@ -28,7 +28,7 @@ L.push(`# Rapport d'essai Nordla : ${trace.mode === 'IDEATION_ONLY' ? 'IDÉATION
 L.push('', `- Plan : \`${planId ?? 'inconnu'}\` · statut : **${trace.status}** · moteur texte : ${trace.engines.text} · images envoyées : ${sceneRun ? `${imageEdits.filter((e) => e.event === 'RESERVED').length} plaque (le produit détouré de la photo, sur fond gris), à ${plan.limits.image.model}, périmètre ${plan.limits.image.scope}` : 0}`);
 if (plan) L.push(`- Objectif donné à Nordla : « ${plan.objective} »`, `- Modèle : ${plan.model}, périmètre ${plan.scope}, ${plan.region}`);
 L.push('- Tout le texte entre guillemets ou en citation vient du modèle, tel quel. Rien n\'a été réécrit.');
-if (trace.error) L.push('', `> Arrêt : **${trace.status}** à l'étape ${trace.stopped_at?.step ?? '?'}${trace.stopped_at?.concept_id ? ` (\`${trace.stopped_at.concept_id}\`)` : ''} : ${trace.error.code ?? ''}${trace.error.field ? ` sur \`${trace.error.field}\`` : ''}. ${q(trace.error.message)}`, '> Les sections ci-dessous présentent ce qui a réellement été obtenu avant l\'arrêt, rien d\'autre.');
+if (trace.error) L.push('', `> Arrêt : **${trace.status}** à l'étape ${trace.stopped_at?.step ?? '?'}${trace.stopped_at?.concept_id ? ` (\`${trace.stopped_at.concept_id}\`)` : ''} : ${trace.error.code ?? ''}${trace.error.field ? ` sur \`${trace.error.field}\`` : ''}. ${q(trace.error.message)}${trace.error.network ? ` · cause réseau : ${Object.entries(trace.error.network).map(([k, v]) => `${k}=${v}`).join(', ')}` : ''}`, '> Les sections ci-dessous présentent ce qui a réellement été obtenu avant l\'arrêt, rien d\'autre.');
 
 L.push('', '## 1. Les trois concepts imaginés par Nordla');
 for (const [i, c] of (trace.concepts ?? []).entries()) {

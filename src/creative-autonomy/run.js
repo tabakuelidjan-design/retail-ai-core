@@ -619,7 +619,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     const stoppedAt = [...trace].reverse().find((t) => t.outcome === 'ERROR');
     return finish(RUN_STATUS.STOPPED_ERROR, {
       mode, ...progress, stopped_at: stoppedAt ? { step: stoppedAt.step, concept_id: stoppedAt.concept_id ?? null } : null,
-      error: { code: error.code ?? null, field: error.field ?? null, message: String(error.message).slice(0, 300) },
+      error: { code: error.code ?? null, field: error.field ?? null, message: String(error.message).slice(0, 300), ...(error.detail?.network ? { network: error.detail.network } : {}) },
       asset_usable: assetUsable, exam, brain_calls_dir: brainDir,
     });
   }

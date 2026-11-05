@@ -123,7 +123,7 @@ const RESERVED_REPAIRS = scene ? { STAGE: 1 } : {};
 const REPAIRS_PER_STAGE = scene ? { STAGE: 2 } : {};
 // ATTEMPT COUNTER of the scene plan, part of the plan id: a lock is never released, so a run that ended WITHOUT any provider answer (2026-11-05: the first text call died on the connection after
 // 63 s, nothing billed) needs a new plan id. Raising this number is the honest, visible way to ask for it; it changes nothing else (no budget, cap, rule or safeguard).
-const SCENE_ATTEMPT = 2;
+const SCENE_ATTEMPT = 3; // 2: the first text call died on the connection (63 s); 3: the selection call died on the connection (102 s). Neither reached an image; each used its lock.
 // max_headline_calls: dedicated headline calls (tiny: own 400-token output cap, priced as such, NOT part of the shared repair pool), used only when the model's headline and all its alternatives break the
 // hard rules (60 characters, 8 words, ...). Nordla only CHOOSES among the model's own candidates; part of what the owner authorises; 0 = none.
 const MAX_HEADLINE_CALLS = 1; // one (the scene plan's provable worst case would still fit the 0.60 EUR ceiling with two: the owner may ask for it)

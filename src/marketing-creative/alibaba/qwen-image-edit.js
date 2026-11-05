@@ -227,10 +227,10 @@ export async function editProductImage({
     });
   } catch (caught) {
     // a provider error already carries no credential; any other error (a fetch implementation may quote a header) is redacted before it leaves
-    const error = caught instanceof AlibabaProviderError ? caught : Object.assign(new Error(redactCredentials(caught?.message, config.apiKey)), { name: caught?.name ?? 'Error', code: caught?.code ?? null, requestId: caught?.requestId ?? null, status: caught?.status ?? null, transient: caught?.transient ?? null });
+    const error = caught instanceof AlibabaProviderError ? caught : Object.assign(new Error(redactCredentials(caught?.message, config.apiKey)), { name: caught?.name ?? 'Error', code: caught?.code ?? null, network: caught?.network ?? null, requestId: caught?.requestId ?? null, status: caught?.status ?? null, transient: caught?.transient ?? null });
     budget.hold(reservation);
     await journal?.append({
-      ...base, event: 'FAILED', status: 'FAILED', request_id: error?.requestId ?? null, estimated_cost_eur: reservation.reserved_eur, reason: error?.code ?? 'REQUEST_FAILED',
+      ...base, event: 'FAILED', status: 'FAILED', request_id: error?.requestId ?? null, estimated_cost_eur: reservation.reserved_eur, reason: error?.code ?? 'REQUEST_FAILED', ...(error?.network ? { network: error.network } : {}),
     });
     throw error;
   }
