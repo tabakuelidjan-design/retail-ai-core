@@ -220,8 +220,8 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       if (productless && rep.pass) {
         // ENVIRONMENT FIRST: the real product goes where the plate says; the scene must be CALM there (the calibrated structure measure of environment-suitability.js): an object, a hand or a prop in the zone refuses the variant
         try {
-          const verdict = assessEnvironment({ environment: decodePng(readFileSync(normPath)), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h } });
-          rep.zone_suitability = { suitable: verdict.suitable, structure_share: verdict.measured.structure_share ?? null, limit: verdict.limit.max_structure_share };
+          const verdict = assessEnvironment({ environment: decodePng(readFileSync(normPath)), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, ignoreHorizon: true });
+          rep.zone_suitability = { suitable: verdict.suitable, structure_share: verdict.measured.structure_share ?? null, structure_share_raw: verdict.measured.structure_share_raw ?? null, horizon_blocks_removed: verdict.measured.horizon_blocks_removed ?? 0, limit: verdict.limit.max_structure_share };
           if (!verdict.suitable) { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
         } catch { rep.pass = false; rep.rejections.push('SCENE_NOT_MEASURABLE'); }
       }

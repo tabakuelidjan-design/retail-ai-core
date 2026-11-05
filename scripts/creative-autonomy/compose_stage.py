@@ -27,7 +27,7 @@ arr = np.asarray(prod).astype(np.float32) / 255
 prem = np.dstack([arr[..., :3] * arr[..., 3:4], arr[..., 3:4]])
 pr = np.asarray(Image.fromarray((prem * 255).round().astype(np.uint8), 'RGBA').resize((tw, th), Image.LANCZOS)).astype(np.float32) / 255
 x0 = round(bx - tw / 2); y0 = round(by - th)
-a = np.clip(pr[..., 3:4], 0, 1); src_c = pr[..., :3]
+a = np.clip(pr[..., 3:4], 0, 1); src_c = np.minimum(np.clip(pr[..., :3], 0, 1), a)  # Lanczos rings: premultiplied colour can never exceed the coverage (that overshoot printed white dots along dark edges)
 
 # couches de lumière (séparées, bornées)
 dark = stage['backdrop_tone'] in ('DEEP_BLACK', 'CHARCOAL', 'BRAND_NAVY')
@@ -49,7 +49,9 @@ if info.get('slit_y') is not None:
 
 base = beauty.copy()
 yy_, xx_ = np.mgrid[0:H, 0:W].astype(np.float32)
-ell = ((xx_ - bx) / (tw * 0.62)) ** 2 + ((yy_ - by) / (th * 0.018)) ** 2
+gc = exam.get('ground_contact')  # a hanging cable must not pull the shadow down: it sits where the BODY touches the floor
+sx, sy, sw_ = (x0 + gc['x'] * tw, y0 + gc['y'] * th, max(gc['w'], 0.2) * tw / 0.62 * 0.78) if gc else (bx, by, tw)
+ell = ((xx_ - sx) / (sw_ * 0.62)) ** 2 + ((yy_ - sy) / (th * 0.018)) ** 2
 if info.get('contact_shadow', True):  # l'ombre synthétique n'est posée que si la scène n'a pas la sienne
     base *= (1 - np.exp(-ell * 2.2) * 0.8)[..., None]
 cx0, cy0 = max(x0, 0), max(y0, 0); cx1, cy1 = min(x0 + tw, W), min(y0 + th, H)
