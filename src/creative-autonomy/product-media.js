@@ -331,7 +331,7 @@ export const SCENE_PROCESSING = Object.freeze({ operation: 'IMAGE_EDIT', purpose
  */
 export async function runAutonomousWithShopifyMedia({
   shopify, request, objective, brand, format, workdir, ledger, policyId, providers, runCeilingEur, runId,
-  fetchImpl = fetch, decode = imageDecodes, run = runAutonomous, now = () => new Date(), mirror = null, nonProduction = false, ports, engines,
+  fetchImpl = fetch, decode = imageDecodes, run = runAutonomous, now = () => new Date(), mirror = null, nonProduction = false, ports, engines, staged: preStaged = null,
 }) {
   if (ports !== undefined || engines !== undefined) throw new TypeError('preconstructed ports/engines are refused: pass providers.portsFor / providers.enginesFor');
   if (typeof providers?.portsFor !== 'function' || typeof providers?.enginesFor !== 'function') throw new TypeError('providers.portsFor and providers.enginesFor are required');
@@ -339,7 +339,8 @@ export async function runAutonomousWithShopifyMedia({
   if (ledger.durable !== true && nonProduction !== true) throw new CreativeMediaError(MEDIA_ERROR.LEDGER_NOT_DURABLE, 'a non-durable ledger can only serve a declared non-production run');
   if (typeof runId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$/.test(runId)) throw new TypeError('a stable runId is required (idempotency key of the reservation)');
   if (!(runCeilingEur > 0)) throw new TypeError('runCeilingEur must be > 0');
-  const staged = await stageVerifiedShopifyMedia({ shopify, request, workdir, fetchImpl, decode, now });
+  // `preStaged` (LIVE_LOCAL only, handed in by the hub): the administrator's own uploaded photo, already validated and staged by uploaded-media.js; every later guard is the same
+  const staged = preStaged ?? await stageVerifiedShopifyMedia({ shopify, request, workdir, fetchImpl, decode, now });
   const at = now();
   // 3 the policy IN FORCE for this tenant, as accepted in the durable ledger
   const accepted = await ledger.currentPolicy({ merchantId: request.merchantId, policyId });

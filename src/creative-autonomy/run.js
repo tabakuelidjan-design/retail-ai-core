@@ -381,7 +381,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   }).then((v) => v);
   briefNote = commercialBriefNote(brief.public_facts);
   const factsPath = join(workdir, 'faits.json');
-  writeFileSync(factsPath, JSON.stringify({ product_title: facts.product_title, variant: facts.variant, price: facts.price, merchant: input.merchant ?? profile.merchant_display ?? null, personalisation_offered: facts.personalisation_offered, source: facts.source }, null, 1));
+  writeFileSync(factsPath, JSON.stringify({ product_title: facts.product_title, variant: facts.variant, price: facts.price, features: facts.features ?? [], merchant: input.merchant ?? profile.merchant_display ?? null, personalisation_offered: facts.personalisation_offered, source: facts.source }, null, 1));
   if (trace.at(-1).outcome !== 'PROCEED') return finish(RUN_STATUS.STOPPED_BRIEF_INCOMPLETE);
 
   // 2 EXAMINE

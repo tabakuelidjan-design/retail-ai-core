@@ -27,11 +27,13 @@ const api = async (path, body) => {
   return j;
 };
 
-const state = { status: null, products: [], productId: null, variantId: null, objective: 'Faire découvrir ce produit aux clients de la boutique, pour une publication Instagram.',
+const state = { source: 'catalog', upload: null, uploadForm: { title: '', price: '', variant: '', features: '' }, uploadBusy: false, status: null, products: [], productId: null, variantId: null, objective: 'Faire découvrir ce produit aux clients de la boutique, pour une publication Instagram.',
   creations: [], currentId: null, revising: false, revisionNote: '', error: null, busy: false, needLogin: false, loginError: '' };
-const STATUS_LABEL = { RUNNING: 'Création en cours…', READY: 'Résultat prêt', REFUSED: 'Création refusée', NO_RESULT: 'Aucun résultat retenu', FAILED: 'Échec' };
+const STATUS_LABEL = { AWAITING_AUTHORIZATION: 'En attente de votre autorisation', AWAITING_IMAGE_AUTHORIZATION: 'Concept prêt — autorisation de l’image', CANCELLED: 'Annulé', RUNNING: 'Création en cours…', READY: 'Résultat prêt', REFUSED: 'Création refusée', NO_RESULT: 'Aucun résultat retenu', FAILED: 'Échec' };
+const isLive = () => state.status?.live_local === true;
 const DECISION_LABEL = { ACCEPTED: 'Accepté — non publié', REVISION_REQUESTED: 'Révision demandée', REJECTED: 'Rejeté' };
-const REFUSAL = { NO_VERIFIED_SOURCE_IMAGE: 'Nordla n’a trouvé aucune photo vérifiée liée à cette variante. Aucun visuel n’est créé : ajoutez une photo de cette variante dans le catalogue.',
+const REFUSAL = { NO_VERIFIED_SOURCE_IMAGE: 'Nordla n’a trouvé aucune photo vérifiée liée à cette variante. Aucun visuel n’est créé : ajoutez une photo de cette variante dans le catalogue, ou importez votre propre photo (onglet « Importer une photo »).',
+  CANCELLED_BY_ADMIN: 'Création annulée par vous.', SPEND_NOT_RESERVED: 'La dépense n’a pas pu être réservée (plafond mensuel ou par tentative).',
   PROCESSING_NOT_AUTHORIZED: 'La règle de traitement des photos de cette boutique n’est pas en vigueur.', PROVIDER_CALL_REFUSED: 'Les fournisseurs réels sont bloqués (NDR-D02).' };
 const refusalText = (e) => { const k = Object.keys(REFUSAL).find((x) => String(e?.reason ?? '').includes(x) || e?.code === x); return k ? REFUSAL[k] : `${e?.code ?? ''} ${e?.reason ?? ''}`.trim(); };
 
@@ -51,10 +53,35 @@ function poll() {
   }, 1000);
 }
 
+const fileToBase64 = (file) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] ?? ''); r.onerror = () => reject(new Error('lecture impossible')); r.readAsDataURL(file); });
+async function importPhoto() {
+  const input = document.getElementById('cr-file'); const file = input?.files?.[0];
+  if (!file) { state.error = 'Choisissez une photo.'; return render(); }
+  state.error = null; state.uploadBusy = true; render();
+  try {
+    const f = state.uploadForm;
+    const r = await api('/api/creator/uploads', { data_base64: await fileToBase64(file), title: f.title, price: f.price, variant: f.variant, features: f.features.split(',').map((x) => x.trim()).filter(Boolean) });
+    state.upload = r;
+  } catch (e) { state.error = e.body?.error?.reason || e.code || e.message; }
+  state.uploadBusy = false; render();
+}
+async function authorize(phase, ceiling) {
+  const c = current(); if (!c) return;
+  state.error = null; state.busy = true; render();
+  try { upsert(await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase, ceiling_eur: ceiling })); } catch (e) { state.error = e.code || e.message; }
+  state.busy = false; render(); poll();
+}
+async function cancelCreation() {
+  const c = current(); if (!c) return;
+  state.busy = true; render();
+  try { upsert(await api(`/api/creator/creations/${c.creation_id}/cancel`, {})); } catch (e) { state.error = e.code || e.message; }
+  state.busy = false; render(); poll();
+}
 async function create() {
   state.error = null; state.busy = true; render();
   try {
-    const c = await api('/api/creator/creations', { product_id: state.productId, variant_id: state.variantId, objective: state.objective });
+    const body = state.source === 'upload' && state.upload ? { upload_id: state.upload.upload_id, objective: state.objective } : { product_id: state.productId, variant_id: state.variantId, objective: state.objective };
+    const c = await api('/api/creator/creations', body);
     upsert(c); state.currentId = c.creation_id; state.revising = false;
   } catch (e) { state.error = e.code || e.message; }
   state.busy = false; render(); poll();
@@ -109,6 +136,25 @@ const VERIF = (v) => {
   return h('p', { class: `cr-verif cr-verif-${String(v.outcome).toLowerCase()}`, role: 'status' }, text, unreq ? h('span', { class: 'cr-small' }, ` Modifié sans être demandé : ${unreq}.`) : null);
 };
 
+const eur2 = (x) => `${(Math.round(Number(x ?? 0) * 1000) / 1000).toFixed(3).replace(/0$/, '').replace('.', ',')} €`;
+function spendLine(c) { return c.spend ? h('p', { class: 'cr-small cr-spend', role: 'status' }, `Dépensé jusqu’ici : ${eur2(c.spend.spent_eur)} sur un plafond de ${eur2(c.spend.attempt_cap_eur)} pour toute la tentative.`) : null; }
+function estimateBox(c) {
+  const e = c.estimate; if (!e) return null;
+  const isImage = e.phase === 'IMAGE';
+  return h('div', { class: 'cr-plan cr-estimate', role: 'note' },
+    isImage && c.concept ? h('div', { class: 'cr-concept' },
+      h('strong', null, 'Concept proposé'),
+      c.concept.central_idea ? h('p', null, c.concept.central_idea) : null,
+      c.concept.story ? h('p', { class: 'cr-small' }, c.concept.story) : null,
+      c.concept.atmosphere ? h('p', { class: 'cr-small' }, `Ambiance : ${c.concept.atmosphere}`) : null,
+      c.concept.headline ? h('p', null, h('strong', null, 'Titre : '), `« ${c.concept.headline} »`) : null) : null,
+    h('p', null, h('strong', null, `Phase payante : ${e.label}`)),
+    h('p', { class: 'cr-small' }, `Coût attendu ≈ ${eur2(e.expected_eur)} · plafond de cette phase ${eur2(e.max_eur)} · plafond de toute la tentative ${eur2(e.attempt_cap_eur)}${e.spent_eur ? ` · déjà dépensé ${eur2(e.spent_eur)}` : ''}. Le fournisseur facture ; la dépense réelle est vérifiée dans la console du fournisseur.`),
+    h('div', { class: 'cr-actions' },
+      h('button', { id: `cr-authorize-${e.phase.toLowerCase()}`, type: 'button', class: 'btn-primary-sm', disabled: state.busy, on: { click: () => authorize(e.phase, e.max_eur) } }, `Autoriser jusqu’à ${eur2(e.max_eur)}`),
+      h('button', { id: 'cr-cancel', type: 'button', class: 'btn-text', disabled: state.busy, on: { click: cancelCreation } }, 'Annuler sans dépense supplémentaire')));
+}
+
 // ---------- view ----------
 function sidebar() {
   return h('nav', { class: 'sidebar', 'aria-label': 'Navigation' },
@@ -117,16 +163,39 @@ function sidebar() {
 }
 function banner() {
   const s = state.status;
+  if (s?.live_local) return h('div', { class: 'cr-banner cr-banner-live', role: 'note' },
+    s.simulated_providers ? h('strong', { class: 'cr-demo-label' }, 'SIMULATION — fournisseurs simulés, aucune dépense réelle. ') : null,
+    h('strong', null, s.simulated_providers ? 'Mode réel local (parcours identique).' : 'MODE RÉEL LOCAL — dépenses réelles.'),
+    ` Cet écran n’est accessible que depuis cet ordinateur. Chaque phase payante est affichée et doit être autorisée par vous avant de démarrer ; le plafond de ${String(s.caps.attempt_eur).replace('.', ',')} € couvre toute la tentative (concept, image et contrôles). Rien n’est publié automatiquement.`,
+    s?.tenant ? h('span', { class: 'cr-tenant' }, ` Boutique : ${s.tenant}.`) : null);
   return h('div', { class: 'cr-banner', role: 'note' },
     s?.demo ? h('strong', { class: 'cr-demo-label' }, 'DÉMO — aucune image réelle.') : null,
     h('strong', null, s?.demo ? ' Démonstration simulée.' : 'Démonstration simulée.'),
     ' Les images sont produites par la vraie chaîne Nordla avec des fournisseurs simulés : ce ne sont pas des images générées par un fournisseur réel. Aucun appel payant, rien n’est publié.',
     s?.tenant ? h('span', { class: 'cr-tenant' }, ` Boutique : ${s.tenant}.`) : null);
 }
+function uploadCard() {
+  const f = state.uploadForm; const set = (k) => (e) => { state.uploadForm[k] = e.target.value; };
+  return h('div', { class: 'cr-upload' },
+    h('label', { class: 'cr-label', for: 'cr-file' }, 'Photo du produit (PNG, JPEG ou WebP, fond uni de préférence)'),
+    h('input', { id: 'cr-file', type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'cr-text' }),
+    h('label', { class: 'cr-label', for: 'cr-up-title' }, 'Nom du produit (affiché sur l’annonce)'), h('input', { id: 'cr-up-title', class: 'cr-text', type: 'text', maxlength: '120', value: f.title, on: { input: set('title') } }),
+    h('label', { class: 'cr-label', for: 'cr-up-price' }, 'Prix en euros'), h('input', { id: 'cr-up-price', class: 'cr-text', type: 'text', inputmode: 'decimal', maxlength: '12', value: f.price, on: { input: set('price') } }),
+    h('label', { class: 'cr-label', for: 'cr-up-variant' }, 'Variante (facultatif, ex. Noir)'), h('input', { id: 'cr-up-variant', class: 'cr-text', type: 'text', maxlength: '60', value: f.variant, on: { input: set('variant') } }),
+    h('label', { class: 'cr-label', for: 'cr-up-features' }, 'Caractéristiques à afficher (facultatif, séparées par des virgules, 3 maximum, vérifiées par vous)'), h('input', { id: 'cr-up-features', class: 'cr-text', type: 'text', maxlength: '160', value: f.features, on: { input: set('features') } }),
+    h('div', { class: 'cr-actions' }, h('button', { id: 'cr-import', type: 'button', class: 'btn-ghost', disabled: state.uploadBusy, on: { click: importPhoto } }, state.uploadBusy ? 'Import…' : 'Importer la photo')),
+    state.upload ? h('p', { class: 'cr-hint', role: 'status' }, `Photo importée : ${state.upload.title} (${state.upload.width_px}×${state.upload.height_px}, empreinte ${state.upload.sha256_prefix}…). Elle n’est envoyée à aucun fournisseur avant votre autorisation.`) : null);
+}
+function sourceTabs() {
+  if (!isLive()) return null;
+  const tab = (id, label) => h('button', { type: 'button', id: `cr-src-${id}`, role: 'tab', 'aria-selected': state.source === id ? 'true' : 'false', class: `cr-variant${state.source === id ? ' on' : ''}`, on: { click: () => { state.source = id; render(); } } }, label);
+  return h('div', { class: 'cr-variants', role: 'tablist', 'aria-label': 'Source de la photo' }, tab('catalog', 'Catalogue Shopify'), tab('upload', 'Importer une photo'));
+}
 function productCard() {
   const p = product();
+  if (isLive() && state.source === 'upload') return h('section', { class: 'ex-card cr-card' }, h('h3', { class: 'cr-step' }, h('span', { class: 'cr-num' }, '1'), 'Produit'), sourceTabs(), uploadCard());
   return h('section', { class: 'ex-card cr-card' },
-    h('h3', { class: 'cr-step' }, h('span', { class: 'cr-num' }, '1'), 'Produit'),
+    h('h3', { class: 'cr-step' }, h('span', { class: 'cr-num' }, '1'), 'Produit'), sourceTabs(),
     h('label', { class: 'cr-label', for: 'cr-product' }, 'Produit du catalogue'),
     h('select', { id: 'cr-product', class: 'cr-select', on: { change: (e) => { state.productId = e.target.value || null; state.variantId = null; render(); } } },
       h('option', { value: '' }, 'Choisir un produit…'),
@@ -140,12 +209,13 @@ function productCard() {
       variant() ? h('p', { class: 'cr-hint' }, 'Nordla récupère automatiquement la photo de cette variante dans le catalogue.') : null) : null);
 }
 function requestCard() {
-  const ready = !!variant() && state.objective.trim() && !state.busy;
+  const hasSource = isLive() && state.source === 'upload' ? !!state.upload : !!variant();
+  const ready = hasSource && state.objective.trim() && !state.busy;
   return h('section', { class: 'ex-card cr-card' },
     h('h3', { class: 'cr-step' }, h('span', { class: 'cr-num' }, '2'), 'Demande'),
     h('label', { class: 'cr-label', for: 'cr-objective' }, 'Objectif du visuel'),
-    h('textarea', { id: 'cr-objective', class: 'cr-text', rows: '3', maxlength: '500', on: { input: (e) => { state.objective = e.target.value; const b = document.getElementById('cr-create'); if (b) b.disabled = !(variant() && state.objective.trim()); } } }, state.objective),
-    h('div', { class: 'cr-actions' }, h('button', { id: 'cr-create', type: 'button', class: 'btn-ghost', disabled: !ready, on: { click: create } }, 'Créer le visuel')));
+    h('textarea', { id: 'cr-objective', class: 'cr-text', rows: '3', maxlength: '500', on: { input: (e) => { state.objective = e.target.value; const b = document.getElementById('cr-create'); if (b) b.disabled = !((isLive() && state.source === 'upload' ? state.upload : variant()) && state.objective.trim()); } } }, state.objective),
+    h('div', { class: 'cr-actions' }, h('button', { id: 'cr-create', type: 'button', class: 'btn-ghost', disabled: !ready, on: { click: create } }, isLive() ? 'Préparer la création (aucune dépense)' : 'Créer le visuel')));
 }
 function resultCard() {
   const c = current();
@@ -155,12 +225,14 @@ function resultCard() {
     h('span', { class: `ex-chip cr-status cr-st-${c.status.toLowerCase()}` }, c.decision ? DECISION_LABEL[c.decision.decision] : STATUS_LABEL[c.status]));
   const meta = h('p', { class: 'cr-meta' }, `${c.product.title} — ${c.variant.title}`, c.revision_of ? ` · révision de ${c.revision_of}` : '', c.revision_note ? ` · « ${c.revision_note} »` : '');
   let body;
-  if (c.status === 'RUNNING') body = h('div', { class: 'cr-running', role: 'status' }, h('span', { class: 'cr-spinner', 'aria-hidden': 'true' }), 'Nordla crée le visuel : photo du catalogue, concept, scène, contrôles techniques…');
+  if (c.status === 'AWAITING_AUTHORIZATION' || c.status === 'AWAITING_IMAGE_AUTHORIZATION') body = h('div', null, estimateBox(c), spendLine(c));
+  else if (c.status === 'RUNNING') body = h('div', null, h('div', { class: 'cr-running', role: 'status' }, h('span', { class: 'cr-spinner', 'aria-hidden': 'true' }), 'Nordla crée le visuel : photo, concept, scène, contrôles techniques…'), spendLine(c));
   else if (c.status === 'READY') body = h('div', null,
     h('div', { class: 'cr-images' }, c.result.images.map((src, i) => h('figure', { class: c.demo ? 'cr-figure cr-demo' : 'cr-figure' },
       h('img', { src, alt: `Visuel ${i + 1} — ${c.product.title} ${c.variant.title}`, class: 'cr-img' }),
-      h('figcaption', { class: 'cr-caption' }, h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULÉ'), ' Image de démonstration (fournisseur simulé), pas une image d’un fournisseur réel.')))),
-    h('p', { class: 'cr-meta cr-small' }, `Photo source vérifiée ${c.result.media_id} · empreinte ${c.result.source_sha256.slice(0, 12)}… · règle v${c.result.policy_version} · dépense simulée ${c.result.reservation?.status === 'SETTLED' ? `réglée ${String(c.result.reservation.settled_eur).replace('.', ',')} € (plafond ${String(c.result.reservation.ceiling_eur).replace('.', ',')} €)` : (c.result.reservation?.status === 'NO_SPEND' ? 'aucune (retouche locale, sans appel fournisseur)' : (c.result.reservation?.status ?? '—'))} · non publié`),
+      h('figcaption', { class: 'cr-caption' }, c.live_local && !c.simulated ? [h('span', { class: 'ex-chip cr-sim' }, 'RÉEL'), ' Image générée avec le fournisseur réel ; le produit est la photo authentique, vérifiée pixel à pixel. À contrôler avant de l’accepter.'] : [h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULÉ'), ' Image de démonstration (fournisseur simulé), pas une image d’un fournisseur réel.'])))),
+    spendLine(c),
+    h('p', { class: 'cr-meta cr-small' }, `Photo source vérifiée ${c.result.media_id} · empreinte ${c.result.source_sha256.slice(0, 12)}… · règle v${c.result.policy_version} · dépense ${c.live_local && !c.simulated ? 'réelle (application)' : 'simulée'} ${c.result.reservation?.status === 'SETTLED' ? `réglée ${String(c.result.reservation.settled_eur).replace('.', ',')} € (plafond ${String(c.result.reservation.ceiling_eur).replace('.', ',')} €)` : (c.result.reservation?.status === 'NO_SPEND' ? 'aucune (retouche locale, sans appel fournisseur)' : (c.result.reservation?.status ?? '—'))} · non publié`),
     VERIF(c.verification),
     c.pending_revision ? planBox(c.pending_revision.plan, true) : null,
     !c.decision && state.planNotice ? planBox(state.planNotice, false) : null,
@@ -216,7 +288,7 @@ function render() {
   if (state.needLogin) { app.replaceChildren(h('div', { class: 'shell' }, h('main', { class: 'main cr-main' }, h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur')), loginCard()))); return; }
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(),
     h('main', { class: 'main cr-main' },
-      h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur'), h('div', { class: 'topbar-right' }, h('span', { class: 'ex-chip cr-sim' }, state.status?.demo ? 'DÉMO · fournisseurs simulés' : 'Fournisseurs simulés'))),
+      h('div', { class: 'topbar' }, h('div', { class: 'topbar-title' }, 'Créateur'), h('div', { class: 'topbar-right' }, h('span', { class: 'ex-chip cr-sim' }, isLive() ? (state.status?.simulated_providers ? 'SIMULATION · local' : 'RÉEL · local') : state.status?.demo ? 'DÉMO · fournisseurs simulés' : 'Fournisseurs simulés'))),
       banner(),
       state.error ? h('p', { class: 'cr-refused', role: 'alert' }, `Erreur : ${state.error}`) : null,
       h('div', { class: 'cr-grid' }, h('div', { class: 'cr-col' }, productCard(), requestCard(), history()), h('div', { class: 'cr-col' }, resultCard())))));

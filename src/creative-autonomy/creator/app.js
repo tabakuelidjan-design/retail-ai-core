@@ -6,7 +6,8 @@
 //   product + variant chosen by the user -> Nordla retrieves the verified product photo ITSELF (the user is never asked to
 //   select, confirm or approve it) -> creative request -> the existing pipeline -> the result shown -> accept / revision / reject.
 // Nothing is ever published from here: an accepted result is recorded as accepted, `published: false`.
-// Real provider calls stay refused by the hub under NDR-D02: this server can only run with SIMULATED providers.
+// Real provider calls stay refused by the hub under NDR-D02, EXCEPT in the owner-authorised LIVE_LOCAL mode (this file, `live` option): local loopback, HABB administrator only, every paid phase
+// shown and authorised BEFORE it runs, the 0,60 EUR ceiling covering the WHOLE attempt. Hosted and demo servers never pass `live`: they stay SIMULATED / DEMO.
 import { readFile } from 'node:fs/promises';
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -31,10 +32,11 @@ const SECURITY_HEADERS = {
 };
 export const DECISION = Object.freeze({ ACCEPT: 'ACCEPTED', REVISE: 'REVISION_REQUESTED', REJECT: 'REJECTED' });
 const MAX_BODY = 16 * 1024;
+const MAX_UPLOAD_BODY = 20 * 1024 * 1024; // a base64 photo (the file itself is bounded to 16 MB by the media rules)
 
-async function readJson(req) {
+async function readJson(req, max = MAX_BODY) {
   let size = 0; const chunks = [];
-  for await (const c of req) { size += c.length; if (size > MAX_BODY) throw Object.assign(new Error('body too large'), { status: 413 }); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > max) throw Object.assign(new Error('body too large'), { status: 413 }); chunks.push(c); }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
 }
 
@@ -44,8 +46,13 @@ async function readJson(req) {
  * mode:         'SIMULATED' is the only mode this screen accepts (NDR-D02); anything else refuses to start.
  * actor:        who decides on this screen (the tenant user), recorded with each decision.
  */
-export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null, persistDir = null, demo = false }) {
-  if (mode !== 'SIMULATED') throw new Error('NDR-D02: the Creator screen only runs with simulated providers');
+export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', actor, tenantName = null, now = () => new Date(), readImage = (p) => readFile(p), revisions = null, revisionDir = null, persistDir = null, demo = false, live = null }) {
+  // LIVE_LOCAL needs the live world (caps, gate hooks, uploads); a hosted/demo server can never reach it, and `demo` forbids it outright
+  if (mode === 'LIVE_LOCAL') { if (!live || demo) throw new Error('NDR-D02: LIVE_LOCAL needs the local live world and is never a demo'); }
+  else if (mode !== 'SIMULATED' || live) throw new Error('NDR-D02: the Creator screen only runs with simulated providers');
+  const isLive = mode === 'LIVE_LOCAL';
+  const gates = new Map(); // creation_id -> { resolve, reject } of the image authorisation the run is waiting for (never persisted)
+  const uploads = new Map(); // upload_id -> { staged, title, price, ... } (this session only)
   if (!integration?.call || typeof catalog !== 'function') throw new TypeError('integration and catalog are required');
   const creations = new Map(); // creation_id -> record
   // HISTORY. With persistDir every creation is written (atomically) to <persistDir>/<id>.json at each state change and read back at start: a restart never loses a result that
@@ -59,7 +66,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     for (const f of files) {
       let c; try { c = JSON.parse(readFileSync(join(persistDir, f), 'utf8')); } catch { continue; } // a corrupt file is ignored, never fatal
       if (!c || typeof c.id !== 'string' || `${c.id}.json` !== f || typeof c.status !== 'string') continue;
-      if (c.status === 'RUNNING') { c.status = 'FAILED'; c.error = { code: 'INTERRUPTED_BY_RESTART', reason: 'the server stopped while this creation was running' }; save(c); }
+      if (c.status === 'RUNNING' || c.status === 'AWAITING_IMAGE_AUTHORIZATION') { c.status = 'FAILED'; c.error = { code: 'INTERRUPTED_BY_RESTART', reason: 'the server stopped while this creation was running' }; save(c); }
+      else if (c.status === 'AWAITING_AUTHORIZATION') { c.status = 'CANCELLED'; c.error = { code: 'INTERRUPTED_BY_RESTART', reason: 'the server stopped before any spend was authorised: nothing was spent' }; save(c); }
       creations.set(c.id, c);
     }
   }
@@ -67,7 +75,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
 
   const view = (c) => ({
     creation_id: c.id, status: c.status, created_at: c.createdAt, product: c.product, variant: c.variant, objective: c.objective,
-    revision_of: c.revisionOf, revision_note: c.revisionNote, simulated: true, published: false,
+    revision_of: c.revisionOf, revision_note: c.revisionNote, simulated: !isLive || live.simulated === true, live_local: isLive, published: false,
+    ...(isLive ? { phase: c.phase ?? null, estimate: c.estimate ?? null, concept: c.concept ?? null, spend: c.status === 'RUNNING' ? { spent_eur: Math.round(live.spent() * 10000) / 10000, attempt_cap_eur: live.caps.attempt_eur } : (c.spend ?? null), upload: c.upload ?? null, authorizations: c.authorizations ?? [] } : {}),
     result: c.result ? { images: c.result.results.map((_, i) => `/api/creator/creations/${c.id}/images/${i}.png`), media_id: c.result.media_id,
       source_sha256: c.result.source_sha256, policy_version: c.result.policy_version, withheld: c.result.withheld,
       reservation: c.result.reservation ? { status: c.result.reservation.closing?.status ?? c.result.reservation.status, ceiling_eur: c.result.reservation.ceiling_eur,
@@ -81,6 +90,42 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   });
   const publicPlan = (pl) => pl && ({ method: pl.method, kind: pl.understood.kind, executable: pl.executable, estimated_cost_eur: pl.estimated_cost_eur, worst_case_eur: pl.worst_case_eur,
     needs_confirmation: pl.needs_confirmation, ask: pl.ask ?? null, changes: pl.changes, preserves: pl.preserves, refusals: pl.refusals, reason_not_local: pl.reason_not_local ?? null, provider_calls: pl.provider_calls });
+
+  // ---------- LIVE_LOCAL: authorise-then-run, phase by phase ----------
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  const conceptView = ({ stage, concept, artDirection }) => ({ headline: stage?.headline ?? null, central_idea: concept?.central_idea ?? null, story: concept?.story ?? null,
+    emotional_intent: concept?.emotional_intent ?? null, atmosphere: artDirection?.atmosphere ?? null, text_placement: stage?.text_placement ?? null, show_price: stage?.show_price ?? null });
+  /** A creation that WAITS for the administrator's authorisation of its first paid phase. Nothing is spent, no provider is contacted, the ledger is not touched. */
+  function openLive({ product, variant, objective, staged = null, upload = null }) {
+    const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const c = { id, status: 'AWAITING_AUTHORIZATION', phase: 'CONCEPT', createdAt: now().toISOString(), product, variant, objective, revisionOf: null, revisionNote: null, result: null, error: null, decision: null,
+      estimate: live.estimate('CONCEPT'), concept: null, spend: { spent_eur: 0, attempt_cap_eur: live.caps.attempt_eur }, upload, authorizations: [] };
+    if (staged) c.staged = true; // the bytes stay in memory (uploads map), never in the history file
+    creations.set(id, c); save(c);
+    return c;
+  }
+  function runLive(c, staged) {
+    c.status = 'RUNNING'; c.phase = 'CONCEPT'; save(c);
+    queue = queue.then(async () => {
+      live.begin(c.id, {
+        requestImageAuthorization: (info) => new Promise((resolve, reject) => {
+          gates.set(c.id, { resolve, reject });
+          const spent = live.spent();
+          c.concept = conceptView(info); c.phase = 'IMAGE'; c.status = 'AWAITING_IMAGE_AUTHORIZATION';
+          c.estimate = live.estimate('IMAGE', { spent_eur: spent }); c.spend = { spent_eur: r4(spent), attempt_cap_eur: live.caps.attempt_eur }; save(c);
+        }),
+      });
+      try {
+        const out = await integration.call(MODULE.CREATIVE, 'produce_product_visual',
+          { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: c.objective, run_id: c.id, ...(staged ? { staged_media: staged } : {}) },
+          { workflow_id: `creator:${c.id}`, initiated_by: { kind: 'HUMAN', id: actor.id, role: actor.role } });
+        if (out.ok && out.result?.results?.length) { c.result = out.result; c.status = 'READY'; }
+        else if (out.ok) { c.result = out.result; c.status = 'NO_RESULT'; c.error = { code: 'NO_RESULT_PASSED_CHECKS', reason: 'every proposal was withheld by the technical checks' }; }
+        else if (c.error?.code === 'CANCELLED_BY_ADMIN') { c.status = 'CANCELLED'; }
+        else { c.status = 'REFUSED'; c.error = { code: out.code ?? 'REFUSED', reason: String(out.reason ?? '').slice(0, 300) }; }
+      } finally { const sp = live.spent(); c.spend = { spent_eur: r4(sp), attempt_cap_eur: live.caps.attempt_eur }; gates.delete(c.id); live.end(c.id); }
+    }).catch((e) => { if (c.status !== 'CANCELLED') { c.status = 'FAILED'; c.error = { code: 'INTERNAL', reason: String(e?.message ?? e).slice(0, 200) }; } }).then(() => save(c));
+  }
 
   function start({ product, variant, objective, revisionOf = null, revisionNote = null }) {
     const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
@@ -135,7 +180,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       const p = url.pathname;
       if (req.method === 'GET' && STATIC[p]) { const [base, file, type] = STATIC[p]; return send(res, 200, type, await readFile(new URL(file, base))); }
       if (req.method === 'GET') { const shared = await readNordlaShared(p); if (shared) return send(res, 200, shared.type, shared.body); }
-      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, ...(demo ? { demo: true } : {}), live_provider: false, auto_publish: false, tenant: tenantName });
+      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, ...(demo ? { demo: true } : {}), live_provider: isLive, auto_publish: false, tenant: tenantName, ...(isLive ? { live_local: true, caps: live.caps, simulated_providers: live.simulated === true } : {}) });
       if (req.method === 'GET' && p === '/api/creator/products') {
         let products; try { products = await catalog(); } catch (e) { return json(res, 503, { error: { code: e?.code === 'CATALOG_UNAVAILABLE' ? 'CATALOG_UNAVAILABLE' : 'CATALOG_FAILED' } }); } // no stack, no provider message
         return json(res, 200, { products });
@@ -145,11 +190,58 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         const b = await readJson(req);
         const objective = typeof b.objective === 'string' ? b.objective.trim().slice(0, 500) : '';
         if (!objective) return json(res, 400, { error: { code: 'OBJECTIVE_REQUIRED' } });
+        if (isLive && typeof b.upload_id === 'string') {
+          const u = uploads.get(b.upload_id); if (!u) return json(res, 404, { error: { code: 'UPLOAD_NOT_FOUND' } });
+          const c = openLive({ product: { product_id: u.staged.identity.product_id, title: u.staged.snapshot.product.title }, variant: { variant_id: u.staged.identity.variant_id, title: u.staged.identity.variant_title ?? '', price: u.price },
+            objective, staged: u.staged, upload: { upload_id: b.upload_id, sha256_prefix: u.staged.sha256.slice(0, 12), title: u.staged.snapshot.product.title } });
+          c.stagedRef = b.upload_id; return json(res, 202, view(c));
+        }
         const found = await findVariant(b.product_id, b.variant_id);
         if (!found) return json(res, 400, { error: { code: 'UNKNOWN_PRODUCT_OR_VARIANT' } });
+        if (isLive) return json(res, 202, view(openLive({ ...found, objective })));
         return json(res, 202, view(start({ ...found, objective })));
       }
-      let m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})$/.exec(p);
+      let m;
+      if (isLive && req.method === 'POST' && p === '/api/creator/uploads') {
+        const b = await readJson(req, MAX_UPLOAD_BODY);
+        let bytes; try { bytes = Buffer.from(String(b.data_base64 ?? ''), 'base64'); } catch { bytes = Buffer.alloc(0); }
+        try {
+          const staged = live.stageUpload({ bytes, facts: { title: b.title, price: b.price, variant: b.variant, features: b.features, description: b.description } });
+          const upload_id = `up-${staged.sha256.slice(0, 12)}`;
+          uploads.set(upload_id, { staged, price: `${staged.snapshot.product.variants.nodes[0].price.replace('.', ',')} €` });
+          return json(res, 201, { upload_id, sha256_prefix: staged.sha256.slice(0, 12), width_px: staged.photoMeta.width_px, height_px: staged.photoMeta.height_px, title: staged.snapshot.product.title });
+        } catch (e) { return json(res, 422, { error: { code: 'UPLOAD_REFUSED', reason: String(e?.message ?? e).slice(0, 160) } }); }
+      }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/authorize$/.exec(p);
+      if (isLive && req.method === 'POST' && m) {
+        const c = creations.get(m[1]); if (!c) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        const b = await readJson(req);
+        const phase = b.phase; const want = c.estimate;
+        if (!want || phase !== want.phase) return json(res, 409, { error: { code: 'NOT_WAITING_FOR_THIS_PHASE' } });
+        // the administrator authorises EXACTLY the ceiling that was displayed: nothing else is accepted
+        if (!(Number(b.ceiling_eur) === want.max_eur)) return json(res, 409, { error: { code: 'CEILING_MISMATCH', expected_eur: want.max_eur } });
+        if (phase === 'CONCEPT') {
+          if (c.status !== 'AWAITING_AUTHORIZATION') return json(res, 409, { error: { code: 'NOT_WAITING_FOR_THIS_PHASE' } });
+          c.authorizations.push({ phase, ceiling_eur: want.max_eur, by: actor.id, at: now().toISOString() });
+          runLive(c, c.stagedRef ? uploads.get(c.stagedRef)?.staged : null);
+          return json(res, 200, view(c));
+        }
+        if (phase === 'IMAGE') {
+          const g = gates.get(c.id); if (c.status !== 'AWAITING_IMAGE_AUTHORIZATION' || !g) return json(res, 409, { error: { code: 'NOT_WAITING_FOR_THIS_PHASE' } });
+          c.authorizations.push({ phase, ceiling_eur: want.max_eur, by: actor.id, at: now().toISOString() });
+          c.status = 'RUNNING'; save(c); gates.delete(c.id); g.resolve({ ceiling_eur: want.max_eur }); return json(res, 200, view(c));
+        }
+        return json(res, 400, { error: { code: 'PHASE_INVALID' } });
+      }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/cancel$/.exec(p);
+      if (isLive && req.method === 'POST' && m) {
+        const c = creations.get(m[1]); if (!c) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        if (c.status === 'AWAITING_AUTHORIZATION') { c.status = 'CANCELLED'; c.error = { code: 'CANCELLED_BY_ADMIN', reason: 'cancelled before any spend' }; save(c); return json(res, 200, view(c)); }
+        const g = gates.get(c.id);
+        if (c.status === 'AWAITING_IMAGE_AUTHORIZATION' && g) { c.error = { code: 'CANCELLED_BY_ADMIN', reason: 'cancelled before the image phase: only the concept phase was spent' }; gates.delete(c.id); g.reject(Object.assign(new Error('CANCELLED_BY_ADMIN'), { code: 'CANCELLED_BY_ADMIN' })); return json(res, 200, view(c)); }
+        return json(res, 409, { error: { code: 'NOTHING_TO_CANCEL' } });
+      }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})$/.exec(p);
       if (req.method === 'GET' && m) { const c = creations.get(m[1]); return c ? json(res, 200, view(c)) : json(res, 404, { error: { code: 'NOT_FOUND' } }); }
       m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/images\/(\d{1,2})\.png$/.exec(p);
       if (req.method === 'GET' && m) {
@@ -176,11 +268,13 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         if (!decision) return json(res, 400, { error: { code: 'DECISION_INVALID' } });
         const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : '';
         if (decision === DECISION.REVISE && !note) return json(res, 400, { error: { code: 'REVISION_NOTE_REQUIRED' } });
+        if (isLive && decision === DECISION.REVISE && !revisions) return json(res, 422, { error: { code: 'REVISION_NOT_AVAILABLE_IN_LIVE_V1' } });
         if (decision === DECISION.REVISE && revisions) {
           // understood, planned with the least disruptive method, priced BEFORE anything runs
           const { plan } = revisions.plan({ proposalImage: c.result.results[0].image, note });
           if (plan.method === 'LOCAL_RECOMPOSE' && !plan.executable) return json(res, 422, { error: { code: 'REVISION_REFUSED_BY_RULES' }, plan: publicPlan(plan) });
           if (plan.method === 'NEEDS_EXACT_INSTRUCTION') return json(res, 422, { error: { code: 'REVISION_NEEDS_EXACT_INSTRUCTION' }, plan: publicPlan(plan) });
+          if (isLive && plan.method !== 'LOCAL_RECOMPOSE') return json(res, 422, { error: { code: 'REVISION_NEEDS_A_NEW_AUTHORISED_CREATION' }, plan: publicPlan(plan) }); // a new paid scene is a NEW creation, authorised from its own start
           if (plan.needs_confirmation) { c.pendingRevision = { note, plan }; save(c); return json(res, 200, { creation: view(c), revision: null, plan: publicPlan(plan) }); }
           c.decision = { decision, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method }; save(c);
           return json(res, 200, { creation: view(c), revision: view(startLocal(c, note, plan)), plan: publicPlan(plan) });

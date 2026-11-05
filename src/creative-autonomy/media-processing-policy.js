@@ -13,6 +13,9 @@ import { assessScopedExternalMediaUse } from '../marketing-creative/alibaba/scop
 
 export const POLICY_KIND = 'TENANT_MEDIA_PROCESSING_POLICY';
 export const CATALOG_ORIGIN = 'SHOPIFY_CATALOG_VERIFIED_METADATA';
+// LIVE_LOCAL V1 only: a product photo the tenant's ADMINISTRATOR imports from their own computer. Allowed only when the standing policy lists it AND carries the attestation below
+// (rights and 'no people' are stated ONCE in the policy, never asked again per photo). Customer uploads and any other origin stay refused.
+export const ADMIN_UPLOAD_ORIGIN = 'ADMIN_UPLOAD_PRODUCT_PHOTO';
 export const POLICY_REFUSAL = Object.freeze({
   NO_POLICY: 'NO_POLICY', POLICY_INVALID: 'POLICY_INVALID', POLICY_REVOKED: 'POLICY_REVOKED', POLICY_NOT_IN_FORCE: 'POLICY_NOT_IN_FORCE',
   TENANT_MISMATCH: 'TENANT_MISMATCH', SHOP_MISMATCH: 'SHOP_MISMATCH', SOURCE_REQUIRES_SPECIFIC_CONSENT: 'SOURCE_REQUIRES_SPECIFIC_CONSENT',
@@ -38,7 +41,8 @@ export function policyProblems(p) {
   if (p.valid_until != null && (typeof p.valid_until !== 'string' || Number.isNaN(Date.parse(p.valid_until)))) out.push('valid_until');
   if (typeof p.revoked !== 'boolean') out.push('revoked');
   const s = p.sources;
-  if (!isObj(s) || !Array.isArray(s.allowed_origins) || s.allowed_origins.some((o) => o !== CATALOG_ORIGIN)) out.push('sources.allowed_origins (catalog media only)');
+  if (!isObj(s) || !Array.isArray(s.allowed_origins) || s.allowed_origins.some((o) => o !== CATALOG_ORIGIN && o !== ADMIN_UPLOAD_ORIGIN)) out.push('sources.allowed_origins (catalog media, or the administrator own product photo)');
+  if (isObj(s) && Array.isArray(s.allowed_origins) && s.allowed_origins.includes(ADMIN_UPLOAD_ORIGIN) && s.tenant_attests_admin_uploaded_product_photos_are_owned_and_show_no_people !== true) out.push('sources.tenant_attests_admin_uploaded_product_photos_are_owned_and_show_no_people');
   if (!isObj(s) || s.tenant_attests_catalog_product_images_show_no_people !== true) out.push('sources.tenant_attests_catalog_product_images_show_no_people');
   if (!Array.isArray(p.processing) || !p.processing.length) out.push('processing');
   for (const [i, r] of (Array.isArray(p.processing) ? p.processing : []).entries()) {

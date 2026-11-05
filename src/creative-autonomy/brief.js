@@ -16,6 +16,18 @@ const euro = (amount) => `${Number(amount).toFixed(2).replace('.', ',')} €`;
 const PERSONALISATION = /(personnalis|graver|gravure|imprim[ée]e? avec (?:votre|ta|vos)|vos images|votre texte|vos initiales|votre nom)/i;
 
 /** Facts Nordla may state, each with its source. A fact that is not in the snapshot does not exist. */
+// The 2-3 short lines the ad may show besides the price. Only what the product sheet itself STATES: a typed list (administrator upload) or the figures with their units found in the
+// description ("10 000 mAh", "22,5 W", "500 ml"). Never a sentence, never a claim: a figure and its unit, as written.
+const SPEC_UNIT = /(\d{1,3}(?:[   ]\d{3})*(?:[.,]\d+)?)\s?(mAh|Wh|W|V|A|Go|GB|To|TB|ml|cl|L|cm|mm|g|kg|h)(?![\p{L}])/giu;
+export function extractFeatures(product) {
+  if (Array.isArray(product?.features) && product.features.length) return product.features.map((f) => String(f).trim()).filter(Boolean).slice(0, 3);
+  const found = []; const seen = new Set();
+  for (const m of String(product?.description ?? '').matchAll(SPEC_UNIT)) {
+    const text = `${m[1].replace(/[  ]/g, ' ').replace(/ /g, ' ')} ${m[2]}`; const k = text.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); found.push(text); }
+  }
+  return found.slice(0, 3);
+}
 export function verifiedFacts({ product, variantTitle = null, readAt }) {
   const variants = product.variants?.nodes ?? [];
   const variant = variantTitle ? variants.find((v) => v.title === variantTitle) : variants[0];
@@ -27,6 +39,7 @@ export function verifiedFacts({ product, variantTitle = null, readAt }) {
     price: euro(variant.price),
     in_stock: variant.inventoryQuantity > 0,
     description: product.description,
+    features: extractFeatures(product),
     personalisation_offered: personalisation,
     // the colours that EXIST in the snapshot (variant titles), never an invented one; stock is not claimed as in-store availability
     colours_available: variants.map((v) => v.title).filter((t) => t && t !== 'Default Title'),

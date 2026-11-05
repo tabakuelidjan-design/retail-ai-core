@@ -102,19 +102,22 @@ export function createIntegration({ tenant_id, finance = null, readOnHand = () =
       // The customer picked a product variant and asked for a visual. Nordla finds and verifies the photo itself (no source-photo question, ever),
       // checks the tenant's accepted policy, reserves the ceiling, builds providers bound to that photo, creates, checks and returns the finished
       // result for the customer's review. Nothing is published.
-      produce_product_visual: async ({ product_id, variant_id, expected_variant_title = null, objective, format = 'INSTAGRAM_FEED_4_5', run_id }) => {
+      produce_product_visual: async ({ product_id, variant_id, expected_variant_title = null, objective, format = 'INSTAGRAM_FEED_4_5', run_id, staged_media = null }) => {
         if (!creativeProduction) fail(ERR.MODULE_NOT_AVAILABLE, 'creative production is not configured');
-        if (creativeProduction.providers?.simulated !== true) fail(ERR.PROVIDER_CALL_REFUSED, 'NDR-D02: real provider execution is deferred; only simulated providers can run');
+        // NDR-D02 is lifted by the owner ONLY for a LIVE_LOCAL world (local loopback, single tenant, admin only): BOTH the world and its providers must declare it. A hosted world never does.
+        const liveLocal = creativeProduction.live_local === true && creativeProduction.providers?.live_local === true;
+        if (creativeProduction.providers?.simulated !== true && !liveLocal) fail(ERR.PROVIDER_CALL_REFUSED, 'NDR-D02: real provider execution is deferred; only simulated providers (or the owner-authorised LIVE_LOCAL world) can run');
+        if (staged_media && !liveLocal) fail(ERR.PROVIDER_CALL_REFUSED, 'an uploaded photo is only accepted by the LIVE_LOCAL world');
         if (typeof objective !== 'string' || !objective.trim()) fail(ERR.HANDOFF_INVALID, 'a commercial objective is required');
         const c = creativeProduction;
         let r;
         try {
           r = await runAutonomousWithShopifyMedia({ shopify: c.shopify, request: { merchantId: tenant_id, productId: product_id, variantId: variant_id, expectedVariantTitle: expected_variant_title },
             objective, brand: c.brand, format, workdir: c.workdirFor(run_id), ledger: c.ledger, policyId: c.policyId, providers: c.providers, runCeilingEur: c.runCeilingEur,
-            runId: run_id, nonProduction: c.nonProduction === true, ...(c.fetchImpl ? { fetchImpl: c.fetchImpl } : {}), ...(c.now ? { now: c.now } : {}) });
+            runId: run_id, nonProduction: c.nonProduction === true, ...(staged_media ? { staged: staged_media } : {}), ...(liveLocal && c.run ? { run: c.run } : {}), ...(c.fetchImpl ? { fetchImpl: c.fetchImpl } : {}), ...(c.now ? { now: c.now } : {}) });
         } catch (e) { fail(ERR.HANDOFF_INVALID, `${e.code ?? 'CREATIVE_FAILED'}: ${String(e.message).slice(0, 200)}`, { code: e.code ?? null }); }
         const shown = (r.proposals ?? []).filter((p) => p.image && p.technical_quality?.state === 'PASS');
-        return { run_id, status: r.status, published: false, customer_review: 'PENDING', live_provider: false,
+        return { run_id, status: r.status, published: false, customer_review: 'PENDING', live_provider: liveLocal,
           product_id, variant_id, media_id: r.media_selection.media_id, source_sha256: r.media_selection.sha256, policy_version: r.policy.version,
           results: shown.map((p) => ({ image: p.image, technical: p.technical_quality.state, creative: p.creative_quality?.state ?? null })),
           withheld: (r.proposals ?? []).length - shown.length, reservation: r.reservation };

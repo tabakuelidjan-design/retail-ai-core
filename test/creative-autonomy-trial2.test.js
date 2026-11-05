@@ -157,7 +157,7 @@ test('commercial brief: FRAME sees it in the public facts; IDEATE, SELECT and AR
   await run(p, 0);
   const frameReq = p.calls.find((c) => c.kind === 'FRAME');
   const pf = JSON.parse(frameReq.user).observation.public_facts;
-  assert.ok(Array.isArray(pf.creative_requirements) && pf.creative_requirements.length === 5);
+  assert.ok(Array.isArray(pf.creative_requirements) && pf.creative_requirements.length === 6);
   for (const kind of ['IDEATE', 'SELECT', 'ART_DIRECT']) {
     const sys = p.calls.find((c) => c.kind === kind).system;
     assert.match(sys, /HABB's commercial brief for this product/, kind);

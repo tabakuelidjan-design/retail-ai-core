@@ -45,3 +45,9 @@
 .cr-verif { margin: 0; font-size: 13.5px; }
 .cr-verif-applied { color: var(--nd-success); }
 .cr-verif-unchanged, .cr-verif-applied_with_unrequested_changes, .cr-verif-rejected_by_checks { color: var(--nd-error); }
+/* LIVE_LOCAL: real-spend banner, authorisation panels, upload form */
+.cr-banner-live { border-left: 4px solid var(--danger, #c0392b); }
+.cr-estimate { margin-top: 12px; }
+.cr-concept p { margin: 4px 0; }
+.cr-spend { margin-top: 8px; }
+.cr-upload { display: grid; gap: 6px; }
