@@ -1014,7 +1014,8 @@ a=np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGB'));pri
   assert.doesNotMatch(body.input.messages[0].content[1].text, /real product/i);
   const sc = r.proposals[0].scene;
   assert.equal(sc.chosen_variant, 1); assert.deepEqual(sc.variants.map((v) => v.pass), [true, false]);
-  assert.ok(sc.variants[1].rejections.includes('PRODUCT_ZONE_NOT_EMPTY'), JSON.stringify(sc.variants[1]));
+  // C3: the room with a compact object in the reserved area is refused with the SPECIFIC reason (it can no longer slide away from the object); PRODUCT_ZONE_NOT_EMPTY stays for non-object structure
+  assert.ok(sc.variants[1].rejections.includes('PARASITE_OBJECT_NEAR_PRODUCT'), JSON.stringify(sc.variants[1]));
   assert.deepEqual([sc.variants[0].alignment.dx, sc.variants[0].alignment.dy, sc.variants[0].alignment.scale], [0, 0, 1], 'no search: the product goes exactly where Nordla decided');
   // THE PIXEL PROOF: the authentic product pixels of the finished image equal the photo's, at the plate geometry
   const tq = r.proposals[0].technical_quality;

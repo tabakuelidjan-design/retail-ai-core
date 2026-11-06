@@ -18,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { editProductImage, IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID } from '../marketing-creative/alibaba/qwen-image-edit.js';
 import { deriveCandidateAuthorization } from '../marketing-creative/alibaba/qwen-vision.js';
 import { decodePng } from '../creative-intelligence/png-pixels.js';
-import { zoneObjectStructure, assessEnvironment, repositionZone, SUITABILITY } from '../creative-runtime/environment-suitability.js';
+import { zoneObjectStructure, assessEnvironment, SUITABILITY } from '../creative-runtime/environment-suitability.js';
+import { chooseFootprint, loadMask } from './footprint-zone.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
 import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords } from './product-free-screen.js';
@@ -227,19 +228,25 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       if (productless && rep.pass) {
         // ENVIRONMENT FIRST: the real product goes where the plate says; the scene must be CALM there (the calibrated structure measure of environment-suitability.js): an object, a hand or a prop in the zone refuses the variant
         try {
-          const verdict = assessEnvironment({ environment: decodePng(readFileSync(normPath)), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, ignoreHorizon: true });
-          rep.zone_suitability = { suitable: verdict.suitable, structure_share: verdict.measured.structure_share ?? null, structure_share_raw: verdict.measured.structure_share_raw ?? null, horizon_blocks_removed: verdict.measured.horizon_blocks_removed ?? 0, limit: verdict.limit.max_structure_share };
-          if (!verdict.suitable) {
-            // LOCAL REPOSITIONING (owner decision 2026-11-06): a room that is calm and empty except for an architectural band at the EDGE of the product zone (a window frame, a pillar) is not refused:
-            // the product is moved sideways, by the smallest step (at most 25 % of the width), to a zone that the SAME measure finds suitable. Nothing else is relaxed: the zone gate, the
-            // limit, and every other check stay as they are; an object, a hand or a duplicate in the room is refused again wherever the product would stand (the new zone must be empty too).
-            const moved = repositionZone({ environment: decodePng(readFileSync(normPath)), box: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, width: W });
-            if (moved) {
+          const decor = readFileSync(normPath);
+          if (plate.body_anchor && plate.contact_front && plate.mask) {
+            // C3: the zone is the USEFUL FOOTPRINT (body columns + support strip); architecture crossing the hanging part is compatible, a compact object near the product refuses WHATEVER the move,
+            // and a move (at most 5 % of the width) is kept only if the support, the cable and the title space are preserved (footprint-zone.js).
+            const fp = chooseFootprint({ decorPng: decor, mask: loadMask(readFileSync(plate.mask)), plate, stage });
+            const chosenCheck = fp.checks.chosen ?? fp.checks.tried[0];
+            rep.zone_suitability = { suitable: fp.admissible, mode: 'FOOTPRINT', structure_share: chosenCheck?.core.structure_share ?? null, limit: chosenCheck?.core.limit ?? SUITABILITY.max_structure_share, repositioned_dx_px: fp.dx || undefined, reasons: fp.reasons, swept_objects: fp.checks.swept_objects?.length ?? 0 };
+            if (!fp.admissible) { rep.pass = false; rep.rejections.push(fp.rejection); } else if (fp.dx) {
               const metaPath = `${normPath}.json`; const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
-              meta.bottom_front = [meta.bottom_front[0] + moved.dx, meta.bottom_front[1]]; meta.top_front = [meta.top_front[0] + moved.dx, meta.top_front[1]]; meta.repositioned_dx_px = moved.dx;
-              writeFileSync(metaPath, JSON.stringify(meta));
-              rep.zone_suitability = { ...rep.zone_suitability, suitable: true, repositioned_dx_px: moved.dx, original_structure_share: rep.zone_suitability.structure_share, structure_share: moved.verdict.measured.structure_share ?? null, structure_share_raw: moved.verdict.measured.structure_share_raw ?? null };
-            } else { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
+              meta.bottom_front = [meta.bottom_front[0] + fp.dx, meta.bottom_front[1]]; meta.top_front = [meta.top_front[0] + fp.dx, meta.top_front[1]];
+              if (meta.contact_front) meta.contact_front = [meta.contact_front[0] + fp.dx, meta.contact_front[1]];
+              if (meta.body_anchor) meta.body_anchor = { ...meta.body_anchor, x: meta.body_anchor.x + fp.dx };
+              meta.repositioned_dx_px = fp.dx; writeFileSync(metaPath, JSON.stringify(meta));
+            }
+          } else {
+            // a plate without the C2 geometry (older archive): the rectangle measure, no move
+            const verdict = assessEnvironment({ environment: decodePng(decor), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, ignoreHorizon: true });
+            rep.zone_suitability = { suitable: verdict.suitable, mode: 'RECTANGLE', structure_share: verdict.measured.structure_share ?? null, structure_share_raw: verdict.measured.structure_share_raw ?? null, horizon_blocks_removed: verdict.measured.horizon_blocks_removed ?? 0, limit: verdict.limit.max_structure_share };
+            if (!verdict.suitable) { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
           }
         } catch { rep.pass = false; rep.rejections.push('SCENE_NOT_MEASURABLE'); }
       }
@@ -257,7 +264,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       throw Object.assign(new Error(`${SCENE_ERROR.NO_VARIANT_PASSED}: ${summary.map((v) => `v${v.variant} ${v.rejections.join('+')}`).join('; ')}`), { code: SCENE_ERROR.NO_VARIANT_PASSED, evidence: { variants: summary } });
     }
     // the best passing variant: the product where the model drew it, no ghost, then fewer realism warnings, then a measured contact shadow
-    const score = (r) => (productless ? -(r.zone_suitability?.structure_share ?? 1) : r.alignment.edge_ncc - (r.ghost?.share ?? 0) + (r.contact_shadow?.present ? 0.05 : 0)) - 0.05 * r.warnings.length;
+    const score = (r) => (productless ? 0 : r.alignment.edge_ncc - (r.ghost?.share ?? 0) + (r.contact_shadow?.present ? 0.05 : 0)) - 0.05 * r.warnings.length;
     const chosen = passing.reduce((a, b) => (score(b) > score(a) ? b : a));
     copyFileSync(chosen.path, outPath); copyFileSync(`${chosen.path}.json`, `${outPath}.json`);
     const info = Object.freeze({
