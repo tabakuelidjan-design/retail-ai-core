@@ -1,51 +1,87 @@
-# Nordla Créateur — diagnostic de la direction artistique et plan (2026-11-06)
+# Nordla Créateur — direction artistique : diagnostic et plan révisé (2026-11-06)
 
-Statut : PHASE A (diagnostic) et PHASE B (plan) seulement. Rien n'est implémenté de ce plan. Aucun appel payant.
-Résultat refusé : les deux annonces de la batterie Remax FC-02 (rejetées dans Creator, non publiées).
+Statut : **PLAN RÉVISÉ (phase B)**. Aucune implémentation, aucun rejeu, aucun appel payant. La phase A (diagnostic) est inchangée, résumée en section 1.
+Cas de référence : batterie Remax FC-02 Bleu (deux annonces refusées, run `cr-91a98dda0c0e`).
 
-## A. Causes PROUVÉES dans le code et les appels enregistrés
-Run étudié : `cr-91a98dda0c0e` (appels du directeur, requête image réellement envoyée).
+## 1. Causes prouvées (rappel court, détail dans l'historique git du document)
+Preuves : requête image envoyée (`scene_variants.json`), appels du directeur (`brain-calls/`), code.
+1. La requête image ne porte aucune idée : les deux éléments narratifs sont écartés par le filtre « sans produit » (`narrative_elements_requested: []`) et la phrase « milieu simple, intérêt dans 32 % du haut » impose la pièce vide.
+2. `stage.props` (socle, cylindre, bloc) n'atteint jamais le modèle d'image : STAGE et ses réparations payantes travaillent pour rien.
+3. Le petit socle vient de mon bloc dessiné après la scène (désactivé par défaut).
+4. FRAME prescrit déjà le décor et ses « leviers » ; la distinction des concepts se mesure en recouvrement de mots ; la sélection préfère la variante la moins structurée.
+5. La fiche vérifiée était vide ; la règle HABB « aucun appareil, rien ne touche le produit » interdit de montrer la fonction.
+6. Le contrôle de zone mesure un rectangle entier ; aucun contrôle de crédibilité du contact en mode « sans produit ».
 
-1. **L'image envoyée au modèle ne contient presque aucune idée.** La requête réelle (`scene_variants.json`) contient : ambiance générique, matériaux, direction de la lumière, « un mur et un sol gris anthracite », et la phrase « Garde le milieu du cadre simple et calme ; tout l'intérêt visuel reste dans les 32 % du haut et les 6 % de chaque côté ». Les deux éléments narratifs (câble déroulé, ombre nette) sont **écartés** par le filtre « sans produit » (`product_words_withheld`, `narrative_elements_requested: []`). Le décor est donc vide par construction. → pièces vides.
-2. **Les accessoires de la mise en scène n'atteignent jamais le modèle d'image.** `stage.props` (socle, cylindre, bloc) n'est lu ni par `buildEnvironmentPrompt` ni par `scene-engine.js` ; il ne sert qu'au moteur Blender, inutilisé dans ce mode. L'étape STAGE (et ses 2 réparations payantes, ~0,03–0,06 €, et les blocages `REPAIR_ARRAY_LENGTH_CHANGED`) travaille donc sur des objets qui ne seront jamais dessinés.
-3. **Le « petit socle » vient de mon ajout après coup**, `compose_stage.py` (bloc dessiné après la scène, texture du sol recopiée). Il compense un défaut de placement, ce que vous refusez. Désactivé par défaut dans le dernier commit. Cause racine : le produit est collé à un endroit choisi AVANT la scène, sur une zone vide, avec un câble qui descend sous le boîtier.
-4. **Propositions presque identiques.** (a) L'étape FRAME prescrit déjà le décor (« sol texturé et sobre, câble déroulé à distance, ombre nette, lumière douce ») et ses « leviers de distinction » ; les 3 concepts reprennent ces leviers. (b) Le contrat d'un concept n'a que des champs de texte (idée, métaphore, histoire…) : la distinction est mesurée par recouvrement de mots (`assertConceptsDistinct`, seuil 40 %), pas par la différence visuelle. (c) Les 2 variantes d'image sont générées avec la **même requête** (n=2), et la sélection choisit celle qui a **le moins de structure** (`score = -structure_share`) : elle prime le décor le plus vide.
-5. **Aucune histoire de bénéfice.** (a) La fiche utilisée avait « Description vérifiée : (vide) » : le directeur ne savait ni les 4 sorties ni les 2 ports. (b) Ma règle de brief (commit `b270aa3f`, « environment-first ») interdit **tout appareil électronique, tout objet qui entoure le produit, tout contact** : elle interdit littéralement de raconter « 4 appareils ». (c) `noNumbers` interdit les chiffres dans concepts et directions.
-6. **Une règle que j'ai ajoutée appauvrit les idées.** Le directeur de l'ancien run (gourde, avant la règle) proposait : reflets de pluie sur la gourde, flaque sur pavés avec chaussures, un geste à vélo. Après la règle « le décor seul, rien ne touche le produit, pas de personne, pas d'appareil », les trois idées de la batterie sont : câble vers le vide / fissure dans le bois / deux ombres. Cause directe : contrainte de pipeline posée dans la partie créative.
-7. **Rejets de zone trop larges pour l'architecture.** `assessEnvironment` mesure la « structure » (blocs de 16 px, écart > 16 en luminance) sur le **rectangle** du produit +8 %. Tout élément architectural qui y entre (cadre de fenêtre, pilier, marche) compte comme un objet. Mon exception « horizon » ne couvre que les lignes fines horizontales. La réparation locale que j'ai ajoutée déplace le produit (≤ 280 px) mais ne distingue toujours pas un pilier d'un objet parasite.
-8. **Aucun contrôle de crédibilité du contact.** En mode « sans produit », `scene_check.py` saute alignement, ombre, reflet, lumière (lignes `if not productless`). Le compositeur dessine une ombre elliptique synthétique, sans tenir compte de la perspective de la photo (3/4 vue du dessus) ni de la hauteur d'horizon du décor. Rien ne mesure : surface de contact, direction de lumière commune, échelle plausible, point de fuite. D'où des images « conformes » mais non crédibles.
-9. **Pourquoi « conforme » ≠ « commercialement bon ».** Tous les contrôles sont techniques (zone vide, fidélité des pixels, texte lisible). Le critique visuel (`CRITIC`) est NOT_MEASURABLE en rejeu et ne juge que le concept ; `premium_quality_implied` est toujours faux. Aucune porte ne juge l'originalité, l'impact, l'équilibre ni le bénéfice avant la génération.
+## 2. Périmètre du premier lot (ce qui est dans le plan)
+**Deux résultats concrets visés :**
+- **R1. La requête finale transmet** (a) le détail visuel qui porte l'idée, (b) l'appui prévu, (c) la caméra et la lumière issues de STAGE.
+- **R2. Le contrôle de zone protège le produit** : consigne limitée à l'emprise utile (produit + appui), sans avantage au décor le plus vide ; si le produit est déplacé, on vérifie que l'appui et la composition tiennent.
 
-## B. Hypothèses (non prouvées)
-- Le modèle d'image produirait mieux avec une requête riche et un seul décor par idée (à mesurer, pas à supposer).
-- Une partie de l'échec vient de la photo source : vue 3/4 du dessus, câble pendant, produit sans ancrage naturel. Probable, non mesuré.
-- Un support intégré par le modèle (marche, plan de travail, console) serait plus crédible qu'un socle ajouté ; seul un test réel le dira.
+**Réglages décidés avec vous :**
+1. **Directions libres.** Aucune catégorie imposée. Pour la Remax : **deux mises en scène distinctes**. Leur différence se juge sur ce qu'on verrait dans l'image : composition (plans, place du produit), lumière (source, direction, contraste), détail porteur de l'idée sans titre. FRAME se limite à : public, bénéfice vérifié, contraintes de la photo. **Le décor se décide après** (ART_DIRECT).
+2. **Bénéfice vérifié, saisie facultative.** Source d'abord : faits vérifiés de la fiche Shopify. Si la promesse envisagée n'est pas étayée, Creator pose **une question ciblée** au propriétaire. Un champ manuel sert à compléter la fiche, jamais à la remplacer.
+3. **Règle HABB maintenue** (aucun appareil, rien ne touche le produit). Si la meilleure idée exige un appareil secondaire, Creator **décrit précisément son rôle dans l'image** et soumet l'exception à une **décision séparée** (pas dans ce lot). Si la promesse exige une démonstration que la scène ne peut pas montrer : une autre mise en scène, ou un autre bénéfice vérifié.
+4. **Autre photo au cas par cas.** Un câble pendant déclenche une vérification de l'appui du boîtier ; si la scène retenue et le packshot ne donnent pas de point d'appui crédible **même après ajustement du placement ou du cadrage**, Creator demande une autre photo et dit **quelle vue ou quel détail de prise de vue** résoudrait le problème.
+5. **Validation hors ligne : la Remax d'abord**, la gourde et le coffret ensuite pour vérifier la généralisation.
 
-## C. Plan ciblé (Phase B) — rien n'est fait avant votre validation
-Principe : changer ce qui est demandé au directeur et ce qui est envoyé au modèle d'image, pas les modèles, pas le détourage, pas la fidélité.
+## 3. Le bénéfice de la Remax : ce que la fiche permet (et ne permet pas) d'affirmer — à confirmer avant tout
+- **Fiche Shopify (lue en direct) :** « 20 000 mAh, une sortie jusqu'à 45W et **deux câbles intégrés** … son affichage numérique … **ses trois sorties** facilitent la recharge de plusieurs appareils compatibles ».
+- **Votre documentation :** 20 000 mAh, jusqu'à 45 W, 2 câbles intégrés (USB-C, Lightning) + 2 ports (USB-A, USB-C) = **quatre sorties**, 45 W **non** garantis sur quatre appareils simultanément.
+- **Écart :** la fiche dit **trois** sorties, votre documentation **quatre**. Je ne peux donc pas étayer « 4 appareils » par la fiche seule.
+- **Question ciblée pour vous (une seule réponse suffit) :** (a) trois ou quatre sorties au total ? (b) peut-on charger plusieurs appareils **en même temps**, et lesquels ? (c) voulez-vous la formule « jusqu'à quatre appareils » (le « jusqu'à » évite d'impliquer 45 W sur chacun) ?
+- Selon la réponse, la fiche Shopify devrait être corrigée (je ne la modifie pas sans votre autorisation). Tant que ce n'est pas confirmé, la promesse « 4 appareils » **n'est pas** le sujet de l'annonce ; le titre saisi par vous « 4 appareils. Une seule batterie. » reste en attente.
+- La scène ne peut pas montrer quatre appareils (règle maintenue). Elle ne montrera donc pas « quatre appareils chargés » ; une idée exigeant cette démonstration sera remplacée par une idée de **capacité / autonomie** ou de **polyvalence suggérée** (par exemple plusieurs lignes de lumière ou plusieurs ouvertures dans l'architecture, sans objet), si et seulement si le bénéfice est confirmé.
 
-**1. Le directeur comprend d'abord le produit** (petit, nouveau, avant FRAME) : `ProductBrief` = géométrie réelle déduite de l'examen local (rapport L/H, câbles pendants, surfaces planes, vue : de face, 3/4, dessus), bénéfices **vérifiés** (liste fournie par l'administrateur ou la fiche, ex. « 4 sorties, 45 W max »), public, catégorie. Source des bénéfices = la fiche + champ « ce que le produit permet » saisi dans l'écran d'import (déjà prévu pour les caractéristiques). Pas de moteur de recherche (V2).
+## 4. Modifications proposées (minimales) et difficultés que vos choix créent dans le code
+| # | Changement | Difficulté réelle dans le code | Ajustement minimal |
+|---|---|---|---|
+| M1 | FRAME centré public / bénéfice / contraintes de la photo | Le contrat FRAME contient `what_we_show` et `distinctive_levers` qui décrivent aujourd'hui le décor (le directeur reprend ces leviers) | Redéfinir ces deux champs dans la consigne (ce que le client doit **comprendre**, leviers de **communication**) ; aucune modification de schéma |
+| M2 | Concept = idée de photographie jugée sur l'image | Le contrat de concept (9 champs texte) n'a rien de visuel ; la distinction se mesure par mots ; les fixtures de tests (`creative-brain-world.js`) supposent 9 champs | Ajouter 4 champs **optionnels** au contrat (`shot`, `environment`, `support`, `light`) + une porte de distinction **visuelle** (composition, lumière, détail porteur) active seulement pour le directeur v2 ; les tests existants ne changent pas |
+| M3 | Deux mises en scène distinctes pour la Remax | Aujourd'hui un seul concept est produit (`produce: 'SELECTED'`) et un seul appel image (n=2 sur **la même** requête). Deux idées = deux ART_DIRECT + deux STAGE + deux appels image (n=1 chacun) | Mode `produce: 'TOP_2'`. **Budget :** le pire cas prouvé de 0,5906 € (plan hors ligne) est trop proche de 0,60 €. Je le recalcule avec : STAGE sans accessoires (économie des réparations) et 1 seule réparation pour la seconde idée. **Rien ne passe si le pire cas dépasse 0,60 €** ; sinon la seconde idée reste en texte (ART_DIRECT seul) |
+| M4 | La requête transmet le détail porteur de l'idée | Le filtre « sans produit » écarte aujourd'hui les phrases qui nomment produit, câble ou appareil — c'est lui qui a supprimé l'histoire | Nouveau champ d'ART_DIRECT, `scene_brief` (≤ 400 car.), **sans produit par construction** : validé par le même filtre **au moment d'ART_DIRECT** (réparation texte peu coûteuse), au lieu d'être amputé en silence au rendu. Le détail porteur doit y figurer |
+| M5 | Appui prévu | Le vocabulaire fermé de STAGE (`SHAPE`: BLOCK, CYLINDER, SPHERE, ARCH, PLINTH, PANEL) n'exprime ni marche, ni plan de travail, ni banc ; la géométrie du produit (zone réservée) est calculée avant la scène, à ~84 % de la hauteur | Ajouter à STAGE un champ **fermé** `support_surface` (FLOOR, STEP, LEDGE, BENCH, TABLE, PLINTH) et `support_height` (LOW, MID) ; `scene_plate.py` en déduit la ligne d'appui. L'appui est **décrit au modèle d'image** et fait partie du décor |
+| M6 | Caméra et lumière issues de STAGE dans la requête | Aujourd'hui seule la direction de la clé lumineuse et « vu à mi-hauteur » sont envoyées ; `camera.height/framing` et les lumières d'appoint ne le sont pas | Transmettre `camera.height`, `camera.framing`, `key_light`, `accent_lights`, `backdrop`, `floor_finish` (déjà validés) ; retirer la phrase « intérêt dans les 32 % du haut » |
+| M7 | Zone limitée à l'emprise utile, sans avantage au décor vide | La consigne de requête impose un milieu vide sur toute la largeur ; le choix des variantes score `-structure_share` | La consigne ne réserve que **produit + appui** ; le contrôle mesure la même emprise ; **plus de score préférant le moins de structure** : toutes les variantes admissibles passent en **revue manuelle** (pas de classement automatique). Un objet isolé dans l'emprise, un doublon du produit restent refusés |
+| M8 | Produit déplacé : l'appui et la composition tiennent-ils ? | Le déplacement actuel (`repositionZone`) ne revérifie rien d'autre que la zone | Après déplacement : (1) l'appui (ligne horizontale mesurée) couvre toute la largeur de la base à la nouvelle position, sinon le déplacement est **refusé** ; (2) la zone texte n'empiète pas sur la silhouette (mise en page déjà silhouette-aware) ; (3) le produit ne chevauche pas une arête verticale forte du décor ; (4) déplacement ≤ 25 % (déjà borné). Chaque contrôle est consigné dans le rapport |
+| M9 | Autre photo au cas par cas | Aucun moyen aujourd'hui d'exprimer « photo inadaptée à cette scène » avec une cause | Résultat `NEEDS_BETTER_PHOTO` + raison + vue demandée (ex. « vue de face, câble relevé », « boîtier posé sur sa base, câble enroulé »), déclenché quand le câble pend sous la base et qu'aucun appui n'est mesurable après M8 |
 
-**2. Un concept devient une idée de PHOTOGRAPHIE** : on ajoute au contrat du concept 4 champs courts, obligatoires : `shot` (angle, hauteur, focale), `environment` (structure en 2-3 plans, matières), `support` (surface réelle qui porte le produit, **dans** le décor : marche, console, plan de travail, sol), `light` (source, direction, ombres) ; plus `hero_reveal` (ce que l'on comprend du bénéfice, sans montrer d'autre produit). La distinction entre concepts se mesure sur ces champs (plans, matière, lumière, support), plus seulement sur les mots.
-   - Trois directions imposées par tirage : éditoriale, narrative, conceptuelle (chacune doit être occupée par un concept différent) ; le directeur reste libre dans chacune.
-   - Le FRAME n'a plus le droit de prescrire un décor.
+## 5. Ce que chaque méthode peut prouver
+**Inspection de la requête (gratuite, immédiate, sur les traces enregistrées) — prouve :**
+- le texte réellement envoyé contient : détail porteur de l'idée, appui, caméra, lumière ; il ne contient plus « 32 % du haut » ; l'emprise réservée ne couvre que produit + appui ;
+- les deux requêtes de la Remax sont différentes sur composition, lumière, détail porteur (comparaison structurée champ à champ) ;
+- aucune consigne contradictoire (appui demandé vs zone « vide »).
+**Rejeu sur les anciens décors (gratuit, réseau bloqué, sur `cr-91a98dda0c0e` et les pièces des essais antérieurs) — prouve :**
+- le contrôle de zone accepte une structure architecturale qui borde l'emprise et refuse un objet isolé ou un doublon (cas réels : pilier de la salle 2, plante de l'ancienne salle 1) ;
+- le choix des variantes n'avantage plus le décor vide ;
+- M8 refuse un déplacement qui laisse la base sans appui ; M9 se déclenche sur la photo Remax (câble pendant, aucun appui mesurable dans ces pièces vides) ;
+- le détourage et la fidélité sont identiques (écart 0).
+**Exigera un nouveau rendu (payant, sur autorisation) — non prouvable avant :**
+- que le modèle dessine l'appui à l'emplacement demandé ;
+- le réalisme du contact, de l'ombre et de la perspective avec la photo 3/4 ;
+- la qualité artistique, le « waouh », la différence perçue entre les deux idées.
+**Revue manuelle d'abord** pour la qualité artistique des variantes admissibles : vous (ou moi, rapport écrit) validez ; aucun classement automatique.
 
-**3. Une porte de qualité AVANT le paiement de l'image** (`concept-gate`, texte seul, gratuite) refuse un concept : générique (interchangeable : même idée avec un autre produit du catalogue), sans bénéfice raconté, trop proche d'un autre, support absent ou incompatible avec la géométrie (ex. câble pendant sans surface plus basse), composition déséquilibrée (produit et texte dans la même zone). Elle utilise les critères déjà présents dans SELECT (GENERIC_RISK, DISTINCTIVENESS, PRODUCT_RELATIONSHIP) + une règle déterministe sur le support et la géométrie. **Si la photo ne permet pas une scène crédible (câble pendant sans surface, vue incompatible), Creator le dit et demande une autre photo, au lieu de fabriquer un socle.**
+## 6. Critères d'acceptation du premier lot
+- **A1** La requête finale (capturée, relue) contient : détail porteur, appui (surface + hauteur), caméra, lumière, backdrop/sol ; elle ne contient ni « intérêt en haut », ni consigne de pièce vide au-delà de l'emprise.
+- **A2** Deux requêtes Remax distinctes, avec un tableau de différences (composition / lumière / détail) lisible sans titre.
+- **A3** Zone : tests hors ligne — structure architecturale en bord d'emprise **acceptée** ; objet isolé, doublon, main, prop dans l'emprise **refusés** ; plus aucun score favorisant le vide.
+- **A4** Déplacement : quatre contrôles M8 testés, cas refusés documentés.
+- **A5** Photo : cas `NEEDS_BETTER_PHOTO` testé sur la Remax avec la vue demandée nommée.
+- **A6** Budget : plan hors ligne chiffré, **pire cas ≤ 0,60 €** pour la tentative à deux idées ; sinon repli documenté. Plafond mensuel inchangé (5 €).
+- **A7** Fidélité : pixels opaques identiques (écart 0) sur tous les rejeux ; aucun test existant cassé ; suites ciblées vertes.
+- **A8** Bénéfice : aucune promesse non étayée dans les concepts ni dans les titres ; question ciblée posée lorsqu'elle manque.
 
-**4. Ce qui est envoyé au modèle d'image devient riche** : on envoie le décor complet décrit par `shot / environment / support / light` (le support est dessiné par le modèle), avec une zone réservée pour le produit qui est la **surface du support**, pas un rectangle vide ; on retire la phrase « garde le milieu simple ; intérêt dans 32 % du haut ». Une seule requête par idée, 2 variantes **de deux idées différentes** (pas deux tirages de la même).
+## 7. Ce que je différerais
+- Toute décision d'**exception pour un appareil secondaire** (décision séparée, rôle décrit).
+- Recherche automatique de caractéristiques fiables (V2).
+- Généralisation gourde / coffret : après la Remax.
+- Rendu réel de la Phase C (nouvelle autorisation, plafond 0,60 €).
+- Bibliothèque de décors, réglages de modèle, fournisseur, Shopify (aucun changement).
+- Correction de la fiche Shopify (« trois »/« quatre » sorties) : sur votre autorisation uniquement.
 
-**5. Contrôles : distinguer le légitime du parasite** (pas de règle de plus, une règle mieux posée) : `assessEnvironment` ne mesure plus un rectangle vide mais cherche (a) un objet parasite saillant, (b) un doublon du produit (déjà mesuré), (c) un support continu sous la base. Une structure architecturale (pilier, marche, cadre) qui borde la zone est acceptée ; un objet isolé ou compact dans la zone est refusé. On supprime le « déplacement local » devenu inutile si la zone devient la surface du support. Le scoring des variantes cesse de préférer le décor le plus vide.
-
-**6. Contact crédible mesuré, pas dessiné** : la scène est générée avec un point d'appui défini par le directeur (ligne de contact et hauteur d'horizon connues) ; le compositeur pose l'ombre de contact depuis la **ligne de contact réelle** du support (`bottom_front` sur la surface), avec l'angle de lumière du décor ; un contrôle mesure : base du produit sur la surface (pas de vide, pas de traversée), cohérence de la direction d'ombre, échelle. Le bloc ajouté après coup est supprimé du chemin normal.
-
-**7. Mode d'échec honnête** : trois issues explicites avant paiement : `SCENE_OK`, `NEEDS_BETTER_PHOTO` (avec la raison : câble pendant, vue de dessus incompatible, fond non uni), `CONCEPT_TOO_WEAK` (le directeur reformule gratuitement une fois, puis arrête).
-
-**8. Évaluation sans appel payant** : rejouer le directeur sur trois produits (batterie, gourde, coffret) en relisant les réponses texte déjà enregistrées pour l'ancien directeur, et comparer avec les concepts du nouveau (texte seul, ≈ 0,05 € par produit, uniquement sur autorisation). Jusque-là : tests hors ligne du contrat, de la porte, de la distinction, du mode d'échec.
-
-## D. Coûts et limites
-- Plafond inchangé : 0,60 € par tentative, 5 € par mois. L'étape FRAME (+ ProductBrief) reste de l'ordre de 0,01 €. Supprimer STAGE-props et ses réparations économise 0,03–0,06 € par tentative.
-- Aucune modification des modèles, de Shopify, des photos authentiques, de la fidélité (pixels opaques identiques).
-- Pas de bibliothèque de décors : la structure vient du raisonnement du directeur, pas d'un catalogue.
-
-## E. Fichiers concernés (si le plan est validé)
-`src/creative-brain/concept.js` et `concept-critic.js` (contrat, distinction), nouvelle `src/creative-brain/product-brief.js`, `art-direction.js` (support, lumière, plans), `problem-frame.js` (FRAME ne prescrit plus de décor), `src/creative-autonomy/stage-contract.js` (retrait de `props` du chemin scène), `src/marketing-creative/alibaba/qwen-image-edit.js` (requête riche), `src/creative-runtime/environment-suitability.js` (parasite vs architecture), `scripts/creative-autonomy/scene_check.py` et `compose_stage.py` (contact mesuré), `config/merchants/habb/creative-brand.json` (retrait de la règle « aucun appareil / rien ne touche »). Tests hors ligne dédiés.
+## 8. Ordre de mise en œuvre (après validation, rien avant)
+1. M1, M4, M6 (consigne et requête, sans toucher aux contrôles) + inspection de la requête sur la Remax.
+2. M7 puis M8 (zone et déplacement) + rejeu sur les anciens décors.
+3. M2, M5, M9 (contrat, appui, autre photo) + tests hors ligne.
+4. M3 (deux idées) seulement si A6 est prouvé.
+5. Revue manuelle des requêtes, puis seulement alors demande d'autorisation pour **un** rendu réel.
