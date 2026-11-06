@@ -31,6 +31,9 @@ export const MATERIAL = V('MATTE_BLACK', 'BRAND_NAVY', 'BRAND_TERRACOTTA', 'CONC
 export const PLACEMENT = V('BEHIND', 'BESIDE_LEFT', 'BESIDE_RIGHT', 'FOREGROUND_LEFT', 'FOREGROUND_RIGHT', 'BENEATH');
 export const TEXT_PLACEMENT = V('TOP_LEFT', 'TOP_RIGHT', 'LEFT_COLUMN', 'RIGHT_COLUMN', 'BOTTOM_LEFT', 'BOTTOM_RIGHT');
 export const YES_NO = V('YES', 'NO');
+// SUPPORT (C1, 2026-11-06): the surface the real product stands on, DRAWN BY THE SCENE (a floor, a ledge, a step, a bench, a table). It is the only way to say "on a ledge", which `props` (PLINTH beneath) cannot express and which the scene request never carried.
+// (no support height: the contact line of the product is fixed by the plate geometry, BASE_Y of scene_plate.py; a height chosen here would contradict the reserved area)
+export const SUPPORT_SURFACE = V('FLOOR', 'LEDGE', 'STEP', 'BENCH', 'TABLE');
 
 const LIGHT = obj({ kind: word(LIGHT_KIND), side: word(SIDE), intensity: word(LEVEL), temperature: word(TEMPERATURE), purpose: text({ max: 160, fit: true }) });
 // V1 (real runs 2026-11-05: the first STAGE answer put a BLOCK beneath the product in 4 of 4 runs and two repairs left it unchanged): a BLOCK placed BENEATH the product IS the support the product
@@ -47,6 +50,8 @@ export const STAGE_SPEC = obj({
   backdrop: word(BACKDROP), backdrop_tone: word(TONE), floor_finish: word(FLOOR),
   key_light: LIGHT, accent_lights: list(LIGHT, { min: 0, max: 3 }),
   camera: obj({ height: word(CAMERA_HEIGHT), framing: word(FRAMING), product_position: word(POSITION) }),
+  // where the product stands, as a surface of the SCENE (optional: an answer without it keeps the floor, exactly as before)
+  support_surface: word(SUPPORT_SURFACE),
   props: list(PROP, { min: 0, max: 4 }),
   headline: text({ max: 60 }), text_placement: word(TEXT_PLACEMENT), show_price: word(YES_NO),
   rationale: text({ max: 300, fit: true }),
@@ -54,7 +59,7 @@ export const STAGE_SPEC = obj({
   wanted_but_not_available: list(text({ max: 200, fit: true }), { min: 0, max: 5, fit: true }),
   // up to 3 other headlines for the same idea: a candidate POOL for the hard rules below (see resolveHeadline). Optional, free, never required.
   headline_alternatives: list(text({ max: 60 }), { min: 0, max: 3, fit: true }),
-}, { optional: ['wanted_but_not_available', 'headline_alternatives'] });
+}, { optional: ['wanted_but_not_available', 'headline_alternatives', 'support_surface'] });
 
 const PERSONALISATION_WORDS = /(personnalis|grav|ton nom|votre nom|prénom|prenom|initiales|custom|engrav|monogram|à ton image|imprimé pour)/i;
 // placeholder copy a model (or a test double) may leave in a headline: never shown as a proposal
@@ -153,6 +158,12 @@ export const STAGE_RULES = Object.freeze([
       const bad = (pos === POSITION.LEFT_THIRD && /LEFT/.test(tp)) || (pos === POSITION.RIGHT_THIRD && /RIGHT/.test(tp)) || (pos === POSITION.CENTER && /COLUMN/.test(tp));
       if (bad) fail(BRAIN_ERROR.RULE_VIOLATION, 'the text would sit on the product', 'stage.text_placement', { problem: 'TEXT_OVER_PRODUCT' });
     } },
+  { id: 'LIGHT_SIDE_COMPATIBLE_WITH_PACKSHOT', statement: 'key light: the packshot_lit_side, FRONT or TOP; never the opposite side or BACK.',
+    check: (v, ctx) => {
+      const lit = ctx.packshot_lit_side; if (lit !== 'LEFT' && lit !== 'RIGHT') return;
+      const side = v.key_light.side;
+      if (!(side === lit || side === SIDE.FRONT || side === SIDE.TOP)) fail(BRAIN_ERROR.RULE_VIOLATION, `the key light comes from ${side} but the real packshot is lit from the ${lit}`, 'stage.key_light.side', { problem: 'LIGHT_SIDE_DIFFERS_FROM_PHOTO', packshot_lit_side: lit, key_light_side: side });
+    } },
   { id: 'PROP_REASON_IN_THE_CONCEPT', statement: 'every prop needs a reason argued in the concept: its reason must share at least one significant word with the concept\'s central idea, metaphor, story or emotional intent.',
     check: (v, ctx) => {
       const c = ctx.concept; const words = new Set(conceptualWords([c.central_idea, c.visual_metaphor, c.story, c.emotional_intent].join(' ')));
@@ -222,10 +233,10 @@ export function normalizeStage(raw, ctx) {
   return deepFreeze({ stage_id: deriveId('stg', body), ...body });
 }
 
-export function buildStageInstruction({ frame, concept, artDirection, facts, hints = [], profile = resolveBrandProfile({}) }) {
+export function buildStageInstruction({ frame, concept, artDirection, facts, hints = [], profile = resolveBrandProfile({}), packshotLitSide = null }) {
   const system = [
     'You are the Nordla set designer and photographer. From the selected concept and its art direction, you decide the mise en scène of ONE advertising image: the set, the light, the camera, the props and where the text goes.',
-    'The real product is a protected photograph that the system places standing on the floor (or on a plinth if you choose one); you never describe, redraw or modify the product, and you never invent a fact about it.',
+    'The real product is a protected photograph that the system places on the support_surface you choose (FLOOR, LEDGE, STEP, BENCH or TABLE, drawn by the scene; default FLOOR); you never describe, redraw or modify the product, and you never invent a fact about it.',
     'PROPS UNDER THE PRODUCT: a surface the product stands on has the shape PLINTH and the placement BENEATH (a PLINTH is the ONLY shape that may be BENEATH, and every PLINTH must be BENEATH). Every other shape goes BEHIND, BESIDE_LEFT, BESIDE_RIGHT, FOREGROUND_LEFT or FOREGROUND_RIGHT: a BLOCK or a CYLINDER is never BENEATH.',
     'The concept decides the image: the set, the props and the light must make the concept\'s idea visible at a glance. A plain product shot on a backdrop is a failure unless the concept is precisely about emptiness.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
@@ -243,17 +254,17 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
     'Reason with these principles of art direction:',
     principlesAsText(principlesFor({ stage: REASONING_STAGE.ART_DIRECT })),
   ].join('\n');
-  return { system, user: JSON.stringify({ problem_frame: frame, concept, art_direction: artDirection, verified_facts: facts }) };
+  return { system, user: JSON.stringify({ problem_frame: frame, concept, art_direction: artDirection, verified_facts: facts, ...(packshotLitSide ? { packshot_lit_side: packshotLitSide } : {}) }) };
 }
 
 /** The STAGE step: one completion of the Brain's language-model port, then the closed contract, the universal rules and the tenant's rules. */
 export function createStageDirector({ complete, profile = resolveBrandProfile({}) }) {
   return Object.freeze({
-    async stage({ frame, concept, artDirection, facts, hints = [], headlineCheck = null }) {
+    async stage({ frame, concept, artDirection, facts, hints = [], headlineCheck = null, packshotLitSide = null }) {
       let selection = null;
       const { value, meta } = await askAndNormalize({
-        complete, instruction: buildStageInstruction({ frame, concept, artDirection, facts, hints, profile }), stage: 'STAGE', spec: STAGE_SPEC,
-        normalize: (raw) => normalizeStage(raw, { concept, personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck, onHeadline: (s) => { selection = s; } }),
+        complete, instruction: buildStageInstruction({ frame, concept, artDirection, facts, hints, profile, packshotLitSide }), stage: 'STAGE', spec: STAGE_SPEC,
+        normalize: (raw) => normalizeStage(raw, { concept, personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck, packshot_lit_side: packshotLitSide, onHeadline: (s) => { selection = s; } }),
       });
       return { stage: value, meta: { ...meta, headline_selection: selection } };
     },

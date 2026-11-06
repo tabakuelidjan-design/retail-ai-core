@@ -13,7 +13,7 @@ import { assertHeadlineGuard } from './brand-guard.js';
 const WHERE = 'stage';
 
 /** Every violation of a STAGE answer, grouped by field: [{ field, issues: [{ rule, message }] }], in document order. [] when the answer is not readable JSON. */
-export function collectStageViolations(answerText, { concept, facts, profile = resolveBrandProfile({}) } = {}) {
+export function collectStageViolations(answerText, { concept, facts, profile = resolveBrandProfile({}), packshotLitSide = null } = {}) {
   let answer; try { answer = normalizeNearMisses(STAGE_SPEC, parseJsonObject(answerText, WHERE), [], WHERE); } catch { return []; }
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
   // the same headline resolution as normalizeStage: a headline that an alternative replaces is not a violation, and a bad alternative is never reported
@@ -21,7 +21,7 @@ export function collectStageViolations(answerText, { concept, facts, profile = r
   let raw = collectSpecViolations(STAGE_SPEC, answer, WHERE);
   if (!raw.length) {
     const v = validateSpec(STAGE_SPEC, answer, WHERE);
-    const ctx = { concept, personalisation_offered: Boolean(facts?.personalisation_offered), profile };
+    const ctx = { concept, personalisation_offered: Boolean(facts?.personalisation_offered), profile, packshot_lit_side: packshotLitSide };
     for (const rule of STAGE_RULES) {
       try { rule.check?.(v, ctx); } catch (e) { if (!(e instanceof BrainError)) throw e; raw.push({ field: e.field ?? WHERE, code: e.code, message: e.message, detail: { ...(e.detail ?? {}), rule: rule.id } }); }
     }

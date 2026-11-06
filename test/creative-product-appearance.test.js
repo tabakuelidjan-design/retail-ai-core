@@ -35,10 +35,11 @@ test('another product of the same merchant gets no appearance claim of this one,
   assert.equal(Object.keys(resolveBrandProfile(HABB).product_appearance).filter((k) => k !== '_comment').join(), '15500510986588');
 });
 
-test('the product-free prompt keeps the middle of the frame plain and the interest in the upper part and the sides, from the real geometry', () => {
+test('C1 (2026-11-06): the product-free prompt no longer imposes an empty middle; the story and the light reach the model, only the area of the product itself is reserved, from the real geometry', () => {
   const req = buildSceneRequest({ concept: { central_idea: 'x', visual_metaphor: 'y' }, artDirection: { atmosphere: 'A night platform in the rain', material_language: 'Wet concrete and dark steel', lighting_intent: 'Cool light from the left', depth_model: 'LAYERED_DEPTH', negative_space_strategy: 'SURROUNDING_REST', realism: 'PHOTOREALISTIC', narrative_elements: [{ element: 'Warm light trails of a departing train', zone: 'BACKGROUND' }], forbidden_decorative_noise: [] },
     stage: { camera: { height: 'PRODUCT_CENTER', framing: 'MEDIUM', product_position: 'CENTER' }, key_light: { side: 'LEFT', temperature: 'COOL' }, backdrop: 'WALL_AND_FLOOR', backdrop_tone: 'DEEP_BLACK', floor_finish: 'MATTE' }, width: 1080, height: 1350, n: 2, productless: true, zone: { canvas: [1080, 1350], box: { x0: 182, y0: 472, w: 716, h: 662 } } });
   const { prompt } = buildProductEditPrompt(req);
-  assert.match(prompt, /Keep the middle of the frame plain: the wall and the floor there are smooth and calm/); assert.match(prompt, /stays in the upper 32% of the frame and along the outer 13% of each side/);
+  assert.doesNotMatch(prompt, /Keep the middle of the frame plain/); assert.doesNotMatch(prompt, /stays in the upper \d+% of the frame/); // the old sentence made every decor an empty room
+  assert.match(prompt, /Reserved area: an empty area of the floor where an object will stand later/); // the area of the product itself stays protected (its narrowing to the useful footprint is C3)
   assert.match(prompt, /Warm light trails of a departing train/); assert.match(prompt, /Wet concrete and dark steel/);
 });

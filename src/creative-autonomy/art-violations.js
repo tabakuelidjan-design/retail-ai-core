@@ -18,11 +18,13 @@ const ruleOf = (v) => {
   if (problem === 'ELEMENT_WITHOUT_REASON_IN_THE_CONCEPT') return 'REASON_IN_THE_CONCEPT';
   if (problem === 'BRAND_FORBIDDEN_DECOR') return 'BRAND_FORBIDDEN_DECOR';
   if (problem === 'INVENTED_CAPABILITY') return 'INVENTED_CAPABILITY';
+  if (problem === 'SCENE_DETAIL_NAMES_THE_PRODUCT') return 'SCENE_VOCABULARY_PRODUCT';
+  if (problem === 'SCENE_DETAIL_HAS_A_PERSON') return 'SCENE_VOCABULARY_PERSON';
   return v.code;
 };
 
 /** Every violation of an ART_DIRECT answer, grouped by field: [{ field, issues: [{ rule, message, words?, capabilities? }] }], in document order. [] when the answer is not readable JSON. */
-export function collectArtViolations(answerText, { concept, facts, profile } = {}) {
+export function collectArtViolations(answerText, { concept, facts, profile, productless = false } = {}) {
   let answer; try { answer = JSON.parse(answerText); } catch { return []; }
   if (answer && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, WHERE)) answer = answer[WHERE];
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
@@ -36,7 +38,7 @@ export function collectArtViolations(answerText, { concept, facts, profile } = {
       }
     });
   }
-  if (profile) raw.push(...collectArtDirectionGuard(answer, facts, profile));
+  if (profile) raw.push(...collectArtDirectionGuard(answer, facts, profile, { productless }));
   const byField = new Map();
   for (const v of raw) {
     const issue = { rule: ruleOf(v), message: String(v.message).slice(0, 240), ...(v.detail?.words ? { words: v.detail.words } : {}), ...(v.detail?.word ? { words: [v.detail.word] } : {}), ...(v.detail?.capabilities ? { capabilities: v.detail.capabilities } : {}) };
@@ -55,6 +57,8 @@ const correction = (issue, concept) => {
     case 'PROP_WITHOUT_REASON': return `write this reason in the SAME language as the concept and include at least one of these words of the concept: ${(concept ? conceptAnchorWords(concept) : []).join(', ')}`;
     case 'HEADLINE_TOO_LONG': return 'rewrite the headline with the same idea in the same language in at most eight words and 60 characters';
     case 'BRAND_FORBIDDEN_DECOR': return `remove ${quoted(issue.words ?? [])}: the merchant forbids it`;
+    case 'SCENE_VOCABULARY_PRODUCT': return `rewrite this field WITHOUT ${quoted(issue.words ?? [])} or any synonym: the scene is built before the product exists and the image model is not shown it. Keep the IDEA (what the viewer remembers) and say it with a line, a band of light, a shadow, an edge, a surface or a mark`;
+    case 'SCENE_VOCABULARY_PERSON': return `rewrite this field WITHOUT ${quoted(issue.words ?? [])}: no hand, finger or person in the scene; keep the idea and say it with light, shadow, a surface or a trace`;
     case 'INVENTED_CAPABILITY': return `remove the claim(s) ${(issue.capabilities ?? []).join(', ')}: the verified facts do not state them`;
     default: return issue.message;
   }

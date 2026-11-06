@@ -7,6 +7,7 @@
 import { BRAIN_ERROR, BrainError, fail } from '../creative-brain/validation.js';
 import { hasForbidden } from './stage-contract.js';
 import { resolveBrandProfile } from './brand-profile.js';
+import { sceneVocabularyProblems } from './product-free-screen.js';
 
 // JavaScript's \b only knows ASCII letters: "étanche" or "écologique" never matched it. Every \b below is compiled into a Unicode-aware boundary.
 const U = (re, flags = 'iu') => new RegExp(re.source.replace(/\\b/g, '(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))').replace(/\\w/g, '[\\p{L}\\p{N}_]'), flags);
@@ -117,16 +118,26 @@ const artFields = (art) => [
   ...(art.permitted_secondary_elements ?? []).map((e, i) => [`art_direction.permitted_secondary_elements[${i}]`, e]),
 ];
 /** ART_DIRECT: every field that describes what is seen (forbidden_decorative_noise is exempt: it names what must NOT appear). */
-export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({})) {
+export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false } = {}) {
   check(artFields(art), verifiedTextOf(facts), profile);
+  if (productless) assertSceneVocabulary(art);
+  return art;
+}
+const sceneProblemMessage = (p) => `${p.field} names ${p.kind === 'PEOPLE' ? 'a person' : 'the product, a part of it, a cable or a device'}: ${p.words.join(', ')}`;
+const sceneProblemDetail = (p) => ({ problem: p.kind === 'PEOPLE' ? 'SCENE_DETAIL_HAS_A_PERSON' : 'SCENE_DETAIL_NAMES_THE_PRODUCT', words: p.words });
+/** What the art direction says about the scene is sent as words to an image model that is not shown the product: it may not name the product, a part of it, a cable or a person (the SAME screen the request builder applies). Refused HERE and repaired once, never removed in silence at render time. */
+export function assertSceneVocabulary(art) {
+  const [first] = sceneVocabularyProblems(art);
+  if (first) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, sceneProblemMessage(first), first.field, sceneProblemDetail(first));
   return art;
 }
 /** The same checks, collecting EVERY refusal instead of stopping at the first: [{ field, code, message, detail }]. Read-only; used to name all the violations in one repair. */
-export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfile({})) {
+export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false } = {}) {
   const out = []; const verified = verifiedTextOf(facts);
   for (const f of artFields(art)) {
     try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
   }
+  if (productless) for (const p of sceneVocabularyProblems(art)) out.push({ field: p.field, code: BRAIN_ERROR.FORBIDDEN_CONTENT, message: sceneProblemMessage(p), detail: sceneProblemDetail(p) });
   return out;
 }
 

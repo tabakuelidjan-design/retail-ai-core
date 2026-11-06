@@ -29,6 +29,9 @@ import { buildAutonomousBrief } from './brief.js';
 import { buildHeadlineInstruction, createStageDirector, headlineProblem, ownerHeadlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
 import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
+import { sceneVocabularyHint } from './product-free-screen.js';
+import { litSideOfRgba } from './packshot-light.js';
+import { decodePng } from '../creative-intelligence/png-pixels.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
 import { collectStageViolations } from './stage-violations.js';
@@ -255,6 +258,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   if (!['ALL', 'SELECTED'].includes(produce)) throw new TypeError('produce must be ALL or SELECTED');
   // a scene engine (scene-engine.js) renders a PAID scene once; a refinement may only move the text, which needs no new scene
   const sceneMode = Boolean(engines.sceneMode);
+  const sceneProductless = Boolean(engines.productless); // the environment is built WITHOUT the product: its words are screened at ART_DIRECT (C1)
   let repairsUsed = 0; let headlineCalls = 0; const repairsByStage = {};
   const baseStage = (name) => String(name ?? '').replace(/-cnc_.*/, '').replace(/_REPAIR$/, '');
   // a repair of `stage` may be spent only if, after it, the repairs still reserved for the OTHER stages remain available
@@ -394,6 +398,8 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     return { outcome: r.status, detail: r, value: r };
   });
   const assetUsable = exam.status === 'CUT_OUT';
+  // the side the REAL packshot is lit from (measured on the cut-out, free): the stage's key light must agree with it. null = lit evenly, or nothing to measure (a test double, a missing file)
+  const packshotLitSide = (() => { if (!assetUsable) return null; try { return litSideOfRgba(decodePng(readFileSync(join(examDir, 'produit_rgba.png')))).side; } catch { return null; } })();
   // Invalid assets are an internal catalog/media problem, not a confirmation request to a customer.
   // The calling integration may select another verified media asset and retry with a new plan.
   if (!assetUsable && !ideationOnly) humanInterventions.push({ when: 'diagnostic interne', who: 'système médias', what: `source média inexploitable : ${(exam.reasons ?? [exam.status]).join(', ')} ; vérifier une autre image du même produit`, creative: false });
@@ -494,18 +500,18 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       try {
       // ART_DIRECT gets the tenant's hard rules from its first call, and its answer is checked against them (the Brain's contract does not know the tenant)
       art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
-        const { art_direction: a } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile)].filter(Boolean) });
-        assertArtDirectionGuard(a, facts, profile);
+        const { art_direction: a } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile), sceneProductless ? sceneVocabularyHint() : null].filter(Boolean) });
+        assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless });
         return { outcome: 'DIRECTED', detail: a, value: a };
-      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile }), { concept }));
+      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless }), { concept }));
       progress.art_directions[cid] = art;
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
-        const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) });
+        const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile), packshotLitSide });
         assertStageGuard(s, facts, profile);
         // what NORDLA corrected deterministically before validation (e.g. a BLOCK beneath the product made a PLINTH) is part of the record, never silent
         const normalizations = (meta?.repairs ?? []).filter((x) => x.kind === 'SUPPORT_AS_PLINTH');
         return { outcome: 'STAGED', detail: { ...s, ...(meta?.headline_selection ? { headline_selection: meta.headline_selection } : {}), ...(normalizations.length ? { nordla_normalizations: normalizations } : {}) }, value: s };
-      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile }), { concept }), headlineRescue({ concept, art, cid }));
+      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile, packshotLitSide }), { concept }), headlineRescue({ concept, art, cid }));
       progress.stages[cid] = stage;
       } catch (error) {
         // FALLBACK, before any image: a concept whose art direction or stage the contract refuses (after the one authorised repair) does not end production while another ELIGIBLE concept exists.
@@ -596,7 +602,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           });
         } else if (hints.length) {
           stage = await step({ step: 'REFINE', concept_id: cid, round: round + 1, component: 'createStageDirector (re-ask with hints)', module: 'src/creative-autonomy/stage-contract.js', kind: KIND.LLM, provider: textProvider }, async () => {
-            const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts, hints });
+            const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts, hints, packshotLitSide });
             assertStageGuard(s, facts, profile);
             return { outcome: 'RESTAGED', detail: { hints }, value: s };
           });
