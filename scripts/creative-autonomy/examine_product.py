@@ -225,6 +225,9 @@ if body_bottom is not None:
     if len(lowest):
         gl, gr = int(np.percentile(lowest, 2)), int(np.percentile(lowest, 98))
         ground = {'x': round(((gl + gr) / 2 - bx0) / (bx1 - bx0 + 1), 4), 'y': round((body_bottom - by0 + 1) / (by1 - by0 + 1), 4), 'w': round((gr - gl) / (bx1 - bx0 + 1), 4)}
+if ground is None:  # pale body: the dark-pixel rule never fires; the width rule finds where the BODY ends when a part hangs below it (a cable)
+    from body_anchor import hanging_contact
+    ground = hanging_contact(a[by0:by1 + 1, bx0:bx1 + 1])
 report.update({
     'status': 'CUT_OUT',
     'bbox': {'x': bx0, 'y': by0, 'w': bx1 - bx0 + 1, 'h': by1 - by0 + 1},

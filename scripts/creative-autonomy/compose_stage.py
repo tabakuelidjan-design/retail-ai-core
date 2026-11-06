@@ -85,6 +85,9 @@ if support and info.get('support_block', False):
         base[yt:yb, xl + max(0, bl_):xl + min(tw_b, br_)] *= (1 - 0.45 * occ)
         support['drawn'] = True
 gc = exam.get('ground_contact')  # a hanging cable must not pull the shadow down: it sits where the BODY touches the floor
+if gc is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent)); from body_anchor import hanging_contact
+    gc = hanging_contact(np.asarray(prod.convert('RGBA'))[..., 3] / 255.0)  # an examination written before the width rule: measured here on the same cut-out
 sx, sy, sw_ = (x0 + gc['x'] * tw, y0 + gc['y'] * th, max(gc['w'], 0.2) * tw / 0.62 * 0.78) if gc else (bx, by, tw)
 if support and support.get('drawn'): sx, sy, sw_ = (support['x_l'] + support['x_r']) / 2, support['y_bot'] + 1, (support['x_r'] - support['x_l']) * 1.05  # the shadow lies on the floor at the foot of the block
 ell = ((xx_ - sx) / (sw_ * 0.62)) ** 2 + ((yy_ - sy) / (th * 0.018)) ** 2

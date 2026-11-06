@@ -13,6 +13,8 @@ import json, sys
 import numpy as np
 from PIL import Image
 
+from body_anchor import hanging_contact
+
 # géométrie du produit dans le cadre : décidée par le STAGE de Nordla (cadrage, position), jamais par le modèle d'image
 PRODUCT_SHARE = {'WIDE': 0.38, 'MEDIUM': 0.49, 'CLOSE': 0.61}
 PRODUCT_X = {'LEFT_THIRD': 0.29, 'CENTER': 0.5, 'RIGHT_THIRD': 0.71}
@@ -25,6 +27,27 @@ def geometry(stage, W, H):
     bx = round(W * PRODUCT_X[cam['product_position']]); by = round(H * BASE_Y)
     ty = round(by - H * PRODUCT_SHARE[cam['framing']])
     return bx, by, ty
+
+
+def body_anchor(exam, rgba_path, bx, by, ty, W, H):
+    """ANCRAGE SUR LE CORPS. Renvoie (bx_box, by_box, ty_box, contact) : la boîte entière est décalée pour que le PIED DU CORPS (et non la pointe d'un câble pendant) repose sur la ligne de contact (bx, by).
+    contact = {x, y, source, anchored, drop_px} : le point où le corps touche son appui, en pixels de la toile. Sans partie pendante (moins de 6 % sous le corps) rien ne change : la boîte repose par son bas, comme avant."""
+    bb = exam['bbox']
+    gc = exam.get('ground_contact')
+    if gc is not None and (1 - gc['y']) < 0.06:
+        gc = None  # a body that ends at (almost) the bottom of its box: nothing hangs
+    if gc is None:
+        alpha = np.asarray(Image.open(rgba_path).convert('RGBA').crop((bb['x'], bb['y'], bb['x'] + bb['w'], bb['y'] + bb['h'])))[..., 3] / 255.0
+        gc = hanging_contact(alpha)
+    contact = {'x': bx, 'y': by, 'source': 'BOX_BOTTOM', 'anchored': False, 'drop_px': 0, 'base_w_px': round(bb['w'] * ((by - ty) / bb['h']))}
+    if gc is None:
+        return bx, by, ty, contact
+    th = by - ty; tw = bb['w'] * (th / bb['h'])
+    drop = round((1 - gc['y']) * th)
+    by_box = by + drop; ty_box = by_box - th; bx_box = bx - round((gc['x'] - 0.5) * tw)
+    if by_box > H - 4:
+        raise SystemExit('PRODUCT_HANGING_PART_OUTSIDE_FRAME')  # the hanging part must stay visible: a placement that would cut it is refused, never cropped
+    return bx_box, by_box, ty_box, {'x': bx, 'y': by, 'source': gc.get('source', 'DARK_PIXELS'), 'anchored': True, 'drop_px': drop, 'base_w_px': round(gc['w'] * tw)}
 
 
 def place(exam, rgba_path, bx, by, ty):
@@ -57,6 +80,7 @@ def main():
     if exam.get('status') not in (None, 'CUT_OUT'):
         raise SystemExit('PRODUCT_NOT_CUT_OUT')
     bx, by, ty = geometry(stage, W, H)
+    bx, by, ty, contact = body_anchor(exam, rgba_path, bx, by, ty, W, H)
     pr, x0, y0, tw, th = place(exam, rgba_path, bx, by, ty)
     P, A = on_canvas(pr, x0, y0, W, H)
     empty = '--empty' in sys.argv[7:]
@@ -64,7 +88,7 @@ def main():
     Image.fromarray((np.clip(plate, 0, 1) * 255).round().astype(np.uint8)).save(out, format='PNG')
     mask = out + '.mask.png'
     Image.fromarray((A * 255).round().astype(np.uint8), 'L').save(mask, format='PNG')
-    meta = {'canvas': [W, H], 'bottom_front': [bx, by], 'top_front': [bx, ty], 'box': {'x0': x0, 'y0': y0, 'w': tw, 'h': th},
+    meta = {'canvas': [W, H], 'bottom_front': [bx, by], 'top_front': [bx, ty], 'box': {'x0': x0, 'y0': y0, 'w': tw, 'h': th}, 'contact_front': [contact['x'], contact['y']], 'body_anchor': contact,
             'plate_grey': PLATE_GREY, 'mask': mask, 'product_photo_untouched': True, **({'productless': True} if empty else {})}
     json.dump(meta, open(out + '.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(json.dumps(meta, ensure_ascii=False))
