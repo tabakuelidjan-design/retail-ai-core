@@ -1,6 +1,6 @@
 # Nordla Créateur — direction artistique : plan unique à quatre changements (2026-11-06)
 
-Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne (validé le 2026-11-06, commit `ed506add`). C2 est implémenté et vérifié HORS LIGNE (non commité, à valider). C3 et C4 restent au plan, rien n'en est codé. Le choix entre D1 et D3 reste ouvert. Aucune génération d'image, aucun rejeu, aucun appel payant. Plafond 0,60 € inchangé.**
+Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne (validé le 2026-11-06, commit `ed506add`). C2 est commité (`6cd1ef35`, `894990c6`). C3 est implémenté et vérifié HORS LIGNE (non commité, à valider). C4 reste au plan, rien n'en est codé. Le choix entre D1 et D3 reste ouvert. Aucune génération d'image, aucun rejeu, aucun appel payant. Plafond 0,60 € inchangé.**
 
 ## 0. Ce que ce document remplace
 Les neuf modifications M1-M9 du plan `56a897f2` sont regroupées en **quatre changements**. Deux sont **différées** et une est **remplacée**.
@@ -167,7 +167,7 @@ La sortie est un **recadrage** : zone de contact agrandie trois fois et image co
 
 **Fichiers C2** (non commités) : `scripts/creative-autonomy/body_anchor.py` (nouveau), `scene_plate.py`, `examine_product.py`, `compose_stage.py` ; `src/creative-autonomy/support-contact.js` (nouveau), `scene-engine.js` (la phrase d'appui place l'arête **à la ligne de contact** et la zone réservée au-dessous) ; tests `creator-c2-body-anchor.test.js` (8) et `test/fixtures/creator-c2/` (nouveaux), `creative-local-environment.test.js` (le module local `body_anchor` est déclaré).
 
-### C3 — Zone et déplacement
+### C3 — Zone et déplacement (FAIT hors ligne, à valider)
 
 **Emprise utile.** La zone protégée est : masque du produit (`scene_plate.png.mask.png`, déjà écrit) élargi de la marge actuelle de 8 %, plus la bande d'appui sous la base qui couvre la retombée du câble. Le rectangle plein est abandonné (Remax : 457×662 px ; le masque couvre 56 % de la boîte englobante). La consigne au générateur est limitée à cette emprise ; la phrase « milieu simple » est **déjà supprimée par C1** ; `qwen-image-edit.js:54` et `scene-engine.js:81` (« no window, lamp or bright source ») sont raccourcis à l'emprise. Le test `ENVIRONMENT FIRST end to end` (déjà en échec sur `56a897f2`) est remis d'accord avec la règle de repositionnement.
 
@@ -188,6 +188,45 @@ La sortie est un **recadrage** : zone de contact agrandie trois fois et image co
 - **A3.2** Architecture admissible acceptée ; objets parasites et doublons refusés ; aucune lecture de `structure_share` dans le choix.
 - **A3.3** Valeurs de contrôle sur le rejeu archivé : v1 (centre à 353 px, soit 0,327) dans la tolérance de ± 5 % ; v2 (433 px, soit 0,401) **hors tolérance** et signalé « déplacé hors composition » ; sur le rendu archivé, le bord droit de la boîte de v2 (662 px) touche la colonne de texte (environ 667 px, valeur lue sur le rendu, à mesurer).
 - **A3.4** Quatre contrôles testés, avec un cas refusé documenté pour chacun.
+
+**Résultats C3 hors ligne** (module `src/creative-autonomy/footprint-zone.js`, branché dans `scene-engine.js` ; non commité, à valider) :
+
+| Critère | Résultat mesuré |
+|---|---|
+| **A3.1** Emprise ≤ 70 % du rectangle | Remax : corps 323 px de large, de la boîte (ligne 582) à la ligne de contact + 40 px (1174) = 323 × 592 px, soit **63,2 %** du rectangle 457 × 662. |
+| **A3.2** Architecture acceptée, objets refusés, plus de score | La structure est découpée en composantes : **architecture** (touche le bord du cadre et couvre au moins 45 % d'un côté, ou ligne mur/sol) ou **objet** (compact, au moins 4 blocs). Test synthétique : un chambranle pleine hauteur dans la boîte, à côté du corps, refuse l'ancien rectangle et est **accepté** par l'emprise. Le classement `-structure_share` et `repositionZone` sont **supprimés** du moteur (test de non-régression) ; la première variante admissible est retenue, les autres restent listées. |
+| **Aucun contournement par déplacement** | Si la zone du corps n'est pas calme au créneau de STAGE, tout objet compact dans la zone atteignable (± 5 % de la largeur) refuse la variante **quel que soit le déplacement**. Test : un objet que 40 px de déplacement feraient disparaître est refusé (la même salle serait calme après le déplacement : seul le garde-fou la refuse). Une salle calme au créneau est acceptée comme avant, sans passer par ce garde-fou. |
+| **A3.3** Déplacement borné | 5 % de la largeur (54 px), pas de 40 px : essais 0, +40, −40. Remax v1 : déplacé de 40 px, **admissible** (l'ancienne règle : 40 px). Remax v2 : **refusée** (l'ancienne règle la glissait de 120 px, hors composition). |
+| **A3.4** Contrôles après déplacement retenu | Quatre contrôles, un cas refusé testé pour chacun : zone du corps calme, **appui** (un appui confirmé au créneau qui ne l'est plus après déplacement est refusé, `MOVE_BREAKS_SUPPORT`), **câble** dans le cadre avec 24 px de marge (`MOVE_BREAKS_CABLE_VISIBILITY`), **titre** : la zone choisie par STAGE reste libre, géométrie du compositeur (`MOVE_BREAKS_TITLE_SPACE`). |
+
+**Rejeu des décors archivés** (`scripts/creative-autonomy/replay-footprint-zone.mjs`, ancienne règle contre nouvelle) :
+
+| Décor | Ancienne règle | Nouvelle règle |
+|---|---|---|
+| Remax v1 | glissé de 40 px, accepté | **admissible**, déplacement 40 px |
+| Remax v2 | glissé de 120 px, accepté | **refusé** (`PRODUCT_ZONE_NOT_EMPTY`, aucun objet : structure non évitable dans ± 54 px) |
+| plan18 v1 (appareil sur un pilier) | refusé | refusé (`PARASITE_OBJECT_NEAR_PRODUCT`) |
+| plan18 v2 (main et appareil) | refusé | refusé (`PARASITE_OBJECT_NEAR_PRODUCT`) |
+| plan22 v1 (plante) | glissé de 80 px, **accepté** | **refusé** (`PARASITE_OBJECT_NEAR_PRODUCT`) : la limite connue est levée sur ce cas |
+| plan22 v2 (salle calme) | accepté | accepté sans déplacement |
+
+**Les deux tests en échec sur `56a897f2`, résultat attendu rétabli.** Les deux échouaient parce que la règle de repositionnement du 2026-11-06 faisait glisser le produit loin de l'objet sombre de la fixture. Désormais l'objet est dans la zone du corps et le déplacement ne l'esquive plus : « aucune salle calme » s'arrête proprement (`STOPPED_ERROR`, un seul appel payant) ; « bout en bout » donne `[true, false]`. Une seule assertion change : le motif de refus de la variante 2 est `PARASITE_OBJECT_NEAR_PRODUCT`, plus précis que `PRODUCT_ZONE_NOT_EMPTY` (qui reste pour une structure qui n'est pas un objet).
+
+**Cas D3 avec le produit centré** (plaque recalculée avec le stage de D3 : `CENTER`, `TOP_RIGHT`) : la boîte commence à la ligne 582, la zone de titre va de 88 à 361 px (marge 32 px comprise : 393 px). **Aucun déplacement de ± 54 px ne peut l'atteindre** (vérifié à −54, −40, 0, 40, 54). Pour D1 (`RIGHT_COLUMN`, tiers gauche) : libre aussi. La zone de D3 n'est donc plus une limite : la plaque est recalculée pour la position centrale.
+
+**Défaut trouvé et corrigé pendant la régression.** Si la colonne de titre était déjà touchée par la silhouette au créneau (produit centré avec `RIGHT_COLUMN` ou `LEFT_COLUMN`), le contrôle « titre libre » ne comparait que libre / non libre : un déplacement qui empiétait **davantage** sur la colonne n'était pas détecté. Cas qui le reproduit : test `DEFECT found on D3-like layouts` (corps de 450 à 730, colonne à 754 avec marge 32 px, architecture à gauche du corps : le seul déplacement qui l'esquive, +40 px, mange la colonne). Il échouait avec l'ancienne condition (vérifié) et passe avec le correctif minimal : le contrôle compte les pixels de silhouette dans la zone (`overlap_samples`) et refuse tout déplacement qui augmente ce compte.
+
+**Tests** (hors ligne, sans génération) : `creator-c3-footprint-zone` 13/13 ; scénarios + suites C1, C2, local-environment, product-appearance, environment-horizon avec Python : 48/48 ; suite scène avec Python en quatre groupes : 101/101 ; suites rapides (`NORDLA_PYTHON=none`, tous les autres fichiers) : 4 807 réussis, 66 ignorés, 8 échecs **identiques sur `894990c6` sans mes changements** (nordla-design-system, icon-library-v2, visual-unification x2, sourcing x3, creator-app ; modules sans rapport avec C3).
+
+**Marges sous le plafond de 0,60 €** (aperçu de plan, sans réseau, C3 ne change aucun texte envoyé aux modèles) : scène 0,5935 € (marge 0,0065 €), idéation 0,5984 € (marge 0,0016 €). Inchangées.
+
+**Limites restantes :**
+1. Le garde-fou « objet » ne s'applique que si la zone du corps n'est pas calme au créneau ; une salle calme avec un petit objet dans la tolérance de 0,025 reste acceptée, comme avant.
+2. Un objet compte à partir de 4 blocs de structure forte ; un objet plus petit ou très peu contrasté peut passer la mesure (revue manuelle, C4). La mesure ne distingue pas un objet d'une texture dense.
+3. Le titre vérifié est le bloc du titre de STAGE (273 px de haut) ; le bloc des faits (nom, prix, enseigne) placé dessous n'est pas inclus. Le compositeur peut aussi changer de zone s'il y a collision : c'est sa propre règle, inchangée.
+4. Les anciennes plaques (plan18, plan22) n'ont pas la géométrie C2 : l'emprise y est reconstruite (largeur de base = 90 % de la boîte) ; le rejeu est indicatif.
+5. L'appui n'est jamais « confirmé » sur les salles archivées de la Remax ; le contrôle d'appui ne bloque qu'une dégradation, il n'exige pas la confirmation.
+6. Un déplacement ne change pas le texte de la demande : la phrase d'appui décrit le créneau de STAGE, pas la position déplacée.
 
 ### C4 — Revue artistique manuelle
 
@@ -278,6 +317,6 @@ M2 et M3 ; `INFINITE_LIGHT` et `FULL_FIELD` (B3, B4) ; reformulation de `what_we
 ## 9. Ordre de mise en œuvre (après validation, rien avant)
 1. **C1 : fait hors ligne** (reste à valider par le propriétaire).
 2. **C2 : fait hors ligne** (à valider) ; reste à brancher `SUPPORT_UNCONFIRMED` et `NEEDS_BETTER_PHOTO` dans le rapport de run (avec les pièces de C4).
-3. **C3** (emprise, plus de score, contrôles de déplacement, test `ENVIRONMENT FIRST` à remettre d'accord) + rejeu des décors archivés.
+3. **C3 : fait hors ligne** (à valider ; non commité) : emprise, plus de score, contrôles de déplacement, deux tests `ENVIRONMENT FIRST` remis d'accord, rejeu des décors archivés.
 4. **C4** (pièces de revue).
 5. Revue manuelle des requêtes, **choix de la direction par le propriétaire**, puis demande d'autorisation d'**un** rendu, avec le coût recalculé.
