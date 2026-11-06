@@ -1,6 +1,6 @@
 # Nordla Créateur — direction artistique : plan unique à quatre changements (2026-11-06)
 
-Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne, validé par le propriétaire le 2026-11-06 (requête construite, tests, plan de coût). C2, C3 et C4 restent au plan, rien n'en est codé. Le choix entre D1 et D3 reste ouvert.** Aucune génération d'image, aucun rejeu, aucun appel payant, rien de commité. Cas de référence : batterie Remax FC-02 Bleu, run `cr-91a98dda0c0e` (deux annonces refusées).
+Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne (validé le 2026-11-06, commit `ed506add`). C2 est implémenté et vérifié HORS LIGNE (non commité, à valider). C3 et C4 restent au plan, rien n'en est codé. Le choix entre D1 et D3 reste ouvert. Aucune génération d'image, aucun rejeu, aucun appel payant. Plafond 0,60 € inchangé.**
 
 ## 0. Ce que ce document remplace
 Les neuf modifications M1-M9 du plan `56a897f2` sont regroupées en **quatre changements**. Deux sont **différées** et une est **remplacée**.
@@ -123,7 +123,7 @@ Les deux demandes partagent la même plaque de réserve (celle de la Remax archi
 - **A1.6** Comparaison D1/D3 champ par champ : **OK** (ci-dessus). Intention lumineuse cohérente jusque dans la demande finale, pour D1 **et** D3 (test) : **OK**.
 - **A1.7** Hors du mode sans produit, rien ne change pour l'ART_DIRECT (test) : **OK**.
 
-### C2 — Ancrage du produit
+### C2 — Ancrage du produit (FAIT hors ligne, à valider)
 
 **Changement.** Le contact se prend sur le corps : dernière ligne dont la largeur opaque atteint au moins 60 % du maximum (repli : critère sombre actuel). Le point de contact et la hauteur du placement viennent de ce contact. La boîte englobante ne fixe plus la hauteur. Le câble reste dans le calque, visible, non coupé, non recouvert, et les pixels opaques restent identiques.
 
@@ -143,6 +143,29 @@ La sortie est un **recadrage** : zone de contact agrandie trois fois et image co
 - **A2.5** Avec `support_surface: FLOOR` et un câble pendant sous la base : `SUPPORT_UNCONFIRMED`, car la relation en trois dimensions ne se mesure pas.
 - **A2.6** `NEEDS_BETTER_PHOTO` est conservé quand aucun appui crédible n'existe même après ajustement du placement ; la vue demandée est nommée (ex. « de face, câble relevé »).
 - **A2.7** Le bloc dessiné après coup reste désactivé (test).
+
+**Résultats C2 hors ligne, sur le masque archivé de la Remax** (`test/fixtures/creator-c2/`, 1234×1275, examen archivé sans `ground_contact`) :
+
+| Critère | Résultat mesuré |
+|---|---|
+| **A2.1** Contact sur le boîtier | La largeur du corps (lignes ≥ 60 % de la plus large) donne un bas de boîtier à la ligne 1059 de la source, soit **0,8345 de la hauteur de la boîte** ; largeur du pied **323 px** sur la plaque. Sur la plaque 1080×1350, le pied du boîtier tombe sur la ligne **1134** : **écart 0** avec la ligne de contact décidée par STAGE (0,84 de 1350), à l'abscisse 313 (le tiers gauche). |
+| **A2.2** Placement déduit du contact, câble visible | La boîte est décalée de **110 px** vers le bas : boîte de 582 à **1244**, dans le cadre (1350). La pointe du câble est à 110 px sous le contact. Avant C2, le pied du boîtier tombait à la ligne 1024, soit **110 px au-dessus de la ligne de contact** (le boîtier flottait). Le corps est sur le créneau, la boucle de câble le déborde à gauche. |
+| **A2.3** Pixels préservés | Compositeur sur la nouvelle géométrie : **163 048 pixels opaques contrôlés, écart maximal 0, aucun masqué** (câble inclus), `support: null` (aucun bloc ajouté). Un produit sans partie pendante garde exactement le placement par la boîte (test). |
+| **A2.4** Décrit n'est pas vérifié | Sur la salle archivée, pour un `LEDGE` demandé : **non confirmé**. L'arête la plus proche est à la ligne 1106, soit 28 px du contact, marche 5,8 niveaux (il en faut 6 ou plus), 81 % de la largeur du pied d'accord, tolérance 12 px. |
+| **A2.5** Sol uni + partie pendante | Pour un `FLOOR` : le sol est bien trouvé (ligne mur/sol à la ligne 1075, 59 px au-dessus du contact), mais **non confirmé** : la partie pendante (110 px) flotte ou traverse le sol, relation en trois dimensions non mesurable. |
+| **A2.6** `NEEDS_BETTER_PHOTO` | **Non fait.** La plaque refuse un placement dont la partie pendante sortirait du cadre (`PRODUCT_HANGING_PART_OUTSIDE_FRAME`) ; le statut utilisateur « autre photo » et sa vue demandée restent à brancher. |
+
+**Ancrage détecté et contact confirmé sont deux faits distincts** (`src/creative-autonomy/support-contact.js`) : l'ancrage est mesuré sur le **produit** et il est toujours connu (`detected_on: BODY_WIDTH`) ; le contact est mesuré sur le **décor sans produit** et vaut `SUPPORT_CONFIRMED` ou `SUPPORT_UNCONFIRMED` (« À vérifier par le propriétaire »), jamais compensé par un bloc dessiné. Aucune des deux salles archivées ne confirme un contact.
+
+**Recadrage prévu pour la revue « À vérifier »** : agrandissement ×3, en pixels durs, du pied, de la ligne de contact (trait cyan) et de tout ce qui pend dessous (ici 505×330 px, du pied à la pointe du câble), tel que produit sur la salle archivée.
+
+**Ce qui manque pour confirmer le contact de la Remax :**
+1. un **appui dessiné par le décor à la ligne de contact** : une arête horizontale à ±12 px de la ligne 1134, de marche ≥ 6 niveaux, sur ≥ 80 % de la largeur du pied (le rebord ou le banc demandés par D1 et D3) ;
+2. pour la partie pendante, **que cette arête passe sous la boucle de câble** : la pointe doit retomber devant une face visible, pas flotter au-dessus d'un sol uni ;
+3. une **ombre ou une référence de lumière du décor** compatible avec la lumière du packshot (gauche) : non mesurée en C2, à voir en C4 ;
+4. la **revue du propriétaire** sur le recadrage tant que ces trois points ne sont pas mesurés.
+
+**Fichiers C2** (non commités) : `scripts/creative-autonomy/body_anchor.py` (nouveau), `scene_plate.py`, `examine_product.py`, `compose_stage.py` ; `src/creative-autonomy/support-contact.js` (nouveau), `scene-engine.js` (la phrase d'appui place l'arête **à la ligne de contact** et la zone réservée au-dessous) ; tests `creator-c2-body-anchor.test.js` (8) et `test/fixtures/creator-c2/` (nouveaux), `creative-local-environment.test.js` (le module local `body_anchor` est déclaré).
 
 ### C3 — Zone et déplacement
 
@@ -254,7 +277,7 @@ M2 et M3 ; `INFINITE_LIGHT` et `FULL_FIELD` (B3, B4) ; reformulation de `what_we
 
 ## 9. Ordre de mise en œuvre (après validation, rien avant)
 1. **C1 : fait hors ligne** (reste à valider par le propriétaire).
-2. **C2** (contact sur le corps) + test du masque.
+2. **C2 : fait hors ligne** (à valider) ; reste à brancher `SUPPORT_UNCONFIRMED` et `NEEDS_BETTER_PHOTO` dans le rapport de run (avec les pièces de C4).
 3. **C3** (emprise, plus de score, contrôles de déplacement, test `ENVIRONMENT FIRST` à remettre d'accord) + rejeu des décors archivés.
 4. **C4** (pièces de revue).
 5. Revue manuelle des requêtes, **choix de la direction par le propriétaire**, puis demande d'autorisation d'**un** rendu, avec le coût recalculé.
