@@ -26,7 +26,7 @@ import { createArtDirector } from '../creative-brain/art-direction.js';
 import { createConceptCritic, creativeQualityState } from '../creative-brain/concept-critic.js';
 import { createConceptSelector } from '../creative-brain/concept-selection.js';
 import { buildAutonomousBrief } from './brief.js';
-import { buildHeadlineInstruction, createStageDirector, headlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
+import { buildHeadlineInstruction, createStageDirector, headlineProblem, ownerHeadlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
 import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
@@ -383,7 +383,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   }).then((v) => v);
   briefNote = commercialBriefNote(brief.public_facts);
   const factsPath = join(workdir, 'faits.json');
-  writeFileSync(factsPath, JSON.stringify({ product_title: facts.product_title, variant: facts.variant, price: facts.price, features: facts.features ?? [], merchant: input.merchant ?? profile.merchant_display ?? null, personalisation_offered: facts.personalisation_offered, source: facts.source }, null, 1));
+  writeFileSync(factsPath, JSON.stringify({ product_title: facts.product_title, variant: facts.variant, price: facts.price, features: input.ownerCopy?.features ?? facts.features ?? [], merchant: input.merchant ?? profile.merchant_display ?? null, personalisation_offered: facts.personalisation_offered, source: facts.source }, null, 1));
   if (trace.at(-1).outcome !== 'PROCEED') return finish(RUN_STATUS.STOPPED_BRIEF_INCOMPLETE);
 
   // 2 EXAMINE
@@ -525,6 +525,12 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       let round = 0; let report; let imagePath; let critique = null; let renderInfo = null; const history = [];
       for (;;) {
         const tag = `r${round}`;
+        // the merchant's own headline (administrator-typed) replaces the model's, after it passed the brand rules; it is recorded as such
+        if (input.ownerCopy?.headline) {
+          const why = ownerHeadlineProblem(input.ownerCopy.headline, { personalisation_offered: Boolean(facts.personalisation_offered), profile });
+          if (why) throw Object.assign(new Error(`the headline typed by the merchant is refused by the brand rules: ${why}`), { code: 'OWNER_HEADLINE_REFUSED', problem: why });
+          stage = Object.freeze({ ...stage, headline: input.ownerCopy.headline.normalize('NFC').trim(), headline_source: 'OWNER_APPROVED' });
+        }
         const stagePath = join(dir, `stage_${tag}.json`); writeFileSync(stagePath, JSON.stringify(stage, null, 1));
         const setPath = join(dir, `decor_${tag}.png`); imagePath = join(dir, `proposition_${tag}.png`);
         renderInfo = await step({ step: 'RENDER', concept_id: cid, round, component: engines.name?.render ?? 'render',

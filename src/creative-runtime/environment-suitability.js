@@ -96,3 +96,19 @@ export function assessEnvironment({ environment, productBox, ignoreHorizon = fal
   const suitable = measured.structure_blocks > 0 && measured.structure_share <= SUITABILITY.max_structure_share;
   return Object.freeze({ suitable, rule: SUITABILITY.rule, zone, measured, limit: { max_structure_share: SUITABILITY.max_structure_share, structure_level: SUITABILITY.structure_level, block_ratio: SUITABILITY.structure_block_ratio, max_strong_edge_share: SUITABILITY.max_strong_edge_share, strong_edge_level: SUITABILITY.strong_edge_level } });
 }
+/**
+ * LOCAL REPOSITIONING of the product zone (owner decision 2026-11-06). A room that is calm and empty except for an architectural band at the EDGE of the zone (a window frame, a pillar) is not
+ * refused: the product is moved sideways by the smallest step (40 px, at most 7 steps = about 26 % of the frame width, alternating right then left, never closer than 40 px to the frame edge) to a
+ * zone that the SAME measure (same limit, same horizon rule) finds suitable. The search stops at the first suitable zone; when none exists the caller refuses the variant as before, so an object,
+ * a hand, a prop or a duplicate in the room is refused wherever the product would stand.
+ * @returns {{ dx: number, verdict }|null}
+ */
+export function repositionZone({ environment, box, width }) {
+  for (let k = 1; k <= 7; k += 1) for (const sign of [1, -1]) {
+    const dx = sign * k * 40; const nx = box.x + dx;
+    if (nx < 40 || nx + box.width > width - 40) continue;
+    const verdict = assessEnvironment({ environment, productBox: { x: nx, y: box.y, width: box.width, height: box.height }, ignoreHorizon: true });
+    if (verdict.suitable) return { dx, verdict };
+  }
+  return null;
+}

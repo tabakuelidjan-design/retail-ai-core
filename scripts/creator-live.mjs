@@ -23,6 +23,7 @@ const monthlyMax = Number(arg('--monthly-max', 5));
 const MERCHANT = '00000000-0000-4000-8000-0000000000ab'; // the single local HABB tenant of this machine
 const ADMIN = '00000000-0000-4000-8000-0000000000a1';
 const policyFile = join(dataDir, 'policy-accepted.json');
+const replayRun = arg('--replay-from', null); // a paid run (its id) judged again with the current rules, NO network, NO spend
 const say = (s) => console.log(s);
 
 if (argv.includes('--accept-policy')) {
@@ -47,14 +48,14 @@ const alibabaEnv = parse(readFileSync(alibabaFile, 'utf8'), /^(ALIBABA_|NORDLA_A
 let shopifyEnv; try { shopifyEnv = loadShopifyEnv(readFileSync(shopifyFile, 'utf8')); } catch (e) { say(`Accès Shopify impossible (${String(e.message).slice(0, 80)}).`); process.exit(2); }
 
 const shopify = createLiveShopify({ env: shopifyEnv, merchantId: MERCHANT });
-const world = await createLiveWorld({ merchantId: MERCHANT, adminId: ADMIN, dataDir, policy, shopify, env: { ...process.env, ...alibabaEnv } });
+const world = await createLiveWorld({ merchantId: MERCHANT, adminId: ADMIN, dataDir, policy, shopify, env: { ...process.env, ...alibabaEnv }, ...(replayRun ? { replay: { runDir: join(dataDir, 'runs', replayRun) } } : {}) });
 const inner = createCreatorApp({ integration: world.integration, catalog: world.catalog, mode: 'LIVE_LOCAL', live: world.live, actor: { id: ADMIN, role: 'OWNER' }, tenantName: 'HABB (mode réel local)',
   revisions: world.revisions, persistDir: join(dataDir, 'history') });
 const { handler, startKey } = createLiveGuard({ inner, port });
 const server = http.createServer(handler);
 server.keepAliveTimeout = 65_000;
 server.listen(port, '127.0.0.1', () => {
-  say('Nordla Créateur — MODE RÉEL LOCAL (dépenses réelles, plafond 0,60 € par tentative, jamais de publication automatique)');
+  say(replayRun ? `Nordla Créateur — REJEU GRATUIT de ${replayRun} : AUCUN réseau, AUCUNE dépense (les réponses et les décors déjà payés sont rejoués dans la chaîne complète)` : 'Nordla Créateur — MODE RÉEL LOCAL (dépenses réelles, plafond 0,60 € par tentative, jamais de publication automatique)');
   say(`Ouvrez ce lien dans votre navigateur (il est valable pour cette session uniquement, ne le partagez pas) :`);
   say(`  http://127.0.0.1:${port}/?k=${startKey}`);
 });

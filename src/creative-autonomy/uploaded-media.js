@@ -26,10 +26,10 @@ export function inspectUpload({ bytes, decode = imageDecodes }) {
 }
 
 /** The facts the administrator typed, normalised: a title and a price are required; features are short and at most three. */
-export function normaliseUploadFacts({ title, price, variant = null, features = [], description = '' }) {
+export function normaliseUploadFacts({ title, price, variant = null, features = [], description = '', headline = '', display_features = [] }) {
   const t = tidy(title, 120); if (!t) throw new CreativeMediaError(MEDIA_ERROR.INVALID_IMAGE_BYTES, 'UPLOAD_TITLE_REQUIRED');
   const p = Number(String(price ?? '').replace(',', '.').replace(/[^\d.]/g, '')); if (!(p > 0 && p < 100000)) throw new CreativeMediaError(MEDIA_ERROR.INVALID_IMAGE_BYTES, 'UPLOAD_PRICE_REQUIRED');
-  return { title: t, price: p.toFixed(2), variant: tidy(variant, 60) || null, features: (Array.isArray(features) ? features : []).map((f) => tidy(f, 48)).filter(Boolean).slice(0, 3), description: tidy(description, 600) };
+  return { title: t, price: p.toFixed(2), variant: tidy(variant, 60) || null, features: (Array.isArray(features) ? features : []).map((f) => tidy(f, 48)).filter(Boolean).slice(0, 3), description: tidy(description, 600), headline: tidy(headline, 60), display_features: (Array.isArray(display_features) ? display_features : []).map((f) => tidy(f, 48)).filter(Boolean).slice(0, 3) };
 }
 
 /** Same shape as stageVerifiedShopifyMedia: { photoPath, photoBytes, sha256, snapshot, identity, asset_ref, photoMeta, record }. */
@@ -49,6 +49,6 @@ export function stageAdminUpload({ bytes, facts, workdir, decode = imageDecodes,
   const record = { ...identity, media_id: `upload-${short}`, sha256, width_px: info.width_px, height_px: info.height_px, media_type: info.media_type,
     evidence: 'ADMIN_UPLOAD', rejected_before: [], facts_read_at: readAt };
   writeFileSync(join(workdir, `source-media-selection-${short}.json`), JSON.stringify(record, null, 2), { mode: 0o600 });
-  return { photoPath: path, photoBytes: bytes, sha256, snapshot: { product, read_at: readAt }, identity, asset_ref: `asset://admin-upload/${short}`,
+  return { ownerCopy: (f.headline || f.display_features.length) ? { ...(f.headline ? { headline: f.headline } : {}), ...(f.display_features.length ? { features: f.display_features } : {}) } : null, photoPath: path, photoBytes: bytes, sha256, snapshot: { product, read_at: readAt }, identity, asset_ref: `asset://admin-upload/${short}`,
     photoMeta: { media_type: info.media_type, width_px: info.width_px, height_px: info.height_px, origin: ADMIN_UPLOAD_ORIGIN, rights_class: 'UNKNOWN' }, record };
 }

@@ -164,6 +164,23 @@ export const STAGE_RULES = Object.freeze([
 // merchant forbids, nothing the verified facts do not state). Nordla never cuts or rewrites it for the model. Instead the model may offer up to 3 alternatives in the SAME call (free): the
 // headline is kept if it passes EVERY rule, otherwise the FIRST alternative that passes every rule, in order. Each candidate is judged by the same rules as a headline: a candidate is
 // never trusted, never partially accepted, and a bad alternative can never stop a run (it is simply not chosen). Deterministic: the same answer always gives the same headline.
+/**
+ * A headline WRITTEN BY THE MERCHANT (the administrator types it with the facts of the product: owner decision 2026-11-06). The rules that stop a MODEL from inventing facts (no figure, no claim word)
+ * do not apply to a person who states their own verified facts; every rule that protects the brand and the customer still does: not empty, 60 characters, 8 words, no placeholder, no
+ * personalisation the product lacks, nothing the merchant forbids, no promise of resistance (weather, water, dust, toughness), and the brand guard's own refusals (invented capabilities).
+ */
+export function ownerHeadlineProblem(candidate, ctx) {
+  if (typeof candidate !== 'string') return 'NOT_TEXT';
+  const t = candidate.normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!t) return 'EMPTY';
+  if (t.length > 60) return 'HEADLINE_TOO_LONG_CHARS';
+  if (PLACEHOLDER_HEADLINE.test(normalizeText(t))) return 'HEADLINE_IS_A_PLACEHOLDER';
+  if (t.split(/\s+/).filter(Boolean).length > 8) return 'HEADLINE_TOO_LONG';
+  if (!ctx.personalisation_offered && PERSONALISATION_WORDS.test(t)) return 'PERSONALISATION_NOT_OFFERED';
+  if (hasForbidden(t, ctx.profile?.forbidden_decor)) return 'FORBIDDEN_DECOR';
+  if (RESISTANCE_IMPLIED.test(t)) return 'HEADLINE_IMPLIES_RESISTANCE';
+  return null;
+}
 /** The first reason a candidate headline cannot be used, or null when it passes every headline rule. ctx: { personalisation_offered, profile, headlineCheck? } */
 export function headlineProblem(candidate, ctx) {
   if (typeof candidate !== 'string') return 'NOT_TEXT';

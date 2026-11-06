@@ -216,7 +216,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         const b = await readJson(req, MAX_UPLOAD_BODY);
         let bytes; try { bytes = Buffer.from(String(b.data_base64 ?? ''), 'base64'); } catch { bytes = Buffer.alloc(0); }
         try {
-          const staged = live.stageUpload({ bytes, facts: { title: b.title, price: b.price, variant: b.variant, features: b.features, description: b.description } });
+          const staged = live.stageUpload({ bytes, facts: { title: b.title, price: b.price, variant: b.variant, features: b.features, description: b.description, headline: b.headline, display_features: b.display_features } });
           const upload_id = `up-${staged.sha256.slice(0, 12)}`;
           uploads.set(upload_id, { staged, price: `${staged.snapshot.product.variants.nodes[0].price.replace('.', ',')} €` });
           return json(res, 201, { upload_id, sha256_prefix: staged.sha256.slice(0, 12), width_px: staged.photoMeta.width_px, height_px: staged.photoMeta.height_px, title: staged.snapshot.product.title });

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { editProductImage, IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID } from '../marketing-creative/alibaba/qwen-image-edit.js';
 import { deriveCandidateAuthorization } from '../marketing-creative/alibaba/qwen-vision.js';
 import { decodePng } from '../creative-intelligence/png-pixels.js';
-import { zoneObjectStructure, assessEnvironment, SUITABILITY } from '../creative-runtime/environment-suitability.js';
+import { zoneObjectStructure, assessEnvironment, repositionZone, SUITABILITY } from '../creative-runtime/environment-suitability.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
 
@@ -222,7 +222,18 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
         try {
           const verdict = assessEnvironment({ environment: decodePng(readFileSync(normPath)), productBox: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, ignoreHorizon: true });
           rep.zone_suitability = { suitable: verdict.suitable, structure_share: verdict.measured.structure_share ?? null, structure_share_raw: verdict.measured.structure_share_raw ?? null, horizon_blocks_removed: verdict.measured.horizon_blocks_removed ?? 0, limit: verdict.limit.max_structure_share };
-          if (!verdict.suitable) { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
+          if (!verdict.suitable) {
+            // LOCAL REPOSITIONING (owner decision 2026-11-06): a room that is calm and empty except for an architectural band at the EDGE of the product zone (a window frame, a pillar) is not refused:
+            // the product is moved sideways, by the smallest step (at most 25 % of the width), to a zone that the SAME measure finds suitable. Nothing else is relaxed: the zone gate, the
+            // limit, and every other check stay as they are; an object, a hand or a duplicate in the room is refused again wherever the product would stand (the new zone must be empty too).
+            const moved = repositionZone({ environment: decodePng(readFileSync(normPath)), box: { x: plate.box.x0, y: plate.box.y0, width: plate.box.w, height: plate.box.h }, width: W });
+            if (moved) {
+              const metaPath = `${normPath}.json`; const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+              meta.bottom_front = [meta.bottom_front[0] + moved.dx, meta.bottom_front[1]]; meta.top_front = [meta.top_front[0] + moved.dx, meta.top_front[1]]; meta.repositioned_dx_px = moved.dx;
+              writeFileSync(metaPath, JSON.stringify(meta));
+              rep.zone_suitability = { ...rep.zone_suitability, suitable: true, repositioned_dx_px: moved.dx, original_structure_share: rep.zone_suitability.structure_share, structure_share: moved.verdict.measured.structure_share ?? null, structure_share_raw: moved.verdict.measured.structure_share_raw ?? null };
+            } else { rep.pass = false; rep.rejections.push('PRODUCT_ZONE_NOT_EMPTY'); }
+          }
         } catch { rep.pass = false; rep.rejections.push('SCENE_NOT_MEASURABLE'); }
       }
       reports.push({ variant: i + 1, provider_sha256: providerSha[i], path: normPath, ...rep });

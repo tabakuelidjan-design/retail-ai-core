@@ -378,7 +378,7 @@ export async function runAutonomousWithShopifyMedia({
     if (scene && runEngines.spendGuard !== guard) throw new CreativeMediaError(MEDIA_ERROR.PROVIDER_BINDING_NOT_ESTABLISHED, 'the scene engine must spend through the same guard as the critic');
     started = true; // from here on the providers may have been billed: what the application spend guard counted is real money
     result = await run({ input: { product: staged.snapshot.product, variantTitle: staged.identity.variant_title, readAt: staged.snapshot.read_at,
-      objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta },
+      objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta, ...(staged.ownerCopy ? { ownerCopy: staged.ownerCopy } : {}) },
       ports: runPorts, engines: runEngines, workdir, produce: 'SELECTED' });
   } catch (e) { failure = e; }
   const spent = guard?.snapshot ? guard.snapshot() : null;

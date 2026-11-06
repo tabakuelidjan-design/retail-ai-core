@@ -49,8 +49,44 @@ if info.get('slit_y') is not None:
 
 base = beauty.copy()
 yy_, xx_ = np.mgrid[0:H, 0:W].astype(np.float32)
+# ---- PHYSICAL SUPPORT. A product whose cable (or any part) hangs well BELOW its body cannot stand on the floor by its body without the hanging part going through it. The body is then SUPPORTED:
+# a low matte block (the stage's own PLINTH prop) under the body, as high as the hanging part is long, so the hanging end just touches the floor in front of it. The block is drawn BEHIND the product
+# (the authentic pixels are pasted over it, untouched), from the scene's own floor texture; its contact shadow lies on the floor and the body casts a soft occlusion on its face.
+support = None
+try:
+    alpha = a[..., 0]; rowsw = (alpha > 0.5).sum(1); maxw = int(rowsw.max()) if rowsw.size else 0
+    if maxw > 0:
+        body_rows = np.where(rowsw >= 0.5 * maxw)[0]; body_bottom = int(body_rows.max()); drop = th - 1 - body_bottom
+        if drop >= 0.06 * th:
+            band = (alpha[max(0, body_bottom - int(0.04 * th)):body_bottom + 1] > 0.5); cols = np.where(band.any(0))[0]  # the lower part of the body (its corners are rounded: the very last rows are narrower)
+            # the widest contiguous run of the last rows of the body (a thin cable beside it is not the body)
+            runs = np.split(cols, np.where(np.diff(cols) > 3)[0] + 1); run = max(runs, key=len)
+            bl, br = int(run.min()), int(run.max()); bw = br - bl + 1; pad = -int(0.05 * bw)  # a stable support: just narrower than the body it carries
+            support = dict(x_l=x0 + bl - pad, x_r=x0 + br + pad, y_top=y0 + body_bottom + 1, y_bot=y0 + th - 1, body_l=x0 + bl, body_r=x0 + br)
+except Exception:
+    support = None
+# OFF by default since the owner REJECTED the result (2026-11-06): a block ADDED AFTER the scene is a patch, not a photographed support. A support must exist in the generated ENVIRONMENT.
+if support and info.get('support_block', False):
+    xl, xr, yt, yb = [int(round(support[k])) for k in ('x_l', 'x_r', 'y_top', 'y_bot')]
+    xl, xr, yt, yb = max(0, xl), min(W, xr), max(0, yt), min(H, yb)
+    if xr - xl > 40 and yb - yt > 12:
+        fy0 = min(H - 120, int(H * 0.9)); tex = beauty[fy0:fy0 + 100, :, :]  # a strip of the scene's own floor, below the product
+        tw_b, th_b = xr - xl, yb - yt
+        tile = np.asarray(Image.fromarray((tex * 255).astype(np.uint8)).resize((tw_b, th_b), Image.LANCZOS)).astype(np.float32) / 255
+        floor_l = float(beauty[min(H - 1, yb + 6):min(H, yb + 40), xl:xr].mean()) if yb + 6 < H else float(tile.mean())
+        gx = np.linspace(1.04, 0.90, tw_b)[None, :, None]; gy = np.linspace(1.02, 0.84, th_b)[:, None, None]  # key light from the left, darker towards the floor
+        face = np.clip(tile * (0.88 * gx * gy), 0, 1)
+        face = face * (floor_l / max(float(face.mean()), 1e-3)) ** 0.5 if floor_l > 0 else face
+        base[yt:yb, xl:xr] = face
+        base[yt:yt + 3, xl:xr] = np.clip(base[yt:yt + 3, xl:xr] * 1.18 + 0.02, 0, 1)  # the lit top edge
+        base[yt:yb, xl:xl + 2] = np.clip(base[yt:yb, xl:xl + 2] * 1.1, 0, 1); base[yt:yb, xr - 3:xr] *= 0.78  # edges: lit left, shaded right
+        occ = np.exp(-((np.arange(th_b)[:, None] / max(6.0, 0.05 * th_b)) ** 1.0))[..., None]  # occlusion right under the body
+        bl_, br_ = int(support['body_l'] - xl), int(support['body_r'] - xl)
+        base[yt:yb, xl + max(0, bl_):xl + min(tw_b, br_)] *= (1 - 0.45 * occ)
+        support['drawn'] = True
 gc = exam.get('ground_contact')  # a hanging cable must not pull the shadow down: it sits where the BODY touches the floor
 sx, sy, sw_ = (x0 + gc['x'] * tw, y0 + gc['y'] * th, max(gc['w'], 0.2) * tw / 0.62 * 0.78) if gc else (bx, by, tw)
+if support and support.get('drawn'): sx, sy, sw_ = (support['x_l'] + support['x_r']) / 2, support['y_bot'] + 1, (support['x_r'] - support['x_l']) * 1.05  # the shadow lies on the floor at the foot of the block
 ell = ((xx_ - sx) / (sw_ * 0.62)) ** 2 + ((yy_ - sy) / (th * 0.018)) ** 2
 if info.get('contact_shadow', True):  # l'ombre synthétique n'est posée que si la scène n'a pas la sienne
     base *= (1 - np.exp(-ell * 2.2) * 0.8)[..., None]
@@ -167,7 +203,14 @@ def info_block(col, with_features=True, with_variant=True):
     for t in tl: plan.append(('name', t, fn, round(38 * k)))
     if with_variant and facts.get('variant'): plan.append(('feat', str(facts['variant']), ff, round(34 * k)))
     if with_features and features:
-        for t in wrap('  ·  '.join(features), ff, col): plan.append(('feat', t, ff, round(32 * k)))
+        # the features are packed ITEM by item (a feature is never cut in the middle: "2 câbles intégrés + 2 ports" stays whole when it fits a line by itself)
+        sep = '  ·  '; line = ''
+        for item in features:
+            trial = (line + sep + item) if line else item
+            if line and d.textlength(glue(trial), font=ff) > col: plan.append(('feat', line, ff, round(32 * k))); line = item
+            else: line = trial
+        if line:
+            for t in (wrap(line, ff, col) if d.textlength(glue(line), font=ff) > col else [line]): plan.append(('feat', t, ff, round(32 * k)))
     price = facts['price'] if stage['show_price'] == 'YES' else None
     if price: plan.append(('price', price, fp, round(66 * k)))
     if facts.get('merchant'): plan.append(('merchant', str(facts['merchant']).upper().replace(', ', '  ·  '), fm, round(34 * k)))
@@ -306,6 +349,7 @@ report = {
                                  'headline_lines': len(lines), 'info_px': round(30 * k), 'info_contrast_ratio_worst_tenth': None if info_contrast is None else round(info_contrast, 2),
                                  'glyphs_missing': glyphs_missing, 'column_px': round(col_w)},
                   'resolution': [W, H]},
+    'support': ({'drawn': True, 'drop_px': int(support['y_bot'] - support['y_top']), 'width_px': int(support['x_r'] - support['x_l'])} if support and support.get('drawn') else None),
     'text_used': {'headline_proposed_by_brain': stage['headline'], 'facts_lines': info_lines, 'layout_dropped': dropped, 'layout_zone': zone_h, 'scrim_factors': [round(g_, 3) for g_ in scrim_applied]},
 }
 json.dump(report, open(OUT + '.report.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
