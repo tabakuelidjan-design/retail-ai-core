@@ -61,7 +61,9 @@ export const MAX_CONCEPT_FALLBACKS = 1; // after the selected concept, at most O
  */
 /** The Brain stages that can spend a repair of the shared pool (and therefore have one reserved). */
 export const REPAIR_STAGES = Object.freeze(['FRAME', 'IDEATE', 'SELECT', 'ART_DIRECT', 'STAGE']);
-export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION]));
+export const REPAIRABLE = Object.freeze(new Set([BRAIN_ERROR.NOT_DISTINCT, BRAIN_ERROR.TEXT_INVALID, BRAIN_ERROR.MISSING_KEY, BRAIN_ERROR.UNKNOWN_KEY, BRAIN_ERROR.ENUM_INVALID, BRAIN_ERROR.LIST_INVALID, BRAIN_ERROR.NUMERIC_VALUE, BRAIN_ERROR.FORBIDDEN_CONTENT, BRAIN_ERROR.RULE_VIOLATION,
+  // a repair REJECTED because it deleted or added items (real run 2026-11-05: the first repair dropped a prop): nothing was applied, the planned SECOND repair is told exactly that. Still bounded by the repair cap and judged by the same contract.
+  'REPAIR_ARRAY_LENGTH_CHANGED']));
 // A refusal of the CONTRACT (a rule broken, a repair that broke the repair contract, a repair budget spent), as opposed to a provider failure, a spend/call cap or a media-safety error.
 const isContractRefusal = (error) => REPAIRABLE.has(error?.code) || /^REPAIR_/.test(String(error?.code ?? '')) || error?.code === BRAIN_ERROR.MALFORMED;
 // A forbidden-content refusal carries the exact words found (error.detail.words): the repair must name them, or the model has no way to know which word to drop.

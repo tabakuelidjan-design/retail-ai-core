@@ -483,3 +483,37 @@ test('PLINTH FIX: the rule still judges everything else (another shape BENEATH, 
   assert.match(system, /PROPS UNDER THE PRODUCT: a surface the product stands on has the shape PLINTH and the placement BENEATH/);
   assert.match(system, /a BLOCK or a CYLINDER is never BENEATH/);
 });
+// ---- A REJECTED repair (it deleted an item) no longer ends the run when the plan authorised a second repair (real run 2026-11-05: the first repair dropped a prop)
+const TWO_PROPS = (c, reason1) => [{ shape: 'PLINTH', material: 'CONCRETE', placement: 'BENEATH', scale: 'LOW', reason: c.visual_metaphor }, { shape: 'BLOCK', material: 'MATTE_BLACK', placement: 'BEHIND', scale: 'MEDIUM', reason: reason1 }];
+const BAD_REASON = 'A small matte block anchors the negative space'; // no word of the concept: REASON_IN_THE_CONCEPT refuses it
+const DELETES = (c) => [TWO_PROPS(c, '')[0]]; // a "repair" that fixes nothing and DELETES the second prop
+
+test('REJECTED first repair (it deleted a prop): the SECOND repair is told exactly that and completes; nothing was ever deleted', async () => {
+  const p = port({ stage: (c, n) => (n === 1 ? { props: TWO_PROPS(c, BAD_REASON) } : n === 2 ? { props: DELETES(c) } : { props: TWO_PROPS(c, c.visual_metaphor) }) });
+  const r = await run(p, 2, TWO);
+  assert.equal(r.status, RUN_STATUS.IDEATION_ONLY_NOT_A_VISUAL, JSON.stringify(r.error ?? null));
+  const steps = r.trace.filter((t) => t.step === 'STAGE_REPAIR').map((t) => t.outcome);
+  assert.deepEqual(steps, ['REPAIR_REJECTED', 'STAGED']);
+  assert.equal(r.repairs.used, 2); assert.ok(r.repairs.used <= r.repairs.allowed); // the other concepts of the round are staged by their own calls; repairs are counted in the shared pool
+  const second = p.calls.filter((c) => c.kind === 'STAGE')[2];
+  assert.match(second.system, /REPAIR_ARRAY_LENGTH_CHANGED|length|deleted|rejected/i, 'the second repair is told what the first one broke');
+  assert.equal(r.trace.find((t) => t.step === 'STAGE_REPAIR' && t.outcome === 'STAGED').detail.props.length, 2, 'both props are still there');
+});
+test('two repairs that both DELETE a prop: the run stops, exactly three stage calls, nothing is applied and nothing after the stage runs', async () => {
+  const p = port({ stage: (c, n) => (n === 1 ? { props: TWO_PROPS(c, BAD_REASON) } : { props: DELETES(c) }) });
+  const r = await run(p, 4, TWO);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, 'REPAIR_ARRAY_LENGTH_CHANGED');
+  assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 3, 'the per-stage cap (2) is never exceeded even with a pool of 4');
+  assert.deepEqual(r.trace.filter((t) => t.step === 'STAGE_REPAIR').map((t) => t.outcome), ['REPAIR_REJECTED', 'REPAIR_REJECTED']);
+  assert.ok(!r.trace.some((t) => /RENDER|COMPOSE/.test(t.step)));
+});
+test('default plan (ONE repair per stage): a rejected repair still stops the run, exactly as before', async () => {
+  const p = port({ stage: (c, n) => (n === 1 ? { props: TWO_PROPS(c, BAD_REASON) } : { props: DELETES(c) }) });
+  const r = await run(p, 2, { reservedRepairs: { STAGE: 1 } });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(p.calls.filter((c) => c.kind === 'STAGE').length, 2);
+});
+test('a second repair that has the right LENGTH but breaks the merchant rules is refused by the unchanged contract (the rejected-repair path never relaxes a rule)', async () => {
+  const p = port({ stage: (c, n) => (n === 1 ? { props: TWO_PROPS(c, BAD_REASON) } : n === 2 ? { props: DELETES(c) } : { props: TWO_PROPS(c, `${c.visual_metaphor} dry leaves on the pavement`) }) });
+  const r = await run(p, 2, TWO);
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR, 'forbidden decor in the second repair is refused');
+});
