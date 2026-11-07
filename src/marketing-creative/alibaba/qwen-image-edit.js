@@ -61,6 +61,12 @@ function buildEnvironmentPrompt(request) {
   return Object.freeze({ prompt, negative_prompt: kept.join(', '), negative_dropped: Object.freeze(dropped) });
 }
 export function buildProductEditPrompt(request) {
+  if (request?.kind === 'PRODUCT_IN_SCENE') {
+    // "Qwen pleins pouvoirs" B0: the exact prompt was built and reviewed by Nordla (full-power-b0.js); it is sent as it is. Only its shape is checked here.
+    if (typeof request.prompt !== 'string' || !request.prompt.trim()) throw new TypeError('prompt is required');
+    if (typeof request.negative_prompt !== 'string' || request.negative_prompt.length > NEGATIVE_PROMPT_MAX_CHARS) throw new RangeError(`negative_prompt must be a string of at most ${NEGATIVE_PROMPT_MAX_CHARS} characters`);
+    return Object.freeze({ prompt: request.prompt.trim(), negative_prompt: request.negative_prompt.trim(), negative_dropped: Object.freeze([]) });
+  }
   if (request?.kind === 'ENVIRONMENT') {
     if (typeof request.scene !== 'string' || !request.scene.trim()) throw new TypeError('scene is required');
     if (typeof request.product_role !== 'string' || !request.product_role.trim()) throw new TypeError('the reserved area (product_role) is required');
