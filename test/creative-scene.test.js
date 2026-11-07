@@ -1052,3 +1052,47 @@ test('ENVIRONMENT FIRST (real run 2026-11-05): the sentences written by a model 
   assert.doesNotMatch(outsideClearance, /(hand|hands|person|people|object|casing|display|device|battery|cord)/i, outsideClearance);
   assert.match(prompt, /concrete/); assert.match(prompt, /wood/); assert.match(prompt, /wall/); assert.match(prompt, /side light|key light comes from the left/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// LOT B (2026-11-07): the "produit visible" mode in Creator's NORMAL path (runAutonomous + createSceneEngine). Same real local engines, same simulated provider.
+const PV_FX = (f) => JSON.parse(readFileSync(new URL(`./fixtures/creative-autonomy/${f}`, import.meta.url), 'utf8'));
+const pvOption = () => ({ productVisible: { definition: PV_FX('product-sheets/gourde-tyeso.json'), snapshots: { 'shopify-gourde-tyeso.json': PV_FX('shopify-gourde-tyeso.json') } } });
+
+test('lot B: the normal path in PRODUCT_VISIBLE mode: decisions transmitted with proof, the model SEES the product, readability flagged in the review, one paid call', SLOW, async () => {
+  const s = setup({ sceneOpts: pvOption(), stageOver: { key_light: { kind: 'STRIP', side: 'FRONT', intensity: 'MEDIUM', temperature: 'COOL', purpose: 'test double' } } });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER, JSON.stringify(r.error ?? r.trace.filter((t) => t.outcome === 'ERROR')));
+  // ART_DIRECT was asked in the product-visible mode, with the measured facts of the product
+  const artSystem = s.port.systems.find((x) => x.includes('art director')) ?? '';
+  assert.match(artSystem, /generator will SEE the real product/);
+  // ONE paid call; the prompt is the product-visible one and carries the readability sentence; the brand's bare "text/logo" negatives became a targeted ban
+  assert.equal(s.provider.posts.length, 1);
+  const { body } = s.provider.posts[0]; const positive = body.input.messages[0].content[1].text;
+  assert.match(positive, /image 1/); assert.match(positive, /Keep the outline of the product in image 1 clearly distinct/);
+  assert.match(body.parameters.negative_prompt, /added text/); assert.equal(body.parameters.prompt_extend, false);
+  // the proof of transmission travels with the proposal and the trace: every excerpt re-read from the prompt
+  const pv = r.proposals[0].product_visible;
+  assert.equal(pv.mode, 'PRODUCT_VISIBLE'); assert.equal(pv.transmission_ok, true); assert.ok(pv.transmission_checked >= 10, `checked ${pv.transmission_checked}`);
+  const written = JSON.parse(readFileSync(join(dirname(r.proposals[0].image), 'product_visible_request.json'), 'utf8'));
+  for (const e of written.transmission) assert.equal(written.prompt.slice(e.span[0], e.span[1]), e.prompt_excerpt, `${e.field} is where the record says it is`);
+  assert.ok(r.trace.find((t) => t.step === 'RENDER').detail.product_visible, 'the trace says the mode');
+  // the authentic pixels are restored and the review carries the readability row (a flag for the owner, never a rejection)
+  assert.equal(r.proposals[0].technical_quality.product_fidelity.pass, true);
+  const lis = r.proposals[0].review?.lisibilite_contour ?? null;
+  assert.ok(lis, 'the review pack has the readability row'); assert.equal(lis.rejects, false); assert.notEqual(lis.status, 'Non mesurée', JSON.stringify(lis).slice(0, 300));
+});
+
+test('lot B: a scene element that names the product is refused BEFORE any paid call', SLOW, async () => {
+  const s = setup({ sceneOpts: pvOption(), artOver: () => ({ narrative_elements: [{ element: 'une seconde gourde posée au fond du banc', reason: 'elle prolonge la ligne du banc', zone: 'BACKGROUND' }] }) });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(s.provider.posts.length, 0, 'nothing was sent');
+  assert.equal(s.budget.snapshot().images, 0);
+});
+
+test('lot B: a decision that depicts a HELD claim of the product sheet stops the run before the paid call', SLOW, async () => {
+  const held = 'lumiere rasante bleutee'; // a wording the owner has not confirmed (held in the sheet; any wording works for the mechanism)
+  const opt = pvOption(); opt.productVisible.definition = { ...opt.productVisible.definition, held_wordings: [...(opt.productVisible.definition.held_wordings ?? []), held] };
+  const s = setup({ sceneOpts: opt, artOver: () => ({ atmosphere: 'Une lumiere rasante bleutee sur le banc, calme et nette' }) });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, 'HELD_CLAIM_DEPICTED', JSON.stringify(r.error)); assert.equal(s.provider.posts.length, 0, 'nothing was sent'); assert.equal(s.budget.snapshot().images, 0);
+});

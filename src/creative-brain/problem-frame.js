@@ -100,7 +100,8 @@ export function normalizeProblemFrame(frame) {
   return deepFreeze(structuredClone(frame));
 }
 
-export function buildFramerInstruction({ observation }) {
+/** `hints`: optional lines of the caller's route, appended before the principles (the decor-first route tells the framer to leave the set open). */
+export function buildFramerInstruction({ observation, hints = [] }) {
   const system = [
     'You are the Nordla problem framer. Before any idea is sought, you frame the creative problem for a product visual from the observation you are given.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
@@ -108,6 +109,7 @@ export function buildFramerInstruction({ observation }) {
     ...renderRules(FRAME_RULES),
     'generic_risks name what would make the result generic or template-like for THIS product, audience and occasion; distinctive_levers name what could make it distinctive. occasion_context says what occasion or buying situation the product serves, or that none applies.',
     'You do not propose a concept, a layout or a scene here. You never use numbers. rationale is one concise sentence of why this framing, for the record; it is not a reasoning log.',
+    ...hints,
     'Reason with these principles of art direction:',
     principlesAsText(principlesFor({ stage: REASONING_STAGE.FRAME })),
   ].join('\n');
@@ -115,10 +117,10 @@ export function buildFramerInstruction({ observation }) {
 }
 
 /** The FRAME stage: one model completion, then the closed contract. */
-export function createProblemFramer({ complete }) {
+export function createProblemFramer({ complete, hints = [] }) {
   return Object.freeze({
     async frame({ observation }) {
-      const { value, meta } = await askAndNormalize({ complete, instruction: buildFramerInstruction({ observation }), stage: 'FRAME', spec: FRAME_SPEC, normalize: (raw) => buildProblemFrame({ observation, model: raw }) });
+      const { value, meta } = await askAndNormalize({ complete, instruction: buildFramerInstruction({ observation, hints }), stage: 'FRAME', spec: FRAME_SPEC, normalize: (raw) => buildProblemFrame({ observation, model: raw }) });
       return { frame: value, meta };
     },
   });

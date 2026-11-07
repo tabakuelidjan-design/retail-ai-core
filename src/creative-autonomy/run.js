@@ -32,11 +32,21 @@ import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { sceneVocabularyHint } from './product-free-screen.js';
 import { litSideOfRgba } from './packshot-light.js';
 import { buildReviewPack } from './review-pack.js';
+import { buildProductSheet } from './product-sheet.js';
+import { assertElementsDoNotNameProduct } from './product-visible-request.js';
+import { productFactsForArtDirector } from '../creative-brain/art-direction.js';
 import { decodePng } from '../creative-intelligence/png-pixels.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
+import { collectConceptViolations, assertConceptsRoute, routeNotesForSelection } from './concept-violations.js';
+import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_FEASIBILITY_QUESTION } from './route-executability.js';
+import { photoCameraHeight, cameraFollowsPhoto } from './photo-perspective.js';
+import { assertFrameLeavesSetOpen, collectFrameViolations } from './frame-intent.js';
+import { ENVIRONMENT_FIRST_FRAME_HINT } from './route-executability.js';
+import { CRITERION, OUTCOME } from '../creative-brain/concept-selection.js';
 import { collectStageViolations } from './stage-violations.js';
 import { assertHeadlineGuard } from './brand-guard.js';
+import { buildResumeManifest } from './run-resume.js';
 import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
 
@@ -55,6 +65,25 @@ export const RUN_STATUS = Object.freeze({
 });
 export const KIND = Object.freeze({ DETERMINISTIC: 'DETERMINISTIC', LLM: 'LLM', VISION: 'VISION', LOCAL_ENGINE: 'LOCAL_ENGINE' });
 export const MAX_REFINE_ROUNDS = 2;
+/** The decor-first route's bar: a concept is SELECTed only if it MEETS these (the historical pair, plus composition and perceived value). */
+export const ROUTE_STRONG_CRITERIA = Object.freeze([CRITERION.CONCEPT_STRENGTH, CRITERION.DISTINCTIVENESS, CRITERION.COMPOSITION_STRENGTH, CRITERION.PERCEIVED_VALUE]);
+/** What SELECT advised for every concept that did not meet the bar: the non-MEETS criteria with their refinement (at most 4 per concept, like the Brain's own refinement list), kept so that the NEXT round starts from it. */
+export function resumeAdviceOf(selection, concepts = []) {
+  const byId = new Map((concepts ?? []).map((c) => [c.concept_id, c]));
+  return (selection?.evaluations ?? []).map((e) => ({ concept_id: e.concept_id, central_idea: byId.get(e.concept_id)?.central_idea ?? null,
+    advice: e.criteria.filter((c) => c.outcome !== OUTCOME.MEETS && (c.refinement || c.outcome === OUTCOME.FAILS)).map((c) => ({ criterion: c.criterion, outcome: c.outcome, refinement: c.refinement ?? null, evidence: c.evidence ?? null })).slice(0, 4) }))
+    .filter((x) => x.advice.length);
+}
+/** SELECT's refinement advice for ONE concept, given to its art director as directions to apply (it used to be dropped between SELECT and ART_DIRECT). null when there is none. */
+export function selectorAdviceHint(selection, conceptId) {
+  const e = (selection?.evaluations ?? []).find((x) => x.concept_id === conceptId);
+  const lines = (e?.criteria ?? []).filter((c) => c.outcome !== OUTCOME.MEETS && c.refinement).map((c) => `- ${c.criterion}: ${c.refinement}`).slice(0, 4);
+  return lines.length ? ["The selector's refinement advice for THIS concept (apply it in the art direction, within what the route can build):", ...lines].join(String.fromCharCode(10)) : null;
+}
+/** Every local cut-back of a decision (a text longer than its limit, a list longer than its limit), with what was removed: a cut can remove something essential, so it is reported BEFORE generation (the request report and the trace). */
+export function lengthCutsOf(meta, prefix) {
+  return (meta?.repairs ?? []).filter((r) => r.kind === 'LENGTH_FIT' || r.kind === 'LIST_FIT').map((r) => ({ field: String(r.path).replace(/^[A-Z_]+[.]/, `${prefix}.`), kind: r.kind, from: r.from, to: r.to, removed: r.dropped ?? null }));
+}
 export const MAX_CONCEPT_FALLBACKS = 1; // after the selected concept, at most ONE more eligible concept is prepared (text calls only; no image is bought before the preparation succeeds)
 
 /**
@@ -155,6 +184,10 @@ export function localEngines({ python = process.env.NORDLA_PYTHON || (process.pl
       const line = out.split('\n').find((l) => l.startsWith('RENDER_INFO '));
       if (!line) throw Object.assign(new Error('the scene engine produced no render'), { code: 'RENDER_FAILED' });
       return JSON.parse(line.slice('RENDER_INFO '.length));
+    },
+    async readability({ noTitlePath, rgbaPath, examPath, box }) {
+      const out = await py(python, [join(SCRIPTS, 'readability_on_result.py'), noTitlePath, rgbaPath, examPath, ...box.map(String)]);
+      return JSON.parse(out.trim().split('\n').pop());
     },
     async compose({ stagePath, setPath, rgbaPath, examPath, factsPath, outPath }) {
       const out = await py(python, [join(SCRIPTS, 'compose_stage.py'), stagePath, setPath, rgbaPath, examPath, factsPath, outPath]);
@@ -260,6 +293,8 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   // a scene engine (scene-engine.js) renders a PAID scene once; a refinement may only move the text, which needs no new scene
   const sceneMode = Boolean(engines.sceneMode);
   const sceneProductless = Boolean(engines.productless); // the environment is built WITHOUT the product: its words are screened at ART_DIRECT (C1)
+  const photoCam = photoCameraHeight(profile, input?.product?.id); // the perspective of the product's photograph, from the owner-validated appearance sheet (null when it states none)
+  const route = sceneProductless ? ROUTE_ENVIRONMENT_FIRST : null; // the decor-first route: told to FRAME, IDEATE, SELECT and ART_DIRECT, checked on every concept (route-executability.js)
   let repairsUsed = 0; let headlineCalls = 0; const repairsByStage = {};
   const baseStage = (name) => String(name ?? '').replace(/-cnc_.*/, '').replace(/_REPAIR$/, '');
   // a repair of `stage` may be spent only if, after it, the repairs still reserved for the OTHER stages remain available
@@ -370,6 +405,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       cost_eur: { text_and_vision: Math.round(textCost * 10000) / 10000, local: 0, budget: ports.budget?.snapshot?.() ?? null },
       published: false, spent_without_authorisation: false, repairs: { used: repairsUsed, allowed: maxRepairCalls, ...(Object.keys(reservedRepairs).length ? { reserved: { ...reservedRepairs } } : {}) }, headline_calls: { used: headlineCalls, allowed: maxHeadlineCalls }, ...extra,
     };
+    // THE WORK IS KEPT and the step to resume is said: written next to the trace, whatever the end of the run
+    result.resume = buildResumeManifest(result, workdir);
+    writeFileSync(join(workdir, 'reprise.json'), JSON.stringify(result.resume, null, 1));
     writeFileSync(join(workdir, 'trace.json'), JSON.stringify(result, null, 1));
     return result;
   };
@@ -382,11 +420,15 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   const photoBytes = ideationOnly ? Buffer.alloc(0) : readFileSync(input.photoPath);
   if (ideationOnly) input = { ...input, photoMeta: { media_type: 'none', width_px: null, height_px: null, origin: 'NOT_PROVIDED_IDEATION_ONLY', rights_class: 'UNKNOWN' } };
   const { brief, facts } = await step({ step: 'BRIEF', component: 'buildAutonomousBrief + assessBrief', module: 'src/creative-autonomy/brief.js, src/creative-brain/brief-assessment.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE }, async () => {
-    const built = buildAutonomousBrief({ ...input, photo: { bytes: photoBytes, ...input.photoMeta } });
+    const built = buildAutonomousBrief({ ...input, route, photo: { bytes: photoBytes, ...input.photoMeta } });
     const assessment = assessBrief({ brief: built.brief });
     return { outcome: assessment.status, detail: { issues: assessment.issues, unknowns: assessment.unknowns, claims: built.brief.claims.map((c) => `${c.role}: ${c.wording}`), personalisation_offered: built.facts.personalisation_offered }, value: { ...built, assessment } };
   }).then((v) => v);
   briefNote = commercialBriefNote(brief.public_facts);
+  // the advice SELECT gave in a previous round that stopped (resume_advice of its trace): IDEATE starts from it, nothing is forgotten
+  if (briefNote && Array.isArray(input.resumeAdvice) && input.resumeAdvice.length) briefNote += [String.fromCharCode(10) + 'ADVICE OF THE PREVIOUS ROUND (from the selector; do not return the same ideas, answer this advice):', ...input.resumeAdvice.flatMap((a) => a.advice.map((x) => `- ${x.criterion} (${x.outcome}): ${x.refinement ?? x.evidence ?? ''}`)).slice(0, 12)].join(String.fromCharCode(10));
+  // wordings the owner has NOT confirmed (a contradicting or unverified fact of the product sheet): they never appear in an announcement
+  const guardFacts = Object.freeze({ ...facts, held_wordings: [...(input.heldWordings ?? [])] });
   const factsPath = join(workdir, 'faits.json');
   writeFileSync(factsPath, JSON.stringify({ product_title: facts.product_title, variant: facts.variant, price: facts.price, features: input.ownerCopy?.features ?? facts.features ?? [], merchant: input.merchant ?? profile.merchant_display ?? null, personalisation_offered: facts.personalisation_offered, source: facts.source }, null, 1));
   if (trace.at(-1).outcome !== 'PROCEED') return finish(RUN_STATUS.STOPPED_BRIEF_INCOMPLETE);
@@ -418,9 +460,10 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   const progress = { frame: null, concepts: null, selection: null, art_directions: {}, stages: {}, proposals: [] };
   try {
     const frame = await repairable({ ...frameRec, provider: textProvider }, async () => {
-      const { frame: f } = await createProblemFramer({ complete: metered }).frame({ observation });
+      const { frame: f } = await createProblemFramer({ complete: metered, hints: route ? [ENVIRONMENT_FIRST_FRAME_HINT] : [] }).frame({ observation });
+      assertFrameLeavesSetOpen(f, route); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
       return { outcome: 'FRAMED', detail: f, value: f };
-    });
+    }, (text) => collectFrameViolations(text, { route }));
     progress.frame = frame;
 
     // 5 IDEATE
@@ -428,18 +471,23 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     const concepts = await repairable({ step: 'IDEATE', component: 'createConceptDirector (3, distinctness guard) + brand guard', module: 'src/creative-brain/concept.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
       const { concepts: c } = await createConceptDirector({ complete: metered, count: { min: 3, max: 3 } }).ideate({ frame });
       assertConceptsBrandRules(c, facts, profile);
+      assertConceptsRoute(c, route); // the decor-first route: an idea that needs a cable moved or a device drawn is refused here, with ALL the other defects collected for the one repair
       return { outcome: 'THREE_DISTINCT_CONCEPTS', detail: c.map((x) => ({ concept_id: x.concept_id, central_idea: x.central_idea, visual_metaphor: x.visual_metaphor })), value: c };
-    });
+    }, (text) => collectConceptViolations(text, { facts, profile, route }));
     progress.concepts = concepts;
 
     // 5b SELECT: Nordla's own judgment of its concepts, criterion by criterion, in words (existing Brain stage). Recorded for the owner; it does not filter the concepts here.
     const selection = await repairable({ step: 'SELECT', component: 'createConceptSelector (10 criteria, words only)', module: 'src/creative-brain/concept-selection.js', kind: KIND.LLM, provider: textProvider }, async () => {
-      const { selection: sel, evaluations } = await createConceptSelector({ complete: metered }).select({ frame, concepts });
+      const { selection: sel, evaluations } = await createConceptSelector({ complete: metered }).select({ frame, concepts, ...(route ? { feasibility: ENVIRONMENT_FIRST_FEASIBILITY_QUESTION, routeNotes: routeNotesForSelection(concepts, route), strongCriteria: ROUTE_STRONG_CRITERIA } : {}) });
       return { outcome: sel.outcome ?? 'EVALUATED', detail: { selection: sel, evaluations }, value: { selection: sel, evaluations } };
     });
     progress.selection = selection;
 
-    const artDirector = createArtDirector({ complete: metered });
+    // PRODUCT VISIBLE (lot B, opt-in by the engine): the art director knows the generator will SEE the real product; the product sheet gives it the measured facts and the nouns a scene element may not use
+    const pvSheet = engines.productVisible && assetUsable
+      ? buildProductSheet({ definition: engines.productVisible.definition, snapshots: engines.productVisible.snapshots, exam: JSON.parse(readFileSync(join(examDir, 'examen.json'), 'utf8')) }) : null;
+    const pvFacts = pvSheet ? productFactsForArtDirector(pvSheet.measured) : null;
+    const artDirector = createArtDirector({ complete: metered, ...(pvSheet ? { mode: 'PRODUCT_VISIBLE' } : {}) });
     const stageDirector = createStageDirector({ complete: metered, profile });
     const critic = ports.vision ? createConceptCritic({ vlm: ports.vision }) : null;
     const proposals = progress.proposals;
@@ -450,13 +498,15 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       const chosenId = selection?.selection?.concept_id ?? null;
       // the winner first, then (at most MAX_CONCEPT_FALLBACKS) the next eligible concept of the SAME decision group, in Nordla's own order: used only if the winner cannot be art-directed or staged
       // under the contract BEFORE any image is bought. A concept below the bar is never in this list.
-      const order = (selection?.selection?.order ?? (chosenId ? [chosenId] : [])).slice(0, 1 + MAX_CONCEPT_FALLBACKS);
+      // SELECT's verdict is APPLIED in the decor-first route: a round whose best decision is not SELECT (every concept still to refine) produces nothing, and the advice of SELECT is kept (resume_advice)
+      const verdictStops = Boolean(route) && selection?.selection?.outcome !== 'SELECT';
+      const order = verdictStops ? [] : (selection?.selection?.order ?? (chosenId ? [chosenId] : [])).slice(0, 1 + MAX_CONCEPT_FALLBACKS);
       toProduce = order.map((id) => concepts.find((c) => c.concept_id === id)).filter(Boolean);
       trace.push({ n: trace.length + 1, step: 'PRODUCE', component: 'concept chosen by SELECT', module: 'src/creative-autonomy/run.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0,
         outcome: toProduce.length ? 'SELECTED_CONCEPT_ONLY' : 'NO_CONCEPT_SELECTED', detail: { selection_outcome: selection?.selection?.outcome ?? null, concept_id: chosenId, reasons: selection?.selection?.reasons ?? null, tie_break: selection?.selection?.tie_break ?? null, fallback_order: toProduce.slice(1).map((c) => c.concept_id), not_produced: concepts.filter((c) => c.concept_id !== chosenId).map((c) => c.concept_id) } });
       if (!toProduce.length) {
         // honest stop BEFORE any paid image: Nordla's own judgment found no concept to produce; nothing is picked in its place
-        return finish(RUN_STATUS.STOPPED_NO_CONCEPT_SELECTED, { mode, ...progress, frame, concepts, selection, proposals, asset_usable: assetUsable, exam, brain_calls_dir: metered ? brainDir : null });
+        return finish(RUN_STATUS.STOPPED_NO_CONCEPT_SELECTED, { mode, ...progress, frame, concepts, selection, proposals, asset_usable: assetUsable, exam, brain_calls_dir: metered ? brainDir : null, ...(route ? { resume_advice: resumeAdviceOf(selection, concepts), selection_verdict_applied: verdictStops } : {}) });
       }
     }
     // HEADLINE RESCUE (STAGE only). The model's headline and alternatives all broke the hard rules: ONE dedicated tiny call at a time (at most maxHeadlineCalls) tells it what Nordla measured and
@@ -467,7 +517,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       const refusedText = lastReplyText; let original;
       try { original = JSON.parse(refusedText); } catch { return undefined; }
       if (!original || typeof original !== 'object' || Array.isArray(original)) return undefined;
-      const ctx = { personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile) };
+      const ctx = { personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile) };
       const measured = (texts) => texts.filter((t) => typeof t === 'string').map((t) => ({ text: t, ...measureHeadline(t), problem: headlineProblem(t, ctx) }));
       let rejected = measured([original.headline, ...(Array.isArray(original.headline_alternatives) ? original.headline_alternatives.slice(0, 3) : [])]);
       let picked = null;
@@ -497,22 +547,26 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       if (produce === 'SELECTED' && proposals.length) break; // one image set is produced; the next concept was only a fallback for a failed preparation
       const cid = concept.concept_id;
       const dir = join(workdir, cid); mkdirSync(dir, { recursive: true });
-      let art; let stage;
+      let art; let stage; let artCuts = []; let stageCuts = [];
       try {
       // ART_DIRECT gets the tenant's hard rules from its first call, and its answer is checked against them (the Brain's contract does not know the tenant)
       art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
-        const { art_direction: a } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile), sceneProductless ? sceneVocabularyHint() : null].filter(Boolean) });
+        const { art_direction: a, meta: artMeta } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile), sceneProductless ? sceneVocabularyHint() : null, selectorAdviceHint(selection, cid)].filter(Boolean), ...(pvFacts ? { productFacts: pvFacts } : {}) });
+        artCuts = lengthCutsOf(artMeta, 'art_direction');
         assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless });
+        if (pvSheet) assertElementsDoNotNameProduct(a, pvSheet);
         return { outcome: 'DIRECTED', detail: a, value: a };
       }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless }), { concept }));
       progress.art_directions[cid] = art;
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
-        const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, facts, profile), packshotLitSide });
+        const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile), packshotCameraHeight: photoCam, packshotLitSide });
+        stageCuts = lengthCutsOf(meta, 'stage');
         assertStageGuard(s, facts, profile);
         // what NORDLA corrected deterministically before validation (e.g. a BLOCK beneath the product made a PLINTH) is part of the record, never silent
         const normalizations = (meta?.repairs ?? []).filter((x) => x.kind === 'SUPPORT_AS_PLINTH');
         return { outcome: 'STAGED', detail: { ...s, ...(meta?.headline_selection ? { headline_selection: meta.headline_selection } : {}), ...(normalizations.length ? { nordla_normalizations: normalizations } : {}) }, value: s };
       }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile, packshotLitSide }), { concept }), headlineRescue({ concept, art, cid }));
+      { const f = cameraFollowsPhoto(stage, photoCam); stage = f.stage; if (f.normalization) trace.push({ n: trace.length + 1, step: 'STAGE_NORMALIZED', concept_id: cid, component: 'cameraFollowsPhoto', module: 'src/creative-autonomy/photo-perspective.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0, outcome: 'CAMERA_FOLLOWS_PHOTO', detail: f.normalization }); }
       progress.stages[cid] = stage;
       } catch (error) {
         // FALLBACK, before any image: a concept whose art direction or stage the contract refuses (after the one authorised repair) does not end production while another ELIGIBLE concept exists.
@@ -546,12 +600,13 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           provider: engines.name?.renderProvider ?? PROVIDER_STATE.REAL }, async () => {
           const info = await engines.render({ stage, concept, artDirection: art, stagePath,
             examPath: join(examDir, 'examen.json'), rgbaPath: join(examDir, 'produit_rgba.png'),
-            canvas: brief.format.canvas, outPath: setPath });
+            canvas: brief.format.canvas, outPath: setPath, cuts: [...artCuts, ...stageCuts] });
           return { outcome: 'RENDERED', detail: { resolution: info.resolution, foreground_props: info.foreground_props,
             blender_capabilities_used: info.blender_capabilities_used ?? null,
             render_backend: info.render_backend ?? 'BLENDER', model: info.model ?? null,
             request_id: info.request_id ?? null, image_sha256: info.image_sha256 ?? null,
             image_cost_eur: info.image_cost_eur ?? null, source_photo_transmitted: info.source_photo_transmitted ?? null,
+            ...(info.product_visible ? { product_visible: info.product_visible } : {}),
             ...(info.variants ? { chosen_variant: info.chosen_variant, reused_scene: info.reused_scene, variants: info.variants.map((v) => ({ variant: v.variant, pass: v.pass, rejections: v.rejections, warnings: v.warnings })) } : {}) },
             value: info };
         });
@@ -617,15 +672,18 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         const noTitlePath = `${imagePath}.notitle.png`; const decorPath = imagePath.replace(/proposition_(r\d+)\.png$/, 'decor_$1.png');
         if (report?.placement && existsSync(noTitlePath) && existsSync(`${decorPath}.json`)) {
           const plate = JSON.parse(readFileSync(`${decorPath}.json`, 'utf8'));
-          review = buildReviewPack({ outDir: join(dir, 'revue'), finalPath: imagePath, noTitlePath, decorPath, plate, box: report.placement.box, canvas: report.placement.canvas, stage, concept, facts: report.text_used });
+          // readability of the product outline on the finished composite (lot B): measured locally, only in PRODUCT_VISIBLE mode; it flags "to check by the owner", it never rejects
+          let readability = null;
+          if (pvSheet && engines.readability) { try { readability = await engines.readability({ noTitlePath, rgbaPath: join(examDir, 'produit_rgba.png'), examPath: join(examDir, 'examen.json'), box: report.placement.box }); } catch { readability = null; } }
+          review = buildReviewPack({ outDir: join(dir, 'revue'), finalPath: imagePath, noTitlePath, decorPath, plate, box: report.placement.box, canvas: report.placement.canvas, stage, concept, facts: report.text_used, readability });
         }
       } catch (error) { review = { state: 'REVIEW_PACK_NOT_BUILT', reason: String(error.message).slice(0, 160) }; }
       proposals.push({
-        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, ...(review ? { review } : {}), blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
+        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, ...(review ? { review } : {}), ...(renderInfo?.product_visible ? { product_visible: renderInfo.product_visible } : {}), blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
         grammar_gap: { art_direction_elements: (art.narrative_elements ?? []).map((e) => e.element), wanted_but_not_available: stage.wanted_but_not_available ?? [] },
         technical_quality: technicalQuality(report), creative_quality: creativeQuality(critique, technicalQuality(report)),
         judgement: judgeProposal({ technical: technicalQuality(report), critique }),
-        text_for_owner_approval: { headline: stage.headline, facts_lines: report.text_used.facts_lines },
+        text_for_owner_approval: { headline: stage.headline, facts_lines: report.text_used.facts_lines, ...(guardFacts.held_wordings.length ? { excluded_uncertain: guardFacts.held_wordings } : {}) },
         scene: renderInfo?.render_backend === 'SCENE_AROUND_PRODUCT' ? { model: renderInfo.model, request_id: renderInfo.request_id, chosen_variant: renderInfo.chosen_variant, variants: renderInfo.variants, image_cost_eur: renderInfo.image_cost_eur, images_billed: renderInfo.images_billed, source_photo_transmitted: renderInfo.source_photo_transmitted } : null,
         selected_by_nordla: selection?.selection?.concept_id === cid,
         ...(fellBackFrom.length ? { fallback_from: fellBackFrom } : {}),

@@ -39,7 +39,7 @@ Instruction sha256 `e5eef5876a4d8e8d`. 28 rows, 0 parity failures.
 
 ## IDEATE
 
-Instruction sha256 `bc785108492b78d9`. 41 rows, 0 parity failures.
+Instruction sha256 `97d05c0fe0e73891`. 47 rows, 0 parity failures.
 
 | kind | path / rule id | instruction text | validator | enforced |
 |---|---|---|---|---|
@@ -54,7 +54,9 @@ Instruction sha256 `bc785108492b78d9`. 41 rows, 0 parity failures.
 | SHAPE | answer |     "message_role": "<one of: LEADS / FOLLOWS / EMBEDDED_IN_THE_STORY>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "memory_hook": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "distinctiveness_reason": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
-| SHAPE | answer |     "risks": ["<one line of text>", "<one line of text>", ...] | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "risks": ["<one line of text>", "<one line of text>", ...], | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "composition": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "value_lever": "<one line of text>" | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |   }, { | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "central_idea": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "visual_metaphor": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
@@ -64,13 +66,15 @@ Instruction sha256 `bc785108492b78d9`. 41 rows, 0 parity failures.
 | SHAPE | answer |     "message_role": "<one of: LEADS / FOLLOWS / EMBEDDED_IN_THE_STORY>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "memory_hook": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |     "distinctiveness_reason": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
-| SHAPE | answer |     "risks": ["<one line of text>", "<one line of text>", ...] | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "risks": ["<one line of text>", "<one line of text>", ...], | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "composition": "<one line of text>", | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| SHAPE | answer |     "value_lever": "<one line of text>" | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer |   }, ...] | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer | } | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | SHAPE | answer | The dotted names in the lines below (for example answer.audience) only NAME the fields to describe them: they are not keys, and the word "answer" is never a key. | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer | answer: an object with exactly the keys concepts. | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts | answer.concepts: a list of 3 to 3 items. | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
-| FIELD | answer.concepts[] | answer.concepts[]: an object with exactly the keys central_idea, visual_metaphor, story, emotional_intent, product_role, message_role, memory_hook, distinctiveness_reason, risks. | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| FIELD | answer.concepts[] | answer.concepts[]: an object with exactly the keys central_idea, visual_metaphor, story, emotional_intent, product_role, message_role, memory_hook, distinctiveness_reason, risks, composition, value_lever (composition, value_lever  | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts[].central_idea | answer.concepts[].central_idea: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts[].visual_metaphor | answer.concepts[].visual_metaphor: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts[].story | answer.concepts[].story: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
@@ -81,13 +85,15 @@ Instruction sha256 `bc785108492b78d9`. 41 rows, 0 parity failures.
 | FIELD | answer.concepts[].distinctiveness_reason | answer.concepts[].distinctiveness_reason: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts[].risks | answer.concepts[].risks: a list of 1 to 4 items (put the most important first: any item beyond the first 4 is dropped). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | FIELD | answer.concepts[].risks[] | answer.concepts[].risks[]: ONE line of plain text, at most 200 characters (spaces included; aim for about 160: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| FIELD | answer.concepts[].composition | answer.concepts[].composition: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
+| FIELD | answer.concepts[].value_lever | answer.concepts[].value_lever: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept.js#normalizeConceptsAnswer | SPEC |
 | RULE | CONCEPT_NEEDS_CONTENT | central_idea and visual_metaphor together must contain at least 6 distinct content words. These words describe execution and do NOT count as content: background, backdrop, colour, color, colours, colors, palette, tone, shade, hue, | concept.js#normalizeConcept | CODE: concept.js#normalizeConcept |
 | RULE | CONCEPTS_ARE_DISTINCT | any two concepts (and any concept already rejected) must share less than 40% of their content words across central_idea, visual_metaphor, story and emotional_intent, and their visual_metaphor less than 50%. The same concept twice  | concept.js#assertConceptsDistinct | CODE: concept.js#assertConceptsDistinct |
 | RULE | NO_CONCEPT_ID | never include a concept_id: Nordla derives it from the content. Never include any key that is not listed above. | closed spec; a given concept_id must equal the derived one (concept.js#normalizeConcept) | CODE: closed spec; a given concept_id must equal the derived one (concept.js#normalizeConcept) |
 
 ## SELECT_CONCEPT
 
-Instruction sha256 `761c84eed1e90c98`. 45 rows, 0 parity failures.
+Instruction sha256 `69da8e8e98a68e6e`. 45 rows, 0 parity failures.
 
 | kind | path / rule id | instruction text | validator | enforced |
 |---|---|---|---|---|
@@ -96,12 +102,12 @@ Instruction sha256 `761c84eed1e90c98`. 45 rows, 0 parity failures.
 | SHAPE | answer |   "evaluations": [{ | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     "concept_id": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     "criteria": [{ | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
-| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
+| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK / COMPO | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "outcome": "<one of: MEETS / PARTIAL / FAILS / NOT_ASSESSED>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "evidence": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "refinement": "<one line of text>" | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     }, { | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
-| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
+| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK / COMPO | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "outcome": "<one of: MEETS / PARTIAL / FAILS / NOT_ASSESSED>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "evidence": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "refinement": "<one line of text>" | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
@@ -109,12 +115,12 @@ Instruction sha256 `761c84eed1e90c98`. 45 rows, 0 parity failures.
 | SHAPE | answer |   }, { | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     "concept_id": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     "criteria": [{ | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
-| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
+| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK / COMPO | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "outcome": "<one of: MEETS / PARTIAL / FAILS / NOT_ASSESSED>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "evidence": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "refinement": "<one line of text>" | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |     }, { | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
-| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
+| SHAPE | answer |       "criterion": "<one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION / GENERIC_RISK / COMPO | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "outcome": "<one of: MEETS / PARTIAL / FAILS / NOT_ASSESSED>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "evidence": "<one line of text>", | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | SHAPE | answer |       "refinement": "<one line of text>" | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
@@ -126,20 +132,20 @@ Instruction sha256 `761c84eed1e90c98`. 45 rows, 0 parity failures.
 | FIELD | answer.evaluations | answer.evaluations: a list of 1 to 3 items. | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[] | answer.evaluations[]: an object with exactly the keys concept_id, criteria. | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].concept_id | answer.evaluations[].concept_id: ONE line of plain text, at most 80 characters (spaces included; a HARD limit: a longer text is refused, so count before you answer). | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
-| FIELD | answer.evaluations[].criteria | answer.evaluations[].criteria: a list of 0 to 10 items. | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
+| FIELD | answer.evaluations[].criteria | answer.evaluations[].criteria: a list of 0 to 12 items. | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].criteria[] | answer.evaluations[].criteria[]: an object with exactly the keys criterion, outcome, evidence, refinement (evidence, refinement optional). | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].criteria[].criterion | answer.evaluations[].criteria[].criterion: one of: CONCEPT_STRENGTH / RELEVANCE_TO_BRIEF / EMOTIONAL_RESONANCE / PRODUCT_RELATIONSHIP / DISTINCTIVENESS / FEASIBILITY / BRAND_COMPATIBILITY / COMMERCIAL_CLARITY / NARRATIVE_COHESION  | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].criteria[].outcome | answer.evaluations[].criteria[].outcome: one of: MEETS / PARTIAL / FAILS / NOT_ASSESSED. | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].criteria[].evidence | answer.evaluations[].criteria[].evidence: ONE line of plain text, at most 240 characters (spaces included; aim for about 192: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | FIELD | answer.evaluations[].criteria[].refinement | answer.evaluations[].criteria[].refinement: ONE line of plain text, 8 to 240 characters (spaces included; aim for about 192: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/concept-selection.js#normalizeEvaluationsAnswer | SPEC |
 | RULE | ONE_EVALUATION_PER_CONCEPT | give exactly one evaluation for each concept of the round, with its concept_id written exactly as it is given. An evaluation of a concept that is not in the round, or two evaluations of the same concept, is refused. | concept-selection.js#selectConcept | CODE: concept-selection.js#selectConcept |
-| RULE | EACH_CRITERION_AT_MOST_ONCE | each of the 10 criteria appears at most once per concept. A criterion you leave out is treated as NOT_ASSESSED, never as a pass. | concept-selection.js#normalizeEvaluation | CODE: concept-selection.js#normalizeEvaluation |
+| RULE | EACH_CRITERION_AT_MOST_ONCE | each of the 12 criteria appears at most once per concept. A criterion you leave out is treated as NOT_ASSESSED, never as a pass. | concept-selection.js#normalizeEvaluation | CODE: concept-selection.js#normalizeEvaluation |
 | RULE | EVIDENCE_WHEN_ASSESSED | evidence is required (12 to 240 characters, concrete) for every outcome except NOT_ASSESSED, where it may be left out. refinement is optional (8 to 240 characters, only meaningful for PARTIAL or FAILS); leave the key out rather th | concept-selection.js#normalizeEvaluation | CODE: concept-selection.js#normalizeEvaluation |
 | RULE | NO_DECISION_KEYS | never add a key that is not listed above (no score, rank, winner, selected or decision): Nordla derives the decision. | closed spec (concept-selection.js#normalizeEvaluation) | CODE: closed spec (concept-selection.js#normalizeEvaluation) |
 
 ## ART_DIRECT
 
-Instruction sha256 `7ab40cb8e1f0cd62`. 52 rows, 0 parity failures.
+Instruction sha256 `f14ce07ec2201af3`. 52 rows, 0 parity failures.
 
 | kind | path / rule id | instruction text | validator | enforced |
 |---|---|---|---|---|
@@ -184,13 +190,13 @@ Instruction sha256 `7ab40cb8e1f0cd62`. 52 rows, 0 parity failures.
 | FIELD | answer.negative_space_strategy | answer.negative_space_strategy: one of: SURROUNDING_REST / DIRECTIONAL_LEAD / GROUP_SEPARATION / ASYMMETRIC_RESERVE. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.narrative_elements | answer.narrative_elements: a list of 0 to 6 items. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.narrative_elements[] | answer.narrative_elements[]: an object with exactly the keys element, reason, zone. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
-| FIELD | answer.narrative_elements[].element | answer.narrative_elements[].element: ONE line of plain text, at most 140 characters (spaces included; a HARD limit: a longer text is refused, so count before you answer), without any word of the refused scene lexicon (see below). | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
+| FIELD | answer.narrative_elements[].element | answer.narrative_elements[].element: ONE line of plain text, at most 140 characters (spaces included; aim for about 112: a longer text is cut back to its last whole sentence or clause, so put the essential point first), without an | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.narrative_elements[].reason | answer.narrative_elements[].reason: ONE line of plain text, 12 to 220 characters (spaces included; aim for about 176: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.narrative_elements[].zone | answer.narrative_elements[].zone: one of: BACKGROUND / MIDGROUND / FOREGROUND. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.permitted_secondary_elements | answer.permitted_secondary_elements: a list of 0 to 5 items. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
-| FIELD | answer.permitted_secondary_elements[] | answer.permitted_secondary_elements[]: ONE line of plain text, at most 140 characters (spaces included; a HARD limit: a longer text is refused, so count before you answer), without any word of the refused scene lexicon (see below) | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
+| FIELD | answer.permitted_secondary_elements[] | answer.permitted_secondary_elements[]: ONE line of plain text, at most 140 characters (spaces included; aim for about 112: a longer text is cut back to its last whole sentence or clause, so put the essential point first), without  | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.forbidden_decorative_noise | answer.forbidden_decorative_noise: a list of 1 to 8 items. | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
-| FIELD | answer.forbidden_decorative_noise[] | answer.forbidden_decorative_noise[]: ONE line of plain text, at most 140 characters (spaces included; a HARD limit: a longer text is refused, so count before you answer). | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
+| FIELD | answer.forbidden_decorative_noise[] | answer.forbidden_decorative_noise[]: ONE line of plain text, at most 140 characters (spaces included; aim for about 112: a longer text is cut back to its last whole sentence or clause, so put the essential point first). | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | FIELD | answer.rationale | answer.rationale: ONE line of plain text, at most 300 characters (spaces included; aim for about 240: a longer text is cut back to its last whole sentence or clause, so put the essential point first), with no digit at all, no colo | src/creative-brain/art-direction.js#normalizeArtDirection | SPEC |
 | RULE | REASON_IN_THE_CONCEPT | every narrative element needs a reason in the concept: the reason must contain at least one significant word that also appears in the concept's central_idea, visual_metaphor, story or emotional_intent (not a stop word), or the ans | src/creative-brain/art-direction.js#normalizeArtDirection | CHECK |
 | RULE | MANDATORY_NOISE | Nordla always adds its own prohibitions (a substitute for the product, a phone, a case or any device, a competing hero object, a misleading commercial object, text, letters, logos or watermarks) to forbidden_decorative_noise: you  | art-direction.js#normalizeArtDirection (appends SCENE_FORBIDDEN) | CODE: art-direction.js#normalizeArtDirection (appends SCENE_FORBIDDEN) |

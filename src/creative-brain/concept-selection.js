@@ -34,6 +34,8 @@ export const CRITERION = Object.freeze({
   COMMERCIAL_CLARITY: 'COMMERCIAL_CLARITY',
   NARRATIVE_COHESION: 'NARRATIVE_COHESION',
   GENERIC_RISK: 'GENERIC_RISK', // MEETS = the risk of a generic or template output is low
+  COMPOSITION_STRENGTH: 'COMPOSITION_STRENGTH', // the concept states a recognisable composition of the set (added 2026-11-07)
+  PERCEIVED_VALUE: 'PERCEIVED_VALUE', // that composition raises the perceived value of the product (added 2026-11-07)
 });
 export const CRITERIA = Object.freeze(Object.values(CRITERION));
 export const CRITERION_QUESTIONS = Object.freeze({
@@ -47,6 +49,8 @@ export const CRITERION_QUESTIONS = Object.freeze({
   COMMERCIAL_CLARITY: 'Does the concept leave the offer, the approved claims and the price clear and easy to find?',
   NARRATIVE_COHESION: 'Do the idea, the metaphor and the story hold together as one coherent narrative?',
   GENERIC_RISK: 'Is the risk low that the result looks like a generic, template or stock-association image?',
+  COMPOSITION_STRENGTH: 'Does the concept state a recognisable COMPOSITION (the spatial structure: where the weight sits, how depth and scale are organised, where the light leads, what frames the place of the product) that a set designer could build, rather than a list of materials or a mood?',
+  PERCEIVED_VALUE: 'Does that composition raise the perceived value of the product (what the set does FOR it: staging, revealing light, richness of matter, space), so that the product looks worth more than on a plain background?',
 });
 export const OUTCOME = Object.freeze({ MEETS: 'MEETS', PARTIAL: 'PARTIAL', FAILS: 'FAILS', NOT_ASSESSED: 'NOT_ASSESSED' });
 export const SELECTION = Object.freeze({ SELECT: 'SELECT', REFINE_CONCEPT: 'REFINE_CONCEPT', REJECT_CONCEPT: 'REJECT_CONCEPT', NO_CLEAR_WINNER: 'NO_CLEAR_WINNER' });
@@ -63,7 +67,7 @@ const MAX_PARTIAL_TO_SELECT = 2;
 const RANK = Object.freeze({ MEETS: 2, PARTIAL: 1, FAILS: 0, NOT_ASSESSED: 0 });
 // what matters first when two eligible concepts are otherwise level: that the real product can carry the image, then what the image is for, then what makes it memorable
 export const TIE_PRIORITY = Object.freeze([CRITERION.FEASIBILITY, CRITERION.PRODUCT_RELATIONSHIP, CRITERION.RELEVANCE_TO_BRIEF, CRITERION.GENERIC_RISK, CRITERION.DISTINCTIVENESS,
-  CRITERION.CONCEPT_STRENGTH, CRITERION.COMMERCIAL_CLARITY, CRITERION.BRAND_COMPATIBILITY, CRITERION.EMOTIONAL_RESONANCE, CRITERION.NARRATIVE_COHESION]);
+  CRITERION.CONCEPT_STRENGTH, CRITERION.COMMERCIAL_CLARITY, CRITERION.BRAND_COMPATIBILITY, CRITERION.EMOTIONAL_RESONANCE, CRITERION.NARRATIVE_COHESION, CRITERION.COMPOSITION_STRENGTH, CRITERION.PERCEIVED_VALUE]);
 
 /** The judgment of one concept: every criterion exactly once, in words, with evidence. */
 export function normalizeEvaluation(raw, where = 'evaluation') {
@@ -98,8 +102,10 @@ export const SELECTION_RULES = Object.freeze([
 
 const outcomeOf = (evaluation, criterion) => evaluation.criteria.find((c) => c.criterion === criterion).outcome;
 
+/** The criteria a concept must MEET to be SELECTed. The default pair is the historical bar; a route may raise it (the decor-first route adds composition and perceived value). */
+export const DEFAULT_STRONG_CRITERIA = Object.freeze([CRITERION.CONCEPT_STRENGTH, CRITERION.DISTINCTIVENESS]);
 /** The decision for one concept, from its words only. */
-export function decideConcept(evaluation) {
+export function decideConcept(evaluation, strongCriteria = DEFAULT_STRONG_CRITERIA) {
   const outcomes = evaluation.criteria.map((c) => c.outcome);
   const fails = outcomes.filter((o) => o === OUTCOME.FAILS).length;
   const partials = outcomes.filter((o) => o === OUTCOME.PARTIAL).length;
@@ -108,7 +114,7 @@ export function decideConcept(evaluation) {
   const blockingUnassessed = JUDGEABLE_BLOCKING.some((c) => outcomeOf(evaluation, c) === OUTCOME.NOT_ASSESSED);
   // (only two criteria are neither blocking nor decisive, so three failures always include a blocking or decisive one)
   if (blockingFail || decisiveFail) return DECISION.REJECT_CONCEPT;
-  const strong = outcomeOf(evaluation, CRITERION.CONCEPT_STRENGTH) === OUTCOME.MEETS && outcomeOf(evaluation, CRITERION.DISTINCTIVENESS) === OUTCOME.MEETS;
+  const strong = strongCriteria.every((c) => outcomeOf(evaluation, c) === OUTCOME.MEETS);
   if (fails === 0 && !blockingUnassessed && partials <= MAX_PARTIAL_TO_SELECT && strong) return DECISION.SELECT;
   return DECISION.REFINE_CONCEPT;
 }
@@ -167,11 +173,11 @@ const summary = (evaluation) => {
  * The outcome of a round of concepts, derived by Nordla from the per-criterion words.
  * @returns {{ outcome, concept_id, decisions: [{ concept_id, decision, evidence }], reasons }}
  */
-export function selectConcept({ concepts, evaluations }) {
+export function selectConcept({ concepts, evaluations, strongCriteria = DEFAULT_STRONG_CRITERIA }) {
   const byId = new Map(evaluations.map((e) => [e.concept_id, e]));
   for (const c of concepts) if (!byId.has(c.concept_id)) fail(BRAIN_ERROR.RULE_VIOLATION, 'a concept has no evaluation', 'evaluations');
   if (byId.size !== concepts.length) fail(BRAIN_ERROR.RULE_VIOLATION, 'an evaluation does not belong to a concept of this round', 'evaluations');
-  const decisions = concepts.map((c) => ({ concept_id: c.concept_id, decision: decideConcept(byId.get(c.concept_id)), evidence: summary(byId.get(c.concept_id)) }));
+  const decisions = concepts.map((c) => ({ concept_id: c.concept_id, decision: decideConcept(byId.get(c.concept_id), strongCriteria), evidence: summary(byId.get(c.concept_id)) }));
   const ofDecision = (d) => decisions.filter((x) => x.decision === d).map((x) => x.concept_id);
   const selectable = ofDecision(DECISION.SELECT);
   const refinable = ofDecision(DECISION.REFINE_CONCEPT);
@@ -196,7 +202,8 @@ export function selectConcept({ concepts, evaluations }) {
   return deepFreeze({ outcome, concept_id: conceptId, decisions, reasons, order, tie_break: tieBreak });
 }
 
-export function buildEvaluationInstruction({ frame, concepts }) {
+/** `feasibility`: an optional replacement of the FEASIBILITY question (the caller knows the production route; this module does not). `routeNotes`: optional per-concept notes (clauses to verify), given as data next to the concepts. */
+export function buildEvaluationInstruction({ frame, concepts, feasibility = null, routeNotes = null }) {
   const system = [
     'You are the Nordla concept selector. You compare creative concepts for one problem frame, criterion by criterion, in words.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
@@ -206,27 +213,27 @@ export function buildEvaluationInstruction({ frame, concepts }) {
     'Judge only from what you are given. BRAND_COMPATIBILITY depends on brand rules you do not have, and COMMERCIAL_CLARITY on a layout that does not exist yet (later deterministic gates verify both): judge them only if the concept clearly breaks or clearly protects them, otherwise answer NOT_ASSESSED rather than guess.',
     'Never give a score, a number, a rank or a winner: Nordla derives the decision. Be demanding: a clean idea that any competitor could publish is not distinctive, and a concept that hides the product does not meet the commercial criteria.',
     'The criteria:',
-    ...CRITERIA.map((c) => `- ${c}: ${CRITERION_QUESTIONS[c]}`),
+    ...CRITERIA.map((c) => `- ${c}: ${c === CRITERION.FEASIBILITY && feasibility ? feasibility : CRITERION_QUESTIONS[c]}`),
     'Reason with these principles of art direction:',
     principlesAsText(principlesFor({ stage: REASONING_STAGE.SELECT_CONCEPT })),
   ].join('\n');
-  return { system, user: JSON.stringify({ problem_frame: frame, concepts }) };
+  return { system, user: JSON.stringify({ problem_frame: frame, concepts, ...(routeNotes ? { route_notes: routeNotes } : {}) }) };
 }
 
 /** A model's whole answer for a round: closed, one evaluation per concept of the round, then Nordla's own decision. Everything that can refuse the answer happens here, so a refusal carries its evidence. */
-export function normalizeEvaluationsAnswer(raw, concepts) {
+export function normalizeEvaluationsAnswer(raw, concepts, { strongCriteria = DEFAULT_STRONG_CRITERIA } = {}) {
   closed(raw, ['evaluations'], 'answer');
   const evaluations = listOf(raw.evaluations, 'evaluations', { min: 1, max: concepts.length }, (e, w) => normalizeEvaluation(e, w));
-  return { evaluations, selection: selectConcept({ concepts, evaluations }) };
+  return { evaluations, selection: selectConcept({ concepts, evaluations, strongCriteria }) };
 }
 
 /** The SELECT stage: one model completion for the judgments, then Nordla's own decision. */
 export function createConceptSelector({ complete }) {
   return Object.freeze({
-    async select({ frame, concepts }) {
+    async select({ frame, concepts, feasibility = null, routeNotes = null, strongCriteria = DEFAULT_STRONG_CRITERIA }) {
       const { value, meta } = await askAndNormalize({
-        complete, instruction: buildEvaluationInstruction({ frame, concepts }), stage: 'SELECT_CONCEPT',
-        spec: evaluationsAnswerSpec(concepts.length), normalize: (raw) => normalizeEvaluationsAnswer(raw, concepts),
+        complete, instruction: buildEvaluationInstruction({ frame, concepts, feasibility, routeNotes }), stage: 'SELECT_CONCEPT',
+        spec: evaluationsAnswerSpec(concepts.length), normalize: (raw) => normalizeEvaluationsAnswer(raw, concepts, { strongCriteria }),
       });
       return { selection: value.selection, evaluations: value.evaluations, meta };
     },

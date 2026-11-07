@@ -33,6 +33,12 @@ export const productFree = (text, max) => clip(String(text ?? '').split(CLAUSES)
 /** The clauses that `productFree` removes, shortened, in order. */
 export const productFreeWords = (text) => String(text ?? '').split(/(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s|,\s/).map((s) => s.trim()).filter((s) => s && (PRODUCT_FREE_RE.test(s) || PEOPLE_RE.test(s))).map((s) => clip(s, 90));
 
+// REFORMULATION (2026-11-07): a GENERIC noun for the product ("the product", "l'objet", "the device") is said as the reserved area instead of being dropped with its clause, so the decision it belongs to still reaches the
+// generator ("the light grazes the product" -> "the light grazes the reserved area"). Parts of the product (battery, cable, screen, port...), and people, are NOT reformulated: their clause is still dropped and reported.
+const GENERIC_NOUN = '(?:products?|produits?|objects?|objets?|devices?|appareils?|gadgets?)';
+const GENERIC_MENTION_RE = new RegExp(`(?<![${L}])(?:(?:the|a|an|this|that|its|le|la|un|une|ce|cet|cette|son|sa)\\s+|l['’])?${GENERIC_NOUN}(?![${L}])`, 'giu');
+export const reformulateProductMentions = (text) => String(text ?? '').replace(GENERIC_MENTION_RE, 'the reserved area');
+
 /** The words of `text` that the screen refuses: { product: [...], people: [...] } (lower case, in order of appearance). */
 export function screenedWordsIn(text) {
   const grab = (re) => [...String(text ?? '').matchAll(new RegExp(re.source, 'giu'))].map((m) => m[0].toLowerCase());

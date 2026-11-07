@@ -22,7 +22,9 @@ import { zoneObjectStructure, assessEnvironment, SUITABILITY } from '../creative
 import { chooseFootprint, loadMask } from './footprint-zone.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
-import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords } from './product-free-screen.js';
+import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords, reformulateProductMentions } from './product-free-screen.js';
+import { buildProductVisibleRequest, verifyTransmission } from './product-visible-request.js';
+import { buildProductSheet } from './product-sheet.js';
 
 const run$ = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -90,32 +92,129 @@ export function reservedAreaWords(zone, stage) {
 const toneName = (tone) => String(tone ?? 'neutral').toLowerCase().replace(/_/g, ' ');
 const accentWords = (stage) => (stage.accent_lights ?? []).slice(0, 3).map((l) => `; an accent: ${LIGHT_KIND_WORDS[l.kind] ?? 'a light'} ${SIDE_WORDS[l.side] ?? 'from the side'}, ${LEVEL_WORDS[l.intensity] ?? 'low intensity'}`).join('');
 
+// ENVIRONMENT FIRST, free choices (2026-11-07): the art director's free sentences (atmosphere, materials, light, scene elements) reach the generator whole, with a larger room than before, and what does not is REPORTED.
+const FREE_LIMITS = Object.freeze({ atmosphere: 420, materials: 320, light: 320, element: 200, detail: 160 });
+// A set element attached to a WALL belongs to the background, whatever plane the art director wrote (real run 2026-11-07: "a fine vertical crack in the plaster wall" in the FOREGROUND). Corrected on the request, and reported.
+const WALL_RE = /(?<![\p{L}])(walls?|murs?|plaster|pl[âa]tre|bricks?|briques?|cloisons?|parois?|wallpaper)(?![\p{L}])/iu;
+// the stage's set pieces, said to an image model that draws the set around an EMPTY reserved area (a piece placed BENEATH the product is the support: it cannot be drawn in an empty area)
+const GENERATOR_BOUND = (f) => ['art_direction.atmosphere', 'art_direction.material_language', 'art_direction.lighting_intent'].includes(f) || (f.startsWith('art_direction.narrative_elements[') && f.endsWith('.element')) || f.startsWith('art_direction.permitted_secondary_elements[') || f.startsWith('art_direction.forbidden_decorative_noise[');
+const PIECE_SHAPE = { BLOCK: 'block', CYLINDER: 'cylinder', SPHERE: 'sphere', ARCH: 'arch', PLINTH: 'plinth', PANEL: 'panel' };
+const PIECE_MATERIAL = { MATTE_BLACK: 'matte black', BRAND_NAVY: 'navy', BRAND_TERRACOTTA: 'terracotta', CONCRETE: 'concrete', BRUSHED_STEEL: 'brushed steel', FROSTED_GLASS: 'frosted glass', PAPER_WHITE: 'paper white' };
+const PIECE_SCALE = { LOW: 'low', MEDIUM: 'medium-sized', HIGH: 'tall' };
+const PIECE_PLACE = { BEHIND: 'behind the reserved area', BESIDE_LEFT: 'to the left of the reserved area, outside it', BESIDE_RIGHT: 'to the right of the reserved area, outside it', FOREGROUND_LEFT: 'in the foreground on the left, outside the reserved area', FOREGROUND_RIGHT: 'in the foreground on the right, outside the reserved area' };
+/** The art director's list of what must NOT appear, as TERMS: split at commas, short whole terms only. A sentence or a list cut in the middle ("battery, batterie, power bank, display,") is not a negative prompt (real run 2026-11-07). */
+export function cleanNoiseTerms(items, notSent = []) {
+  const out = [];
+  for (const item of items ?? []) for (const piece of String(item ?? '').split(',')) {
+    const term = piece.trim().replace(/^(?:or|and|any|a|an|the)\s+/i, '').replace(/[.;:]+$/, '').trim();
+    if (!term) continue;
+    if (term.length > 40 || term.split(/\s+/).length > 3 || / of /i.test(term)) { notSent.push({ term: clip(term, 60), reason: 'A_SENTENCE_NOT_A_TERM' }); continue; }
+    out.push(term);
+  }
+  return out;
+}
+// the universal negatives that fight a light effect the art director DECIDED (haze, shafts of light, glow...): dropped from the negative list when the decided light or atmosphere names such an effect
+const LIGHT_EFFECT_RE = /(?<![\p{L}])(glow\w*|haz(?:e|y)|fog\w*|mist\w*|smok\w*|shafts?|rays?|beams?|volumetric|bloom\w*|halo\w*|flare\w*|lueurs?|brume\w*|brouillard\w*|fum[ée]es?|faisceaux?|rayons?|n[ée]on\w*)(?![\p{L}])/iu;
+const LIGHT_FIGHTING_NEGATIVES = Object.freeze(['artificial glow', 'lens flare']);
+const whole = (term) => new RegExp(`(?<![\\p{L}])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu');
+
+/** Re-reads the scene text and checks that every free decision reported as transmitted is in it, whole. */
+export function verifySceneTransmission(request) {
+  const failures = (request.execution?.transmission_report?.transmitted ?? []).filter((e) => !String(request.scene).includes(e.excerpt)).map((e) => ({ field: e.field, problem: 'EXCERPT_NOT_IN_SCENE' }));
+  return { ok: failures.length === 0, checked: request.execution?.transmission_report?.transmitted?.length ?? 0, failures };
+}
+
 /** The structured edit request (qwen-image-edit.js builds the provider prompt from it). Exported for review and tests: no hidden wording. */
-export function buildSceneRequest({ concept, artDirection: art, stage, width, height, n, purpose = SCENE_PURPOSE, profile = resolveBrandProfile({}), productless = false, zone = null }) {
+export function buildSceneRequest({ concept, artDirection: art, stage, width, height, n, purpose = SCENE_PURPOSE, profile = resolveBrandProfile({}), productless = false, zone = null, cuts = [] }) {
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const withheld = [];
   const ideaLines = productless ? [] : [concept.central_idea, concept.visual_metaphor].filter((s) => { const w = substituteWordsIn(s); if (w.length) withheld.push(...w); return !w.length; }).map((s) => clip(s, 260));
   const realism = art.realism === 'EDITORIAL_STYLISED' ? 'an editorial commercial photograph' : 'a photorealistic commercial photograph, real materials, real optics';
+  const report = { transmitted: [], reformulated: [], dropped: [], truncated: [], people_withheld: [], negatives_dropped_for_light: [], zone_corrected: [], not_transmittable: [], negatives_not_sent: [], cuts: [] };
+  // every local cut-back of a decision is reported BEFORE generation; a cut of a text that reaches the generator can remove something essential
+  for (const c of cuts ?? []) report.cuts.push({ ...c, essential: GENERATOR_BOUND(String(c.field ?? '')) });
+  // a free sentence of the art director, as it reaches the generator: generic product nouns said as the reserved area, clauses naming a part of the product or a person dropped (reported), room enlarged, anything cut reported
+  const free = (field, text, max) => {
+    if (!productless) return clip(text, max);
+    const re = reformulateProductMentions(text);
+    if (re !== String(text ?? '')) report.reformulated.push({ field, from: clip(text, 200), to: clip(re, 200) });
+    const lost = productFreeWords(re); if (lost.length) report.dropped.push({ field, clauses: lost });
+    const full = productFree(re, 100000); const sent = clip(full, max);
+    if (full.length > sent.length) report.truncated.push({ field, lost: full.slice(sent.length).trim().slice(0, 200) });
+    if (sent) report.transmitted.push({ field, excerpt: sent });
+    return sent;
+  };
+  const atmosphereText = productless ? free('art_direction.atmosphere', art.atmosphere, FREE_LIMITS.atmosphere) : clip(art.atmosphere, 260);
+  const materialsText = productless ? free('art_direction.material_language', art.material_language, FREE_LIMITS.materials) : clip(art.material_language, 220);
+  const lightText = productless ? free('art_direction.lighting_intent', art.lighting_intent, FREE_LIMITS.light) : clip(art.lighting_intent, 220);
+  const elementLimit = productless ? FREE_LIMITS.element : 120;
+  const elements = (art.narrative_elements ?? []).map((e, i) => ({ zone: e.zone, field: `art_direction.narrative_elements[${i}]`, original: e.element ?? '', text: productless ? reformulateProductMentions(e.element) : (e.element ?? '') }))
+    .filter((e) => { if (PEOPLE_RE.test(e.original)) { report.people_withheld.push({ field: e.field, element: clip(e.original, 120) }); return false; } return true; })
+    .filter((e) => { if (productless && PRODUCT_FREE_RE.test(e.text)) { report.dropped.push({ field: e.field, clauses: [clip(e.original, 120)] }); return false; } return true; })
+    .map((e) => { if (productless && e.text !== e.original) report.reformulated.push({ field: e.field, from: clip(e.original, 200), to: clip(e.text, 200) }); const sent = clip(e.text, elementLimit); if (productless) { if (e.text.length > sent.length + 1) report.truncated.push({ field: e.field, lost: e.text.slice(sent.length).trim().slice(0, 200) }); report.transmitted.push({ field: e.field, excerpt: sent }); } return { ...e, sent }; });
+  // the plane of an element attached to a wall is the background; set pieces, optional details and wishes reach the generator too (they used to stop at the stage)
+  const pieceLines = []; const detailLines = []; const wishLines = [];
+  // THE PLINTH THE STAGE ASKED FOR IS THE SUPPORT: a surface the product stands on, whose flat top runs under the reserved area (the plate does not change); it is said as the support, not lost as a piece "beneath" an empty area
+  const plinthIndex = productless ? (stage.props ?? []).findIndex((p) => p.shape === 'PLINTH' && p.placement === 'BENEATH') : -1;
+  const plinthAsSupport = plinthIndex >= 0 && (!stage.support_surface || stage.support_surface === 'FLOOR');
+  const supportWords = plinthAsSupport ? `a continuous ${PIECE_SCALE[stage.props[plinthIndex].scale] ?? 'low'} ${PIECE_MATERIAL[stage.props[plinthIndex].material] ?? ''} plinth`.replace(/ +/g, ' ') : (SUPPORT_WORDS[stage.support_surface] ?? 'a continuous floor');
+  if (productless) {
+    for (const e of elements) if (WALL_RE.test(e.text) && e.zone !== 'BACKGROUND') { report.zone_corrected.push({ field: e.field, from: e.zone, to: 'BACKGROUND', why: 'the element is attached to the wall' }); e.zone = 'BACKGROUND'; }
+    (stage.props ?? []).forEach((p, i) => {
+      const field = `stage.props[${i}]`;
+      if (p.placement === 'BENEATH' && plinthAsSupport && i === plinthIndex) { report.transmitted.push({ field, excerpt: supportWords }); return; }
+      if (p.placement === 'BENEATH') { report.not_transmittable.push({ field, what: `${PIECE_SCALE[p.scale] ?? ''} ${PIECE_MATERIAL[p.material] ?? ''} ${PIECE_SHAPE[p.shape] ?? 'piece'} beneath the product`.replace(/\s+/g, ' ').trim(), reason: 'BENEATH_THE_RESERVED_AREA: the product already stands on a raised support; a second piece under it cannot be drawn in an empty reserved area' }); return; }
+      if (!PIECE_SHAPE[p.shape] || p.word) { report.not_transmittable.push({ field, what: `${p.shape ?? 'piece'}${p.word ? ` carrying a word` : ''}`, reason: 'TEXT_OR_UNKNOWN_SHAPE' }); return; }
+      const words = `a ${PIECE_SCALE[p.scale] ?? 'medium-sized'} ${PIECE_MATERIAL[p.material] ?? ''} ${PIECE_SHAPE[p.shape]} ${PIECE_PLACE[p.placement] ?? 'in the set'}`.replace(/\s+/g, ' ');
+      pieceLines.push(words); report.transmitted.push({ field, excerpt: words });
+    });
+    (art.permitted_secondary_elements ?? []).forEach((d, i) => { const sent = free(`art_direction.permitted_secondary_elements[${i}]`, d, FREE_LIMITS.detail); if (sent) detailLines.push(sent); });
+    // a wish is the director's remark about the vocabulary ("(le système ne permet que…)"): its parentheses are not part of the picture, and a wish that names a part of the product is dropped WHOLE (never an orphan clause), reported
+    (stage.wanted_but_not_available ?? []).forEach((w, i) => {
+      const field = `stage.wanted_but_not_available[${i}]`; const clean = String(w ?? '').replace(/\s*\([^)]*\)/g, '').trim();
+      if (productFreeWords(reformulateProductMentions(clean)).length) { report.dropped.push({ field, clauses: [clip(w, 120)] }); return; }
+      const sent = free(field, clean, FREE_LIMITS.detail); if (sent) wishLines.push(sent);
+    });
+  }
   const scene = [
     `${realism}, ${productless ? String(HEIGHT_WORDS[stage.camera.height] ?? '').replace(/the object's mid height/, 'mid height') : (HEIGHT_WORDS[stage.camera.height] ?? '')}${FRAMING_WORDS[stage.camera.framing] ? `, ${FRAMING_WORDS[stage.camera.framing]}` : ''}`,
     // the concept's own sentences go to the image model ONLY if they name no device, product substitute or text (the negative prompt forbids
     // those: a positive prompt that names them contradicts it; the story is then carried by the art direction's planes, never dropped silently)
     ...(ideaLines.length ? [`The image tells this idea: ${ideaLines.join('; ')}`] : []),
-    ...(productless ? [productFree(art.atmosphere, 260) && `Atmosphere: ${productFree(art.atmosphere, 260)}`, productFree(art.material_language, 220) && `Materials: ${productFree(art.material_language, 220)}`].filter(Boolean)
-      : [`Atmosphere: ${clip(art.atmosphere, 260)}`, `Materials: ${clip(art.material_language, 220)}`]),
-    `Light: ${(productless ? productFree(art.lighting_intent, 220) : clip(art.lighting_intent, 220)) ? `${productless ? productFree(art.lighting_intent, 220) : clip(art.lighting_intent, 220)}; ` : ''}the key light comes ${SIDE_WORDS[stage.key_light.side] ?? 'from the side'}, ${LIGHT_KIND_WORDS[stage.key_light.kind] ?? 'a soft source'}, ${LEVEL_WORDS[stage.key_light.intensity] ?? 'medium intensity'}, ${String(stage.key_light.temperature ?? 'NEUTRAL').toLowerCase()} in colour${accentWords(stage)}`,
+    ...(productless ? [atmosphereText && `Atmosphere: ${atmosphereText}`, materialsText && `Materials: ${materialsText}`].filter(Boolean)
+      : [`Atmosphere: ${atmosphereText}`, `Materials: ${materialsText}`]),
+    `Light: ${lightText ? `${lightText}; ` : ''}the key light comes ${SIDE_WORDS[stage.key_light.side] ?? 'from the side'}, ${LIGHT_KIND_WORDS[stage.key_light.kind] ?? 'a soft source'}, ${LEVEL_WORDS[stage.key_light.intensity] ?? 'medium intensity'}, ${String(stage.key_light.temperature ?? 'NEUTRAL').toLowerCase()} in colour${accentWords(stage)}`,
     `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? toneName(stage.backdrop_tone)}, ${productless ? 'a floor of' : 'the object standing on'} ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'}`,
-    ...(stage.support_surface ? [`Support: ${SUPPORT_WORDS[stage.support_surface] ?? 'a continuous floor'}; its top surface is a clean horizontal plane that runs under the reserved area and beyond it on both sides, its straight front edge ${zone?.contact ? `at about ${Math.round((zone.contact[1] / zone.canvas[1]) * 100)}% of the frame height, where the base of the object will rest` : 'just below the reserved area'}, and the face under that edge stays plain${zone?.contact && zone?.box && zone.box.y0 + zone.box.h > zone.contact[1] + 4 ? ' down to the bottom of the reserved area' : ''}`] : []),
+    ...((stage.support_surface || plinthAsSupport) ? [`Support: ${supportWords}; its top surface is a clean horizontal plane that runs under the reserved area and beyond it on both sides, its straight front edge ${zone?.contact ? `at about ${Math.round((zone.contact[1] / zone.canvas[1]) * 100)}% of the frame height, where the base of the object will rest` : 'just below the reserved area'}, and the face under that edge stays plain${zone?.contact && zone?.box && zone.box.y0 + zone.box.h > zone.contact[1] + 4 ? ' down to the bottom of the reserved area' : ''}`] : []),
     // THE STORY IN SPACE: the art direction's narrative elements, each in its plane, and the depth and space strategy (they used to stop at the art direction)
     ...(art.depth_model ? [`Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}; ${productless ? String(SPACE_WORDS[art.negative_space_strategy] ?? '').replace(/\bthe object\b/g, 'the reserved area') : (SPACE_WORDS[art.negative_space_strategy] ?? '')}`] : []),
-    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = (art.narrative_elements ?? []).filter((e) => e.zone === z && !PEOPLE_RE.test(e.element ?? '') && !(productless && PRODUCT_FREE_RE.test(e.element ?? ''))).map((e) => clip(e.element, 120)); return es.length ? [`${productless && z === 'MIDGROUND' ? 'In the middle ground' : ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
+    ...['FOREGROUND', 'MIDGROUND', 'BACKGROUND'].flatMap((z) => { const es = elements.filter((e) => e.zone === z).map((e) => e.sent); return es.length ? [`${productless && z === 'MIDGROUND' ? 'In the middle ground' : ZONE_WORDS[z]}: ${es.join('; ')}`] : []; }),
+    ...(pieceLines.length ? [`Set pieces: ${pieceLines.join('; ')}`] : []),
+    ...(detailLines.length ? [`Optional fine details: ${detailLines.join('; ')}`] : []),
+    ...(wishLines.length ? [`Also wanted in this set: ${wishLines.join('; ')}`] : []),
     ...(!productless && stage.wanted_but_not_available?.length ? [`The scene also needs: ${stage.wanted_but_not_available.map((w) => clip(w, 90)).join('; ')}`] : []),
     `Leave calm space on the side opposite the ${productless ? 'reserved area' : 'object'}, for a headline added later`,
   ].join('. ');
-  const narrative = (art.narrative_elements ?? []).filter((e) => !PEOPLE_RE.test(e.element ?? '') && !(productless && PRODUCT_FREE_RE.test(e.element ?? ''))).map((e) => ({ element: e.element, zone: e.zone }));
+  const narrative = elements.map((e) => ({ element: e.sent, zone: e.zone }));
   const withheldPeople = (art.narrative_elements ?? []).filter((e) => PEOPLE_RE.test(e.element ?? '')).map((e) => clip(e.element, 90));
   const withheldProductNarrative = (art.narrative_elements ?? []).filter((e) => !PEOPLE_RE.test(e.element ?? '') && productless && PRODUCT_FREE_RE.test(e.element ?? '')).map((e) => clip(e.element, 90));
   const withheldProductWords = productless ? [...new Set([art.atmosphere, art.material_language, art.lighting_intent, concept.central_idea, concept.visual_metaphor, ...(stage.wanted_but_not_available ?? [])].flatMap(productFreeWords))].slice(0, 12) : [];
+  // NEGATIVES COMPATIBLE WITH THE DECIDED LIGHT: a universal negative that fights a light effect the art director decided ("artificial glow" against haze and shafts of light) or that appears in a sentence that is sent is dropped, and reported.
+  // The tenant's own exclusions (profile.scene_negative_terms) are never dropped.
+  const tenantTerms = new Set((profile.scene_negative_terms ?? []).map((t) => String(t).toLowerCase()));
+  const decidedText = [atmosphereText, materialsText, lightText, ...elements.map((e) => e.sent)].join(' . ');
+  const lightEffectDecided = productless && LIGHT_EFFECT_RE.test(`${lightText} ${atmosphereText}`);
+  // The provider keeps 500 characters of negatives. ENVIRONMENT FIRST: the tenant's exclusions first, then the words of the product (what the model must not draw in an empty frame: the failure of 2026-11-05), then the universal list; what does not fit is reported (negative_dropped)
+  const artTerms = productless ? cleanNoiseTerms(art.forbidden_decorative_noise, report.negatives_not_sent) : (art.forbidden_decorative_noise ?? []).map((x) => clip(x, 40)).filter(Boolean);
+  const orderedNegatives = productless
+    ? [...(profile.scene_negative_terms ?? []), ...[...new Map(artTerms.filter((t) => PRODUCT_FREE_RE.test(t)).map((t) => [t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), t])).values()].slice(0, 8), ...SCENE_NEGATIVE, ...artTerms.filter((t) => !PRODUCT_FREE_RE.test(t))]
+    : [...SCENE_NEGATIVE, ...(profile.scene_negative_terms ?? []), ...artTerms];
+  const forbid = [...new Set(orderedNegatives)].filter((t) => {
+    if (!productless || tenantTerms.has(String(t).toLowerCase())) return true;
+    if (lightEffectDecided && LIGHT_FIGHTING_NEGATIVES.includes(String(t).toLowerCase())) { report.negatives_dropped_for_light.push({ term: t, why: 'the decided light or atmosphere asks for this effect' }); return false; }
+    if (whole(String(t)).test(decidedText)) { report.negatives_dropped_for_light.push({ term: t, why: 'the term appears in a decision that is sent' }); return false; }
+    return true;
+  });
   return Object.freeze({
     request_id: `scene-${sha(scene).slice(0, 12)}`,
     capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose, size: `${width}*${height}`, n,
@@ -125,9 +224,9 @@ export function buildSceneRequest({ concept, artDirection: art, stage, width, he
       : 'it stays exactly where it stands in the reference image, at the same size, upright and resting on the surface, with a natural contact shadow under it'
       + (stage.floor_finish === 'MIRROR' ? ' and its reflection directly below it' : '') + ', lit by the same light as the scene',
     preserve: productless ? ['the frame and its proportions'] : ['its position and size in the frame', 'its outline and proportions', 'its lid, clip and every printed mark', 'its colour and finish'],
-    forbid: [...new Set([...SCENE_NEGATIVE, ...(profile.scene_negative_terms ?? []), ...(art.forbidden_decorative_noise ?? []).map((x) => clip(x, 40)).filter(Boolean)])],
+    forbid,
     // what the concept asked for and what was REQUESTED from the image model (requested, not proven drawn: the critic and the owner judge the image)
-    execution: { narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], people_or_hands_withheld: withheldPeople, ...(productless ? { product_words_withheld: withheldProductWords, narrative_withheld_for_product_words: withheldProductNarrative } : {}),
+    execution: { ...(productless ? { transmission_report: { ...report, essential_not_transmitted: [...report.not_transmittable.map((x) => ({ ...x })), ...report.cuts.filter((x) => x.essential && x.removed).map((x) => ({ field: x.field, removed: x.removed, reason: 'CUT_BEFORE_GENERATION: the text was longer than its limit and was cut back locally; what follows was removed' })), ...report.truncated.map((x) => ({ ...x, reason: 'TRUNCATED_BY_THE_ROOM_ALLOWED' })), ...report.dropped.map((x) => ({ ...x, reason: 'NAMES_A_PART_OF_THE_PRODUCT_OR_A_PERSON' })), ...report.people_withheld.map((x) => ({ ...x, reason: 'NAMES_A_PERSON' }))], prompt_chars: scene.length } } : {}), narrative_elements_requested: narrative, wanted_requested: [...(stage.wanted_but_not_available ?? [])], concept_text_withheld_for: [...new Set(withheld)], people_or_hands_withheld: withheldPeople, ...(productless ? { product_words_withheld: withheldProductWords, narrative_withheld_for_product_words: withheldProductNarrative } : {}),
       stage_transmitted: { support: stage.support_surface ? { surface: stage.support_surface } : null, camera: { height: stage.camera.height, framing: stage.camera.framing }, key_light: { kind: stage.key_light.kind, side: stage.key_light.side, intensity: stage.key_light.intensity, temperature: stage.key_light.temperature }, accent_lights: (stage.accent_lights ?? []).length }, product_in_reference: !productless, verified_in_image: false },
   });
 }
@@ -156,7 +255,7 @@ export function integrationZones(png, meta) {
  *  variants      images in the ONE call (default 3)        maxImageCalls  default 1
  */
 export function createSceneEngine({ baseEngines, config, authorization, photoSha256, budget, journal = null, outputStore, fetchImpl = globalThis.fetch, profile = resolveBrandProfile({}),
-  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, productless = false, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
+  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, productless = false, productVisible = null, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
   python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), exec = run$ } = {}) {
   if (typeof baseEngines?.examine !== 'function' || typeof baseEngines?.compose !== 'function') throw new TypeError('the real local examination and compositor are required');
   if (config?.imageModel !== IMAGE_EDIT_MODEL || config?.region !== 'eu-central-1') throw new Error('the scene engine runs qwen-image-3.0-pro in Frankfurt only');
@@ -168,7 +267,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
   const py = async (script, args) => JSON.parse((await exec(python, [join(SCRIPTS, script), ...args], { maxBuffer: 1 << 24, timeout: 300_000 })).stdout.trim().split('\n').pop());
   let calls = 0; let cache = null;
 
-  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath }) {
+  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath, cuts = [] }) {
     const W = canvas.width; const H = canvas.height;
     const key = JSON.stringify({ W, H, camera: stage.camera });
     if (cache) {
@@ -185,7 +284,22 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     const plateSha = sha(plateBytes);
     // the plate is an image DERIVED from the authorised photo: its clearance is the owner's record, bound to the plate's own bytes (refused otherwise)
     const clearance = deriveCandidateAuthorization({ authorization, source_asset_sha256: photoSha256, candidate_ref: `scene-plate://${plateSha}`, candidate_sha256: plateSha });
-    const baseRequest = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile, productless, zone: productless ? { canvas: plate.canvas, box: plate.box, contact: plate.contact_front ?? null } : null });
+    let baseRequest = buildSceneRequest({ concept, artDirection, stage, width: W, height: H, n: variants, profile, productless, cuts, zone: productless ? { canvas: plate.canvas, box: plate.box, contact: plate.contact_front ?? null } : null });
+    // PRODUCT VISIBLE (lot B): the model SEES the authentic product on the plate; the request is built from Nordla's decisions with a proof of what was transmitted. Every refusal below happens BEFORE the paid call.
+    let productVisibleRecord = null;
+    const poseArgs = productVisible && !productless ? ['--pose-wide'] : []; // the model redraws the visible product at its own scale: wider pose search (scene_check.py)
+    if (productVisible && !productless) {
+      const sheet = buildProductSheet({ definition: productVisible.definition, snapshots: productVisible.snapshots, exam: JSON.parse(readFileSync(examPath, 'utf8')) });
+      const pv = buildProductVisibleRequest({ concept, artDirection, stage, sheet, profile, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], placement: { h: plate.box.h } } });
+      const proof = verifyTransmission(pv);
+      if (!proof.ok) throw Object.assign(new Error(`PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN: ${proof.failures.length} excerpt(s) not found in the prompt`), { code: 'PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN', failures: proof.failures });
+      const held = pv.warnings.filter((x) => x.code === 'HELD_WORDING_IN_DECISION');
+      if (held.length) throw Object.assign(new Error(`HELD_CLAIM_DEPICTED: a decision depicts an uncertain claim of the product sheet (${[...new Set(held.map((x) => x.wording))].join(', ')}); the owner has not confirmed it`), { code: 'HELD_CLAIM_DEPICTED', warnings: held });
+      baseRequest = Object.freeze({ kind: 'PRODUCT_IN_SCENE', request_id: `pv-${pv.prompt_sha256.slice(0, 12)}`, capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose: SCENE_PURPOSE, size: `${W}*${H}`, n: variants, prompt: pv.prompt, negative_prompt: pv.negative_prompt });
+      productVisibleRecord = Object.freeze({ mode: 'PRODUCT_VISIBLE', request_id: baseRequest.request_id, prompt_sha256: pv.prompt_sha256, transmission_checked: proof.checked, transmission_ok: proof.ok, warnings: pv.warnings,
+        unconfirmed_invariants: pv.unconfirmed_invariants, held_wordings: pv.held_wordings, not_transmitted: pv.not_transmitted, light_side_measured: sheet.measured?.lit_side?.side ?? null });
+      writeFileSync(join(dir, 'product_visible_request.json'), JSON.stringify({ ...productVisibleRecord, prompt: pv.prompt, negative_prompt: pv.negative_prompt, transmission: pv.transmission }, null, 1));
+    }
     let retried = false;
     // ROUND 0 is the authorised scene. A further round exists only when the owner's plan allows more image calls AND `regenerate` is on: it is a FRESH generation (another seed) judged
     // by exactly the same checks; no threshold is ever relaxed. The spend guard refuses any call the remaining budget cannot cover.
@@ -215,12 +329,12 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     // ALL variants checked in ONE Python process (measured: 3 sequential processes 7.2-8.3 s -> 3.7-3.9 s, reports byte-identical)
     const jobsPath = join(dir, `${tag}scene_check_jobs.json`); writeFileSync(jobsPath, JSON.stringify(jobs));
     let batch;
-    try { batch = await py('scene_check.py', ['--batch', jobsPath]); } catch (batchError) {
+    try { batch = await py('scene_check.py', [...poseArgs, '--batch', jobsPath]); } catch (batchError) {
       // the LOCAL measure crashed or timed out as a whole (a technical failure, not a verdict on the images, which are already paid for): measure each variant again ON ITS OWN, locally and at no cost,
       // before declaring it not measurable. A variant that still cannot be measured is refused (fail closed), never accepted unmeasured.
       batch = [];
       for (const job of jobs) {
-        try { batch.push(await py('scene_check.py', job)); } catch (error) { batch.push({ pass: false, rejections: ['SCENE_NOT_MEASURABLE'], warnings: [], error: String(error.message ?? batchError.message).slice(0, 200) }); }
+        try { batch.push(await py('scene_check.py', [...poseArgs, ...job])); } catch (error) { batch.push({ pass: false, rejections: ['SCENE_NOT_MEASURABLE'], warnings: [], error: String(error.message ?? batchError.message).slice(0, 200) }); }
       }
     }
     for (let i = 0; i < jobs.length; i += 1) {
@@ -280,7 +394,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       resolution: [W, H], foreground_props: 0, render_backend: SCENE_BACKEND, model: result.model, request_id: result.request_id ?? null,
       image_sha256: chosen.provider_sha256, image_cost_eur: result.cost_eur_estimated ?? null, images_billed: outputs.length,
       source_photo_transmitted: productless ? 'NONE_EMPTY_FRAME_ONLY' : 'PLATE_DERIVED_FROM_THE_AUTHORISED_PHOTO', productless, clearance_id: result.clearance_id ?? null, plate_sha256: plateSha,
-      chosen_variant: chosen.variant, variants: summary, reused_scene: false,
+      chosen_variant: chosen.variant, variants: summary, reused_scene: false, ...(productVisibleRecord ? { product_visible: productVisibleRecord } : {}),
     });
     cache = { key, scenePath: chosen.path, info };
     return info;
@@ -291,6 +405,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     ...baseEngines,
     name: Object.freeze({ ...baseEngines.name, render: `scène générée autour du produit réel (${IMAGE_EDIT_MODEL}, édition, ${variants} variantes)`, renderProvider: IMAGE_EDIT_PROVIDER_ID }),
     sceneMode: true,
+    productVisible: productVisible && !productless ? Object.freeze({ definition: productVisible.definition, snapshots: productVisible.snapshots }) : null, // run.js: ART_DIRECT in PRODUCT_VISIBLE mode with the product sheet
     productless: Boolean(productless), // run.js applies the product-less ART_DIRECT screen (C1) only in this mode
     // what this engine may transmit and the ONLY source it is bound to (checked by the Shopify entrypoint before any run)
     binding: Object.freeze({ transmits_source_media: true, source_sha256: photoSha256, authorization_id: authorization.authorization_id ?? null, journal_id: journal?.id ?? null }),

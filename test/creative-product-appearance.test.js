@@ -12,7 +12,7 @@ import { buildProductEditPrompt } from '../src/marketing-creative/alibaba/qwen-i
 
 const HABB = loadMerchantCreativeBrand('habb');
 const BATTERIE = JSON.parse(readFileSync(new URL('./fixtures/creative-autonomy/shopify-batterie-mini-noir.json', import.meta.url), 'utf8'));
-const GOURDE = JSON.parse(readFileSync(new URL('./fixtures/creative-autonomy/shopify-gourde-tyeso.json', import.meta.url), 'utf8'));
+const GOURDE = JSON.parse(readFileSync(new URL('./fixtures/creative-autonomy/shopify-coque-iphone12.json', import.meta.url), 'utf8')); // a product WITHOUT a sheet (the TYESO gourde has one since 2026-11-08)
 const photo = { bytes: Buffer.from('p'), media_type: 'image/png', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD' };
 const briefOf = (snap, variantTitle) => buildAutonomousBrief({ product: snap.product, variantTitle, readAt: snap.read_at, objective: 'x', brand: HABB, format: 'INSTAGRAM_FEED_4_5', photo });
 
@@ -27,12 +27,12 @@ test('the director is told what the REAL power bank looks like, and that the dis
 });
 
 test('another product of the same merchant gets no appearance claim of this one, and HABB requirements no longer talk about a water bottle', () => {
-  const { brief } = briefOf(GOURDE, 'Noir');
+  const { brief } = briefOf(GOURDE, null);
   assert.doesNotMatch(brief.public_facts.verified_selling_points.join('\n'), /Aspect RÉEL/);
   const requirements = resolveBrandProfile(HABB).creative_requirements.join('\n');
   assert.doesNotMatch(requirements, /paille|couvercle|gourde/i); assert.match(requirements, /venir voir ce produit chez HABB/);
   assert.match(requirements, /Le décor est construit EN PREMIER, sans le produit/); assert.match(requirements, /rien ne touche le produit, ne repose sur lui, ne l'entoure, ne s'accroche à ses câbles/); assert.match(requirements, /aucun texte, aucune écriture, aucune main, aucune personne, aucun écran/);
-  assert.equal(Object.keys(resolveBrandProfile(HABB).product_appearance).filter((k) => k !== '_comment').join(), '15500510986588');
+  assert.equal(Object.keys(resolveBrandProfile(HABB).product_appearance).filter((k) => k !== '_comment').sort().join(), '15500510986588,15500511084892,15514012254556'); // the Mini, the Remax FC-02 and the TYESO gourde (the last two read from their photograph, owner validation pending); no other product gets an appearance
 });
 
 test('C1 (2026-11-06): the product-free prompt no longer imposes an empty middle; the story and the light reach the model, only the area of the product itself is reserved, from the real geometry', () => {

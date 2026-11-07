@@ -56,6 +56,15 @@ function Writer() {
   };
 }
 
+/** A scene element (or a permitted secondary element) never names the product or its kind (nouns of the product sheet). Exported so ART_DIRECT can refuse it BEFORE any paid call, where the repair loop can still act. */
+export function assertElementsDoNotNameProduct(art, sheet) {
+  if (sheet?.product_nouns?.length) {
+    const nouns = new RegExp(`(?<![\\p{L}])(${sheet.product_nouns.join('|')})(?![\\p{L}])`, 'iu');
+    for (const [i, e] of art.narrative_elements.entries()) if (nouns.test(e.element)) throw Object.assign(new Error(`art_direction.narrative_elements[${i}] names the product or its kind: a scene element may not stand in for the product`), { code: 'ELEMENT_NAMES_THE_PRODUCT' });
+    for (const [i, e] of (art.permitted_secondary_elements ?? []).entries()) if (nouns.test(e)) throw Object.assign(new Error(`art_direction.permitted_secondary_elements[${i}] names the product or its kind`), { code: 'ELEMENT_NAMES_THE_PRODUCT' });
+  }
+}
+
 /**
  * @param {object} input
  *   concept, artDirection, stage   the decisions (normalised; archived ones qualify)
@@ -68,11 +77,7 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   const scene = composeScene({ artDirection: art, productAssetRef }); // validates the art direction as a scene and structures its layers; throws if the art direction is not a valid scene
   // In this mode the director MAY speak of the product's place, light and contact (lighting_intent, relationship...), but a scene ELEMENT may never be, or name, the product or its kind: a second power bank on the wall is a second product.
   // (assertArtDirectionGuard drops its product-noun screen when productless is false, so the screen is applied here, on the elements only, with the nouns of the product sheet)
-  if (sheet?.product_nouns?.length) {
-    const nouns = new RegExp(`(?<![\\p{L}])(${sheet.product_nouns.join('|')})(?![\\p{L}])`, 'iu');
-    for (const [i, e] of art.narrative_elements.entries()) if (nouns.test(e.element)) throw Object.assign(new Error(`art_direction.narrative_elements[${i}] names the product or its kind: a scene element may not stand in for the product`), { code: 'ELEMENT_NAMES_THE_PRODUCT' });
-    for (const [i, e] of (art.permitted_secondary_elements ?? []).entries()) if (nouns.test(e)) throw Object.assign(new Error(`art_direction.permitted_secondary_elements[${i}] names the product or its kind`), { code: 'ELEMENT_NAMES_THE_PRODUCT' });
-  }
+  assertElementsDoNotNameProduct(art, sheet);
   const [W, H] = frame.canvas; const pct = (y) => Math.round((y / H) * 100);
   const measuredSide = sheet?.measured?.lit_side?.side ?? null;
   // the SAME rule as STAGE (LIGHT_SIDE_COMPATIBLE_WITH_PACKSHOT, stage-contract.js): the key light is the photograph's lit side, FRONT or TOP; never the opposite side, never from BACK

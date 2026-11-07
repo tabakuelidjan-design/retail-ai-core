@@ -33,9 +33,11 @@ import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { takeLiveCallLock } from '../src/marketing-creative/alibaba/live-call-lock.js';
 import { buildConceptCriticInstruction } from '../src/creative-brain/concept-critic.js';
 import { createSceneEngine, SCENE_PURPOSE, SCENE_DEFAULTS } from '../src/creative-autonomy/scene-engine.js';
+import { createPrepareEngines, writePrepared, findDecorRequest, createReplayTextPort, guardEditAgainstPrepared, PREPARED_CODE } from '../src/creative-autonomy/decor-preparation.js';
+import { fileURLToPath as toPath } from 'node:url';
 import { assessScopedExternalMediaUse } from '../src/marketing-creative/alibaba/scoped-media-authorization.js';
 import { FileOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
-import { IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID } from '../src/marketing-creative/alibaba/qwen-image-edit.js';
+import { IMAGE_EDIT_MODEL, IMAGE_EDIT_PROVIDER_ID, editProductImage as realEditProductImage } from '../src/marketing-creative/alibaba/qwen-image-edit.js';
 import { normalizeConceptSet } from '../src/creative-brain/concept.js';
 import { checkLocalEnvironment, defaultPython } from '../src/creative-autonomy/local-environment.js';
 import { buildHeadlineInstruction, HEADLINE_REPAIR } from '../src/creative-autonomy/stage-contract.js';
@@ -52,7 +54,20 @@ const ideation = argv.includes('--ideation');
 // --scene: the premium path (see the header). Exclusive with --ideation.
 const scene = argv.includes('--scene');
 if (scene && ideation) throw new Error('--scene and --ideation are exclusive');
+// --product-visible (with --scene): the PRODUCT_VISIBLE mode (lot B, 2026-11-07): the model SEES the authentic product on the plate; it is part of the plan (the image spec below changes, so the plan id changes).
+const productVisible = argv.includes('--product-visible');
+if (productVisible && !scene) throw new Error('--product-visible needs --scene');
 const arg = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+// --prepare (with --scene): the TEXT step alone. Nordla decides (concept, art direction, stage), the final request of the decor is BUILT and written, and the run STOPS: nothing is sent to the image model, no photograph leaves the machine.
+const prepare = argv.includes('--prepare');
+if (prepare && (!scene || productVisible)) throw new Error('--prepare needs --scene (productless) and excludes --product-visible');
+// --replay <folder of a prepared run>: the render run serves the SAME text answers (no text call) and refuses the image call unless its prompt is the one that was prepared and read.
+const replayDir = arg('replay');
+if (replayDir && (!scene || prepare || productVisible)) throw new Error('--replay needs --scene and excludes --prepare and --product-visible');
+// --resume-advice <file>: the advice of SELECT kept by a previous round that stopped (reprise.json / selection-verdict.json: resume_advice); IDEATE starts from it. Bound in the plan id.
+const resumeFile = arg('resume-advice');
+const RESUME_ADVICE = resumeFile ? (JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).resume_advice ?? JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).next_step?.input?.resumeAdvice ?? []) : [];
+const PREPARED = replayDir ? JSON.parse(readFileSync(join(resolve(replayDir), 'prepared.json'), 'utf8')) : null;
 const outDir = resolve(arg('out', mkdtempSync(join(tmpdir(), 'nordla-trial-'))));
 const productKey = arg('product', 'gourde-noire');
 const photoPath = arg('photo');
@@ -65,7 +80,7 @@ const CATALOG = {
   'remax-fc02-d3': { snap: 'shopify-remax-fc02-20261107.json', variant: 'Bleu', objective: 'Faire découvrir la batterie externe Remax FC-02 bleue aux clients qui veulent recharger sans emporter de câbles. UNIVERS OBLIGATOIRE pour les trois concepts : une scène lumineuse, colorée et graphique ; un mur enduit terracotta mat, un banc peint bleu marine mat à l\'arête avant franche, deux bandes de lumière parallèles et nettes sur le mur, loin du centre du banc ; lumière principale douce venue de la gauche. Le titre doit s\'appuyer sur un fait vérifié du produit (par exemple : deux câbles intégrés ; jusqu\'à 45 W ; 20 000 mAh), jamais sur un nombre d\'appareils. Le décor seul raconte l\'histoire : aucune main, aucune personne, aucun texte, aucun appareil ni écran.' },
   'remax-fc02-d1': { snap: 'shopify-remax-fc02-20261107.json', variant: 'Bleu', objective: 'Faire découvrir la batterie externe Remax FC-02 bleue aux clients qui veulent recharger sans emporter de câbles. UNIVERS OBLIGATOIRE pour les trois concepts : un rebord de béton nu à l\'arête avant franche et à la face verticale unie, une seule bande de lumière basse en diagonale sur le dessus du rebord, lumière douce venue de la gauche. Le titre doit s\'appuyer sur un fait vérifié du produit (par exemple : deux câbles intégrés ; jusqu\'à 45 W ; 20 000 mAh), jamais sur un nombre d\'appareils. Le décor seul raconte l\'histoire : aucune main, aucune personne, aucun texte, aucun appareil ni écran.' },
   // ORDINARY BRIEFS of the validation protocol (lot A, 2026-11-07): an objective and the product's own facts, NO universe imposed, no decor, no sentence about the image. The product sheets carry the facts and their status.
-  'remax-fc02': { snap: 'shopify-remax-fc02-20261107.json', variant: 'Bleu', objective: 'Faire découvrir la batterie externe Remax FC-02 bleue aux clients qui veulent recharger sans emporter de câbles. Le titre s\'appuie sur un fait vérifié du produit.' },
+  'remax-fc02': { snap: 'shopify-remax-fc02-20261107.json', variant: 'Bleu', objective: 'Faire découvrir la batterie externe Remax FC-02 bleue aux clients qui veulent recharger avec les câbles intégrés, sans emporter de câbles séparés. Le titre s\'appuie sur un fait vérifié du produit.' },
   'mini-noire': { snap: 'shopify-batterie-mini-noir-20261105.json', variant: 'Noir / 10000mAh', objective: 'Faire découvrir la batterie Mini noire aux clients qui voyagent et passent la journée dehors. Le titre s\'appuie sur un fait vérifié du produit.' },
   'gourde-tyeso': { snap: 'shopify-gourde-tyeso.json', variant: 'Noir', objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO chez HABB. Le titre s\'appuie sur un fait vérifié du produit.' },
   'coque-iphone12': { snap: 'shopify-coque-iphone12.json', variant: null, objective: 'Faire commander des coques iPhone 12 personnalisées pour les cadeaux de fin d\'année' },
@@ -73,6 +88,8 @@ const CATALOG = {
 if (!CATALOG[productKey]) throw new Error(`unknown product ${productKey}`);
 if (!ideation && (!photoPath || !existsSync(photoPath))) throw new Error('--photo <file> is required (or --ideation for a text-only trial)');
 const P = { key: productKey, ...CATALOG[productKey], snap: snap(CATALOG[productKey].snap) };
+// wordings the owner has not confirmed (the product sheet's held_wordings: a contradicting or unverified fact): excluded from the announcements
+const HELD_WORDINGS = (() => { try { return JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/product-sheets/${productKey}.json`, import.meta.url), 'utf8')).held_wordings ?? []; } catch { return []; } })();
 const photoBytes = ideation ? null : readFileSync(photoPath);
 const photoSha = ideation ? null : createHash('sha256').update(photoBytes).digest('hex');
 
@@ -146,13 +163,18 @@ const SCENE_TRIAL = Object.freeze({
   max_spend_eur: 0.6, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
   image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: 2, size: '1080*1350', reference_images: 1, productless: true, sent: 'ONE_EMPTY_NEUTRAL_FRAME (ENVIRONMENT FIRST: no product pixel leaves the machine; the real product is composited locally, pixel for pixel, at the position Nordla decided)' }),
 });
+const SCENE_IMAGE = prepare
+  ? Object.freeze({ ...SCENE_TRIAL.image, calls: 0, variants: 0, reference_images: 0, sent: 'NOTHING (preparation, text only: the final request of the decor is built and written, never sent)', prepare_only: true })
+  : productVisible
+  ? Object.freeze({ ...SCENE_TRIAL.image, productless: false, mode: 'PRODUCT_VISIBLE', sent: 'ONE_PLATE_WITH_THE_AUTHENTIC_PRODUCT (PRODUCT_VISIBLE: the model sees the real product pixels, never redraws them in the result; the owner media authorisation covers the plate derived from the photo)' })
+  : SCENE_TRIAL.image;
 const products = [`${P.snap.product.id}${P.variant ? ` (variant ${P.variant})` : ''}`];
 const limits0 = ideation
   ? { ...IDEATION_LIMITS, products, brief: BRIEF_BINDING }
   : scene
     ? { mode: 'SCENE_AROUND_PRODUCT', attempt: SCENE_ATTEMPT, max_spend_eur: SCENE_TRIAL.max_spend_eur, max_text_calls_per_product: SCENE_TRIAL.max_text_calls_per_product, max_repair_calls: MAX_REPAIR_CALLS, reserved_repairs: RESERVED_REPAIRS, repairs_per_stage: REPAIRS_PER_STAGE, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: SCENE_TRIAL.max_vision_calls_per_product,
       max_output_tokens_per_text_call: TRIAL_LIMITS.max_output_tokens_per_text_call, max_output_tokens_per_vision_call: TRIAL_LIMITS.max_output_tokens_per_vision_call,
-      image: SCENE_TRIAL.image, produce: 'SELECTED_CONCEPT_ONLY', refine: 'TEXT_PLACEMENT_ONLY_NO_NEW_IMAGE', attempts: 1, products, photo_sha256: photoSha, brief: BRIEF_BINDING }
+      image: SCENE_IMAGE, produce: 'SELECTED_CONCEPT_ONLY', refine: 'TEXT_PLACEMENT_ONLY_NO_NEW_IMAGE', attempts: 1, products, photo_sha256: photoSha, brief: BRIEF_BINDING }
     : { ...TRIAL_LIMITS, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, mode: 'FULL', products, photo_sha256: photoSha, brief: BRIEF_BINDING };
 // ONE attempt per plan on this machine, whatever --out is (the lock in the output folder alone could be bypassed by choosing another folder).
 // Its location is part of the plan: overriding it (NORDLA_ATTEMPT_REGISTRY, used by tests) gives ANOTHER plan id, which the owner's authorisation does not match.
@@ -161,14 +183,14 @@ const registryOverride = process.env.NORDLA_ATTEMPT_REGISTRY || null;
 const userHome = (() => { try { return userInfo().homedir || homedir(); } catch { return homedir(); } })();
 const registryDir = resolve(registryOverride || join(userHome, '.nordla', 'attempt-locks'));
 const limits = {
-  ...limits0, code_sha256: CODE.code_sha256,
+  ...limits0, ...(prepare ? { prepare_only: true } : {}), ...(RESUME_ADVICE.length ? { resume_advice_sha256: createHash('sha256').update(JSON.stringify(RESUME_ADVICE)).digest('hex') } : {}), ...(HELD_WORDINGS.length ? { held_wordings: HELD_WORDINGS } : {}), ...(PREPARED ? { replay: { prepared_plan_id: PREPARED.prepared_plan_id, final_prompt_sha256: PREPARED.final_prompt_sha256, negative_sha256: PREPARED.negative_sha256, answers_sha256: PREPARED.answers_sha256, text_calls: PREPARED.text_calls.length } } : {}), code_sha256: CODE.code_sha256,
   attempt_registry: registryOverride ? `OVERRIDE:${createHash('sha256').update(registryDir).digest('hex').slice(0, 16)}` : 'DEFAULT_USER_HOME',
   runtime_injections: runtimeInjections(), // --import / --require / NODE_OPTIONS: none in a real run
 };
 const planId = trialPlanId({ model, scope, limits });
 const registryLock = join(registryDir, `${planId}.lock`);
 
-const inputFor = () => ({ product: P.snap.product, variantTitle: P.variant, readAt: P.snap.read_at, objective: P.objective, brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath,
+const inputFor = () => ({ heldWordings: HELD_WORDINGS, ...(RESUME_ADVICE.length ? { resumeAdvice: RESUME_ADVICE } : {}), product: P.snap.product, variantTitle: P.variant, readAt: P.snap.read_at, objective: P.objective, brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath,
   photoMeta: { media_type: photoPath?.endsWith('.png') ? 'image/png' : 'image/jpeg', width_px: null, height_px: null, origin: 'SUPPLIER_IMAGE_OR_UNKNOWN', rights_class: rights === 'OWNER_CONFIRMED' ? 'LICENSED' : 'UNKNOWN' } });
 
 // ---- preflight: presence only, never values
@@ -188,9 +210,9 @@ function preflight() {
     for (const c of local.checks) if (!c.pass) ok(`moteurs locaux : ${c.name}`, false, c.detail);
     if (local.ok) ok('moteurs locaux Python (numpy, Pillow, scipy, polices, scripts, calcul)', true, `${local.executable} (${local.version})`);
   }
-  if (!ideation) ok('droits de la photo', rights === 'OWNER_CONFIRMED', rights === 'OWNER_CONFIRMED' ? 'confirmés par le propriétaire' : `${rights} : aucune image ne part, aucun essai`);
+  if (!ideation && !prepare) ok('droits de la photo', rights === 'OWNER_CONFIRMED', rights === 'OWNER_CONFIRMED' ? 'confirmés par le propriétaire' : `${rights} : aucune image ne part, aucun essai`);
   if (!ideation && !scene) ok('autorisation média (photo + rendus dérivés)', Boolean(env.NORDLA_MEDIA_AUTHORIZATION_FILE), env.NORDLA_MEDIA_AUTHORIZATION_FILE ? 'fichier présent' : 'absente : le critique visuel restera non connecté');
-  if (scene) {
+  if (scene && !prepare) {
     ok('critique visuel multimodal dans un périmètre EU déclaré', scope === 'EU' && FRANKFURT_CATALOGUE.models[model]?.input?.includes('image') === true,
       `modèle ${model}, périmètre déclaré ${scope} : exigence EU + modèle acceptant les images`);
     ok('clé API de l\'espace image', Boolean(imageEnv.ALIBABA_MODEL_STUDIO_API_KEY), imageEnv.ALIBABA_MODEL_STUDIO_API_KEY ? `présente (${env.ALIBABA_MODEL_STUDIO_IMAGE_API_KEY ? 'clé image dédiée' : 'même clé que le texte'}, non affichée)` : 'absente');
@@ -211,6 +233,10 @@ function preflight() {
 // ---- sizing: the real instructions of a full run, measured (no network)
 async function sizing() {
   const calls = [];
+  if (PREPARED) { // REPLAY: no text call is made (the archived answers are served); only the one critique of the finished image remains
+    const critic0 = buildConceptCriticInstruction({ brief: {} });
+    return [{ kind: 'VISION', stage: 'CRITIC', input_chars: critic0.system.length + critic0.user.length + 400, input_bytes: Buffer.byteLength(critic0.system + critic0.user, 'utf8') + 400, expected_output_chars: 2400, images: 1 }];
+  }
   const complete = async ({ system, user }) => {
     const stage = system.includes('problem framer') ? 'FRAME' : system.includes('concept director') ? 'IDEATE' : system.includes('concept selector') ? 'SELECT' : system.includes('art director') ? 'ART_DIRECT' : 'STAGE';
     const c = stage === 'ART_DIRECT' || stage === 'STAGE' ? JSON.parse(user).concept : null;
@@ -235,6 +261,7 @@ async function sizing() {
     rejected: Array.from({ length: 6 }, () => ({ text: 'x'.repeat(90), characters: 90, words: 15, problem: 'HEADLINE_TOO_LONG_CHARS' })) });
   for (let i = 0; i < MAX_HEADLINE_CALLS; i += 1) calls.push({ kind: 'TEXT', stage: 'HEADLINE_REPAIR', input_chars: headlineInstruction.system.length + headlineInstruction.user.length, input_bytes: Buffer.byteLength(headlineInstruction.system + headlineInstruction.user, 'utf8'), expected_output_chars: 400, max_output_tokens: HEADLINE_REPAIR.max_output_tokens });
   if (ideation) return calls; // FRAME, IDEATE, SELECT, 3 ART_DIRECT, 3 STAGE + up to 2 repairs: no refinement (nothing is rendered), no critique (no image)
+  if (prepare) return calls; // PREPARATION: the text steps only; the run stops before the image call, nothing to critique
   if (scene) {
     // no LLM refinement in scene mode (the paid scene is fixed; only the text may move, deterministically); ONE critique of the finished image
     const critic = buildConceptCriticInstruction({ brief: {} });
@@ -257,18 +284,18 @@ const ledger = forecastCost({ calls, model, imageTokens: 3000 });
 // the settlement guard's provable maximum for the whole plan (bytes as tokens + template overhead, every output at its cap, images at >= 3 000 tokens), ledger prices
 const PNG_1080x1350 = Buffer.alloc(24); PNG_1080x1350.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13], 0); PNG_1080x1350.write('IHDR', 12, 'latin1'); PNG_1080x1350.writeUInt32BE(1080, 16); PNG_1080x1350.writeUInt32BE(1350, 20);
 // the scene's image call: n variants + the reference image, at the Frankfurt list price (USD); the ledger counts USD = EUR, the estimate converts at 0.92
-const imageUsd = scene ? priceImagesEur({ n: SCENE_TRIAL.image.variants, size: '1080x1350', usdToEur: 1, inputImages: SCENE_TRIAL.image.reference_images }) : 0;
+const imageUsd = scene && !prepare ? priceImagesEur({ n: SCENE_IMAGE.variants, size: '1080x1350', usdToEur: 1, inputImages: SCENE_IMAGE.reference_images }) : 0;
 const provableMax = Math.round((calls.reduce((n, c) => n + worstCaseCallEur({ texts: ['x'.repeat(c.input_bytes ?? c.input_chars * 2)], images: c.images ? [PNG_1080x1350] : [], maxOutputTokens: c.kind === 'VISION' ? VISION_MAX_TOKENS : (c.max_output_tokens ?? BRAIN_PORT_LIMITS.max_output_tokens), usdToEur: 1 }).eur, 0) + imageUsd) * 10000) / 10000;
 const ceiling = scene ? SCENE_TRIAL.max_spend_eur : ideation ? IDEATION_CEILING_EUR : TRIAL_LIMITS.max_spend_eur;
 const plan = {
-  plan_id: planId, code_sha256: CODE.code_sha256, code_files: CODE.files, attempt_registry: registryDir, runtime_injections: limits.runtime_injections.length, objective: P.objective, mode: ideation ? 'IDEATION_ONLY (texte seulement, aucune image, PAS une production visuelle)' : scene ? 'SCENE_AROUND_PRODUCT (concept sélectionné par Nordla, une scène générée autour du vrai produit, pixels authentiques restaurés)' : 'FULL', product: productKey, model, scope, region: 'eu-central-1', photo_sha256: photoSha, photo_rights: rights,
-  ...(scene ? { image: { ...SCENE_TRIAL.image, workspace: env.ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID ? 'DEDICATED_IMAGE_WORKSPACE' : 'SAME_WORKSPACE_AS_TEXT' } } : {}),
+  plan_id: planId, code_sha256: CODE.code_sha256, code_files: CODE.files, attempt_registry: registryDir, runtime_injections: limits.runtime_injections.length, objective: P.objective, mode: prepare ? 'PREPARATION DU DECOR (texte seul : décisions de Nordla + requête finale construite et écrite ; AUCUN appel image, AUCUNE photo ne part)' : PREPARED ? 'RENDU DU DECOR (rejeu des réponses texte déjà lues ; appel image refusé si le prompt diffère de celui préparé)' : ideation ? 'IDEATION_ONLY (texte seulement, aucune image, PAS une production visuelle)' : scene ? 'SCENE_AROUND_PRODUCT (concept sélectionné par Nordla, une scène générée autour du vrai produit, pixels authentiques restaurés)' : 'FULL', product: productKey, model, scope, region: 'eu-central-1', photo_sha256: photoSha, photo_rights: rights,
+  ...(scene ? { image: { ...SCENE_IMAGE, workspace: env.ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID ? 'DEDICATED_IMAGE_WORKSPACE' : 'SAME_WORKSPACE_AS_TEXT' } } : {}),
   limits, catalogue_verified_at: FRANKFURT_CATALOGUE.verified_at, preflight: checks,
   calls_by_stage: calls.reduce((a, c) => ({ ...a, [c.stage]: (a[c.stage] ?? 0) + 1 }), {}),
   money: {
     ESTIMATE_expected_eur: Math.round((forecast.expected_eur + imageUsd * 0.92) * 10000) / 10000,
     ESTIMATE_worst_case_eur: Math.round((forecast.worst_case_eur + imageUsd * 0.92) * 10000) / 10000,
-    ...(scene ? { ESTIMATE_parts: { text_and_critique_expected_eur: forecast.expected_eur, text_and_critique_worst_eur: forecast.worst_case_eur, image_call_usd: Math.round(imageUsd * 1e6) / 1e6, image_call_detail: `${SCENE_TRIAL.image.variants} x ${priceImagesEur({ n: 1, size: '1080x1350' })} USD (1K) + ${SCENE_TRIAL.image.reference_images} x reference image` } } : {}),
+    ...(scene ? { ESTIMATE_parts: { text_and_critique_expected_eur: forecast.expected_eur, text_and_critique_worst_eur: forecast.worst_case_eur, image_call_usd: Math.round(imageUsd * 1e6) / 1e6, image_call_detail: `${SCENE_IMAGE.variants} x ${priceImagesEur({ n: 1, size: '1080x1350' })} USD (1K) + ${SCENE_IMAGE.reference_images} x reference image` } } : {}),
     CEILING_application_eur: ceiling,
     CEILING_ledger_max_reserved_eur: Math.round((ledger.spendguard_reserved_eur + imageUsd) * 10000) / 10000,
     CEILING_provable_max_ledger_eur: provableMax, // what the ledger could reach at most if every call happened; the settlement guard refuses any call past the ceiling
@@ -320,7 +347,7 @@ await journal.append({ event: 'MODEL_LIST_CHECK', provider: 'alibaba-cloud-model
 console.log(JSON.stringify({ model_list_check: { http: listed.status, success: confirmation.success, total: confirmation.total, confirmed: served, request_id: confirmation.request_id } }));
 if (!served) { console.error(JSON.stringify({ refused: 'MODEL_NOT_CONFIRMED_BY_PROVIDER', http: listed.status, success: confirmation.success, total: confirmation.total, request_id: confirmation.request_id }, null, 1)); process.exit(3); }
 let imageCfg = null;
-if (scene) {
+if (scene && !prepare) {
   // the same FREE check for the image model, in the image workspace, BEFORE the lock (a 403 / absent model must not consume the attempt)
   imageCfg = loadAlibabaCreativeConfig(imageEnv);
   const li = await fetch(modelListUrl(imageCfg.workspaceId, IMAGE_EDIT_MODEL), { headers: { Authorization: `Bearer ${imageCfg.apiKey}` } })
@@ -346,14 +373,19 @@ if (scene) {
 
 await takeLiveCallLock(registryLock); // machine-wide: one attempt per plan, never released by code
 await takeLiveCallLock(join(outDir, `${planId}.lock`)); // and the evidence folder's own lock, as before
-const budget = new SpendGuard({ maxSpendEur: ceiling, maxImages: scene ? SCENE_TRIAL.image.variants : 0, maxVideoSeconds: 0 });
+const budget = new SpendGuard({ maxSpendEur: ceiling, maxImages: scene ? SCENE_IMAGE.variants : 0, maxVideoSeconds: 0 });
 
-const ports = ideation
+const ports0 = (ideation || prepare)
   ? { ...connectProviders({ env: { ...env, NORDLA_MEDIA_AUTHORIZATION_FILE: '' }, journal, budget, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: 0 }), visionFor: null }
   : connectProviders({ env, journal, budget, sourcePhotoBytes: photoBytes, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: limits.max_vision_calls_per_product });
+const ports = PREPARED ? { ...ports0, text: createReplayTextPort(resolve(replayDir)).text, state: { ...(ports0.state ?? {}), text: 'TEST_DOUBLE' } } : ports0; // REPLAY: archived REAL answers served by a port (labelled TEST_DOUBLE in the trace: no provider is called for text)
 const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TRIAL_LIMITS.render.samples });
-const engines = scene
-  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_TRIAL.image.variants, maxImageCalls: SCENE_TRIAL.image.calls, productless: SCENE_TRIAL.image.productless === true })
+const engines = prepare
+  ? createPrepareEngines({ local, profile: HABB, variants: SCENE_TRIAL.image.variants, python: defaultPython(env), scriptsDir: toPath(new URL('./creative-autonomy', import.meta.url)) })
+  : scene
+  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_IMAGE.variants, maxImageCalls: SCENE_IMAGE.calls, ...(PREPARED ? { edit: guardEditAgainstPrepared(realEditProductImage, PREPARED) } : {}), productless: SCENE_IMAGE.productless === true,
+    ...(productVisible ? { productVisible: { definition: JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/product-sheets/${productKey}.json`, import.meta.url), 'utf8')),
+      snapshots: Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/${f}`, import.meta.url), 'utf8'))])) } } : {}) })
   : local;
 const r = await runAutonomous({ mode: ideation ? 'IDEATION_ONLY' : 'FULL', produce: scene ? 'SELECTED' : 'ALL', maxRepairCalls: limits.max_repair_calls, reservedRepairs: limits.reserved_repairs ?? {}, repairsPerStage: limits.repairs_per_stage ?? {}, maxHeadlineCalls: limits.max_headline_calls ?? 0, input: inputFor(), ports, engines, workdir: join(outDir, productKey) });
 
@@ -372,6 +404,20 @@ const money = {
 };
 writeFileSync(join(outDir, `${planId}.result.json`), JSON.stringify({ plan_id: planId, status: r.status, money }, null, 1));
 console.log(JSON.stringify({ plan_id: planId, status: r.status, money }, null, 1));
+// PREPARATION: the run stopped by itself before the image call. Show what Nordla decided and the exact final request; bind them in prepared.json (the render plan will refuse any other prompt).
+if (prepare) {
+  // SELECT's verdict was applied (every concept still to refine): nothing was prepared on purpose, the advice is kept and shown
+  if (r.status === 'STOPPED_NO_CONCEPT_SELECTED') {
+    writeFileSync(join(outDir, 'selection-verdict.json'), JSON.stringify({ status: r.status, selection_outcome: r.selection?.selection?.outcome ?? null, decisions: r.selection?.selection?.decisions ?? null, resume_advice: r.resume_advice ?? [] }, null, 1));
+    console.log(JSON.stringify({ prepared: false, reason: 'SELECT_VERDICT_APPLIED_NO_CONCEPT_AT_THE_BAR', nothing_sent_to_the_image_model: true, selection_verdict: join(outDir, 'selection-verdict.json'), resume_advice_concepts: (r.resume_advice ?? []).length }, null, 1));
+    process.exit(0);
+  }
+  if (r.error?.code !== PREPARED_CODE) { console.error(JSON.stringify({ prepare_failed: { status: r.status, error: r.error ?? null, stopped_at: r.stopped_at ?? null } }, null, 1)); process.exit(4); }
+  const workdir = join(outDir, productKey);
+  const record = writePrepared({ brainCallsDir: join(workdir, 'brain-calls'), decorRequestPath: findDecorRequest(workdir), outDir, preparedPlanId: planId, product: productKey });
+  console.log(JSON.stringify({ prepared: { folder: outDir, prepared_json: join(outDir, 'prepared.json'), decor_request: join(workdir, 'decor_request.json'), final_prompt_sha256: record.final_prompt_sha256, text_calls: record.text_calls.length, nothing_sent_to_the_image_model: true } }, null, 1));
+  process.exit(0);
+}
 // the owner's report, from the recorded trace only
 const { execFileSync } = await import('node:child_process');
 const { fileURLToPath } = await import('node:url'); // a URL pathname is not a Windows path ("/C:/..."): convert it

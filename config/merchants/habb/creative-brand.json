@@ -112,16 +112,27 @@
  "facts_rule": "Seuls les faits vérifiés de la fiche Shopify peuvent être affirmés. Aucune capacité non écrite dans la fiche (isolation, durée de froid ou de chaud, étanchéité, incassable, sans BPA, écologique, garantie, superlatif) ne peut être attribuée au produit. Le produit réel est montré tel qu'il est photographié : forme, couleur, logo inchangés.",
  "creative_requirements": [
   "Une idée originale et mémorable : un seul geste visuel fort qu'un passant retient, pas une ambiance générique ni une carte postale de la ville utilisée comme décor.",
-  "Le produit réel (la photo, inchangée) est le protagoniste : l'histoire se passe AUTOUR de lui et le rend désirable ; il n'est jamais un détail dans une scène.",
+  "Le produit réel (la photo, inchangée) est le protagoniste : le décor existe pour le rendre désirable, et il n'est jamais un détail dans une scène. Son bénéfice est évoqué par la lumière, l'architecture et les matières du décor.",
   "Une raison concrète de venir le découvrir chez HABB, construite UNIQUEMENT sur les faits vérifiés ci-dessus (ce pour quoi il est conçu, ses caractéristiques écrites dans la fiche, ses coloris, son prix). Aucune fonctionnalité, promesse, service, événement ou disponibilité en boutique qui n'y figure pas.",
   "Premium sans clichés publicitaires ni faux luxe : retenue, lumière, matière et justesse plutôt que brillance ou superlatifs.",
   "Un lien clair entre l'histoire, l'image et l'objectif : on doit pouvoir dire en une phrase pourquoi cette image donne envie de venir voir ce produit chez HABB.",
-  "Le décor est construit EN PREMIER, sans le produit ; le produit réel y est ensuite posé tel quel, sur le sol, côté gauche ou au centre du cadre (ses pixels ne sont jamais modifiés). L'histoire doit donc vivre dans le décor SEUL : rien ne touche le produit, ne repose sur lui, ne l'entoure, ne s'accroche à ses câbles, ne s'y reflète ni ne dépend de sa forme (pas de goutte sur le câble, pas de câbles qui encerclent quelque chose, pas de fissure qui part du produit) ; aucun texte, aucune écriture, aucune main, aucune personne, aucun écran ni appareil électronique dans le décor."
+  "Le décor est construit EN PREMIER, sans le produit ; le produit réel y est ensuite posé tel quel, dans la pose de sa photo (ses câbles comme photographiés), sur le sol, côté gauche ou au centre du cadre (ses pixels ne sont jamais modifiés). L'idée doit donc vivre dans le décor SEUL : rien ne touche le produit, ne repose sur lui, ne l'entoure, ne s'accroche à ses câbles, ne s'y reflète ni ne dépend de sa forme (pas de goutte sur le câble, pas de câbles qui encerclent quelque chose, pas de fissure qui part du produit) ; aucun câble déplacé, déployé ou relié ; aucun texte, aucune écriture, aucune main, aucune personne, aucun écran ni appareil électronique dans le décor. Évoquer le bénéfice du produit par la lumière, l'architecture ou les matières est attendu."
  ],
  "product_appearance": {
   "_comment": "What each REAL product looks like, written from its supplied photograph and validated by the owner. The creative director never sees the photograph, so it is told here; claims of the Shopify description that the photograph does not show are listed in not_visible_on_photo and are never staged. Keyed by the numeric Shopify product id.",
+  "15500511084892": {
+   "appearance": "Batterie externe compacte, bleu clair satiné, en forme de rectangle aux angles très arrondis (la taille d'une grande paume). Elle est photographiée en vue 3/4 d'en haut, depuis la gauche : on voit la face avant, la tranche supérieure et le côté gauche, avec un éclairage de studio doux venant de la gauche. Face avant : un afficheur rond noir qui indique « 100% », dans un anneau bleu clair, en haut à droite ; « 45W | REMAX 20000mAh » en bas. Tranche supérieure : deux ports (un USB-C et un USB-A orange). Deux câbles tressés bleus intégrés, de la couleur du boîtier, dans une pose FIXE, celle de la photo : l'un sort du coin supérieur gauche et forme une grande boucle au-dessus du boîtier ; l'autre sort du côté gauche, pend le long du boîtier et sous son bas, et se termine par un embout USB-C. Ces câbles ne sont jamais déplacés, dépliés, tendus ni reliés à autre chose : le décor ne peut compter ni sur leur forme ni sur un nouveau geste.",
+   "camera_height": "HIGH",
+   "not_visible_on_photo": ["le nombre exact de sorties (la fiche en indique trois, le propriétaire en a confirmé quatre : ne pas les compter, ne pas les mettre en scène)"]
+  },
+  "15514012254556": {
+   "appearance": "Gourde cylindrique noire mate, au fini finement texturé, photographiée de face, à hauteur du produit (sans perspective marquée), sous un éclairage de studio doux et uniforme. Le haut : un bouchon noir à poignée basculante relevée, avec un embout transparent, et deux zones striées de part et d'autre. Au bas du corps, centré : le logo « TYESO® » en gris clair avec, dessous, « HIGH QUALITY PRODUCT ». Le produit est présenté dans cette pose fixe : le bouchon et l'embout restent comme sur la photo.",
+   "camera_height": "PRODUCT_CENTER",
+   "not_visible_on_photo": ["la contenance, la matière du corps, le maintien du froid ou du chaud et le verrouillage du couvercle : la fiche ne les montre pas sur la photo, ne rien en affirmer ni les mettre en scène"]
+  },
   "15500510986588": {
    "appearance": "Petite batterie externe compacte, noire brillante, en forme de carré aux angles arrondis (la taille d'une paume). Face avant lisse, sans écran ni bouton visibles. Deux câbles noirs tressés intégrés, terminés par des embouts USB-C et Lightning, pendent en boucle sur le côté, retenus par un petit clip métallique.",
+   "camera_height": "PRODUCT_CENTER",
    "not_visible_on_photo": ["affichage numérique LED (la fiche l'indique, mais il n'est pas visible sur la photo : ne pas le montrer ni le mettre en scène)"]
   }
  }

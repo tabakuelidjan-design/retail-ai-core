@@ -52,7 +52,7 @@ export function verifiedFacts({ product, variantTitle = null, readAt }) {
  * The Brain brief. owner input: { product (Shopify snapshot), variantTitle?, objective, audience?, occasion?, brand, format (key of FORMATS), photo: { bytes, media_type, width_px, height_px, origin, rights_class }, merchant }
  * Returns { brief, facts }.
  */
-export function buildAutonomousBrief({ product, variantTitle = null, readAt, objective, audience = null, occasion = null, brand, format, photo, merchant = null }) {
+export function buildAutonomousBrief({ product, variantTitle = null, readAt, objective, audience = null, occasion = null, brand, format, photo, merchant = null, route = null }) {
   const profile = resolveBrandProfile(brand);
   merchant = merchant ?? profile.merchant_display; // the ACTIVE tenant's name, never another merchant's
   if (!FORMATS[format]) throw new Error(`unknown format ${format}`);
@@ -72,7 +72,7 @@ export function buildAutonomousBrief({ product, variantTitle = null, readAt, obj
       // who the merchant is and what it never shows or claims (its creative profile), given to the Brain from the FRAME on
       ...(brand.expression ? brandBriefFacts(brand, profile) : {}),
       // what Nordla may build the reason to come on, and what the concept must achieve: from verified facts only (see commercialBrief)
-      ...(brand.expression ? commercialBrief(facts, { ...profile, merchant_display: merchant }) : {}),
+      ...(brand.expression ? commercialBrief(facts, { ...profile, merchant_display: merchant, route }) : {}),
     },
     approved_copy: [],
     claims: [{ ref: `claim://shopify/price/${facts.source.variant_id.split('/').pop()}`, role: 'PRICE', wording: facts.price }],

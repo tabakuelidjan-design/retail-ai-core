@@ -8,6 +8,7 @@ import { BRAIN_ERROR, BrainError, fail } from '../creative-brain/validation.js';
 import { hasForbidden } from './stage-contract.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { sceneVocabularyProblems } from './product-free-screen.js';
+import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT } from './route-executability.js';
 
 // JavaScript's \b only knows ASCII letters: "étanche" or "écologique" never matched it. Every \b below is compiled into a Unicode-aware boundary.
 const U = (re, flags = 'iu') => new RegExp(re.source.replace(/\\b/g, '(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))').replace(/\\w/g, '[\\p{L}\\p{N}_]'), flags);
@@ -102,13 +103,24 @@ function check(fields, verifiedText, profile) {
 export const verifiedTextOf = (facts) => [facts?.product_title, facts?.variant, facts?.description].filter(Boolean).join(' . ');
 
 /** IDEATE: every concept, on every field that describes what is shown or told (not the model's own list of risks, which may name what to avoid). */
+const conceptFields = (c, i) => [
+  [`concepts[${i}].central_idea`, c?.central_idea], [`concepts[${i}].visual_metaphor`, c?.visual_metaphor], [`concepts[${i}].story`, c?.story],
+  [`concepts[${i}].emotional_intent`, c?.emotional_intent], [`concepts[${i}].memory_hook`, c?.memory_hook], [`concepts[${i}].distinctiveness_reason`, c?.distinctiveness_reason],
+];
 export function assertConceptsBrandRules(concepts, facts, profile = resolveBrandProfile({})) {
   const v = verifiedTextOf(facts);
-  concepts.forEach((c, i) => check([
-    [`concepts[${i}].central_idea`, c.central_idea], [`concepts[${i}].visual_metaphor`, c.visual_metaphor], [`concepts[${i}].story`, c.story],
-    [`concepts[${i}].emotional_intent`, c.emotional_intent], [`concepts[${i}].memory_hook`, c.memory_hook], [`concepts[${i}].distinctiveness_reason`, c.distinctiveness_reason],
-  ], v, profile));
+  concepts.forEach((c, i) => check(conceptFields(c, i), v, profile));
   return concepts;
+}
+/** The same checks, field by field and concept by concept: EVERY refusal of EVERY concept, not only the first (read-only, for the one repair). A defect stays attached to its own concept. */
+export function collectConceptsGuard(concepts, facts, profile = resolveBrandProfile({})) {
+  const out = []; const verified = verifiedTextOf(facts);
+  (Array.isArray(concepts) ? concepts : []).forEach((c, i) => {
+    for (const f of conceptFields(c, i)) {
+      try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
+    }
+  });
+  return out;
 }
 
 // every field of an ART_DIRECT answer that describes what is seen, with its exact path (forbidden_decorative_noise is exempt: it names what must NOT appear)
@@ -152,8 +164,15 @@ export function assertStageGuard(stage, facts, profile = resolveBrandProfile({})
   return stage;
 }
 /** The brand guard on ONE candidate headline (invented capabilities, the tenant's forbidden decor): throws the same refusal the stage guard would. */
+/** A wording the owner has not confirmed (a contradicting or unverified fact, `facts.held_wordings`) found in a text: the wording, or null. */
+export function heldWordingIn(text, facts) {
+  const norm = (t) => String(t ?? '').normalize('NFC').toLowerCase().replace(/[‘’]/g, "'");
+  return (facts?.held_wordings ?? []).find((w) => w && norm(text).includes(norm(w))) ?? null;
+}
 export function assertHeadlineGuard(headline, facts, profile = resolveBrandProfile({})) {
   check([['stage.headline', headline]], verifiedTextOf(facts), profile);
+  const held = heldWordingIn(headline, facts);
+  if (held) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, `stage.headline states "${held}", which the owner has not confirmed: an uncertain promise is excluded from the announcements`, 'stage.headline', { problem: 'HELD_WORDING_IN_ANNOUNCEMENT', words: [held] });
 }
 /** The same checks, field by field: EVERY refusal, not only the first (read-only, for the one repair). */
 export function collectStageGuard(stage, facts, profile = resolveBrandProfile({})) {
@@ -193,7 +212,8 @@ export function commercialBrief(facts, profile) {
       ...(colours.length > 1 ? [`Coloris existants (fiche Shopify) : ${colours.join(', ')}.`] : []),
       ...(profile?.merchant_display ? [`Vendu par ${profile.merchant_display}.`] : []),
     ],
-    creative_requirements: [...(profile?.creative_requirements ?? resolveBrandProfile({}).creative_requirements)],
+    // the production route, in operational terms, for every stage that reads the brief (FRAME included): generic, added by the code, never by the tenant
+    creative_requirements: [...(profile?.creative_requirements ?? resolveBrandProfile({}).creative_requirements), ...(profile?.route === ROUTE_ENVIRONMENT_FIRST ? [ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT] : [])],
     ...(profile?.brand_name ? { brief_owner: profile.brand_name } : {}),
   };
 }

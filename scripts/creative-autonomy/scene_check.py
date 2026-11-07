@@ -231,6 +231,10 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    # PRODUCT_VISIBLE mode (lot B): the model SEES the product and redraws it at ITS OWN scale and place (real B0 outputs: 0.88 and 0.92 of the planned size). The authentic pixels are put back at the pose found,
+    # so the search is wider (scales 0.80-1.12 in steps of 0.01, 90 px at 1080); every other threshold is unchanged. Default mode keeps the narrow search.
+    if len(sys.argv) > 1 and sys.argv[1] == '--pose-wide':
+        sys.argv.pop(1); LIMITS['search_radius_px_at_1080'] = 90; LIMITS['scales'] = [round(0.80 + 0.01 * i, 2) for i in range(33)]
     if sys.argv[1] == '--batch':
         jobs = json.load(open(sys.argv[2], encoding='utf-8')); out = []
         for job in jobs:

@@ -68,7 +68,8 @@ test('SP-4 property: SELECT always means a strong, distinct, non-failing concept
   const RANK = { NOT_ASSESSED: 0, FAILS: 0, PARTIAL: 1, MEETS: 2 }; const WORDS = ['MEETS', 'PARTIAL', 'FAILS', 'NOT_ASSESSED'];
   let selected = 0;
   for (let i = 0; i < 6000; i += 1) {
-    const outcomes = Object.fromEntries(CRITERIA.map((c) => [c, WORDS[Math.floor(random() ** 1.6 * 4)]]));
+    // the ten historical criteria are drawn; the two route criteria (composition, perceived value) are not part of the default bar and stay MEETS here (their bar is tested in creative-selection-bar.test.js)
+    const outcomes = Object.fromEntries(CRITERIA.map((c) => [c, c === 'COMPOSITION_STRENGTH' || c === 'PERCEIVED_VALUE' ? 'MEETS' : WORDS[Math.floor(random() ** 1.6 * 4)]]));
     const decision = decideConcept(evalOf(concepts[0], outcomes));
     if (decision === 'SELECT') {
       selected += 1;

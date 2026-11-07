@@ -37,9 +37,9 @@ const artSpec = (maxText = null) => { const wide = maxText ? { max: maxText } : 
   atmosphere: text({ ...wide, geometry: true, fit: true }), depth_model: word(DEPTH_MODEL), material_language: text({ ...wide, geometry: true, fit: true }), lighting_intent: text({ ...wide, geometry: true, fit: true }), visual_rhythm: word(VISUAL_RHYTHM),
   product_relationship: word(PRODUCT_RELATIONSHIP), text_image_relationship: word(TEXT_IMAGE_RELATIONSHIP), realism: word(REALISM), emotional_temperature: word(EMOTIONAL_TEMPERATURE),
   visual_tension: word(VISUAL_TENSION), negative_space_strategy: word(NEGATIVE_SPACE_STRATEGY),
-  narrative_elements: list(obj({ element: text({ max: ART_LIMITS.element_max, forbid: true }), reason: text({ min: ART_LIMITS.reason_min, max: ART_LIMITS.reason_max, fit: true }), zone: word(SCENE_ZONE) }), { min: 0, max: MAX_NARRATIVE_ELEMENTS }),
-  permitted_secondary_elements: list(text({ max: ART_LIMITS.secondary_item_max, forbid: true }), { min: 0, max: ART_LIMITS.secondary_max_items }),
-  forbidden_decorative_noise: list(text({ max: ART_LIMITS.noise_item_max }), { min: ART_LIMITS.noise_min_items, max: ART_LIMITS.noise_max_items }),
+  narrative_elements: list(obj({ element: text({ max: ART_LIMITS.element_max, forbid: true, fit: true }), reason: text({ min: ART_LIMITS.reason_min, max: ART_LIMITS.reason_max, fit: true }), zone: word(SCENE_ZONE) }), { min: 0, max: MAX_NARRATIVE_ELEMENTS }),
+  permitted_secondary_elements: list(text({ max: ART_LIMITS.secondary_item_max, forbid: true, fit: true }), { min: 0, max: ART_LIMITS.secondary_max_items }),
+  forbidden_decorative_noise: list(text({ max: ART_LIMITS.noise_item_max, fit: true }), { min: ART_LIMITS.noise_min_items, max: ART_LIMITS.noise_max_items }),
   rationale: text({ geometry: true, fit: true }),
 }); };
 export const ART_SPEC = artSpec();

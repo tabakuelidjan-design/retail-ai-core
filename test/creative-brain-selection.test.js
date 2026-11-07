@@ -20,7 +20,7 @@ test('CS-1 an evaluation has every criterion exactly once, in words with evidenc
   assert.deepEqual(ev.criteria.map((c) => c.criterion), [...CRITERIA]);
   assert.ok(ev.criteria.every((c) => c.outcome === 'MEETS' && c.evidence.length > 12));
   const partial = normalizeEvaluation({ concept_id: a.concept_id, criteria: [{ criterion: 'CONCEPT_STRENGTH', outcome: 'MEETS', evidence: 'The central idea is clear and singular.' }] });
-  assert.equal(partial.criteria.filter((c) => c.outcome === 'NOT_ASSESSED').length, 9);
+  assert.equal(partial.criteria.filter((c) => c.outcome === 'NOT_ASSESSED').length, CRITERIA.length - 1);
   code(() => normalizeEvaluation({ concept_id: a.concept_id, criteria: [{ criterion: 'BEAUTY', outcome: 'MEETS', evidence: 'A judgment with evidence.' }] }), 'BRAIN_ENUM_INVALID');
   code(() => normalizeEvaluation({ concept_id: a.concept_id, criteria: [{ criterion: 'GENERIC_RISK', outcome: 'GREAT', evidence: 'A judgment with evidence.' }] }), 'BRAIN_ENUM_INVALID');
   code(() => normalizeEvaluation({ concept_id: a.concept_id, criteria: [{ criterion: 'GENERIC_RISK', outcome: 'MEETS', evidence: 'ok' }] }), 'BRAIN_TEXT_INVALID');
@@ -30,7 +30,7 @@ test('CS-1 an evaluation has every criterion exactly once, in words with evidenc
   code(() => normalizeEvaluation({ concept_id: a.concept_id, criteria: [{ ...dup, rank: 'first' }] }), 'BRAIN_UNKNOWN_KEY');
   code(() => normalizeEvaluation({ concept_id: a.concept_id, criteria: [], winner: 'x' }), 'BRAIN_UNKNOWN_KEY');
   assert.ok(Object.isFrozen(ev) && Object.isFrozen(ev.criteria[0]));
-  assert.equal(CRITERIA.length, 10);
+  assert.equal(CRITERIA.length, 12); // ten historical criteria + composition and perceived value (2026-11-07)
 });
 
 test('CS-2 the decision of one concept is a fixed function of its words', () => {

@@ -14,6 +14,7 @@ import { principlesAsText, principlesFor, REASONING_STAGE } from '../creative-br
 import { askAndNormalize, parseJsonObject } from '../creative-brain/model-port.js';
 import { BRAIN_ERROR, deepFreeze, deriveId, fail } from '../creative-brain/validation.js';
 import { resolveBrandProfile } from './brand-profile.js';
+import { perspectiveHint } from './photo-perspective.js';
 
 const V = (...names) => Object.freeze(Object.fromEntries(names.map((n) => [n, n])));
 export const BACKDROP = V('SEAMLESS_SWEEP', 'INFINITE_DARK', 'WALL_AND_FLOOR');
@@ -233,7 +234,7 @@ export function normalizeStage(raw, ctx) {
   return deepFreeze({ stage_id: deriveId('stg', body), ...body });
 }
 
-export function buildStageInstruction({ frame, concept, artDirection, facts, hints = [], profile = resolveBrandProfile({}), packshotLitSide = null }) {
+export function buildStageInstruction({ frame, concept, artDirection, facts, hints = [], profile = resolveBrandProfile({}), packshotLitSide = null, packshotCameraHeight = null }) {
   const system = [
     'You are the Nordla set designer and photographer. From the selected concept and its art direction, you decide the mise en scène of ONE advertising image: the set, the light, the camera, the props and where the text goes.',
     'The real product is a protected photograph that the system places on the support_surface you choose (FLOOR, LEDGE, STEP, BENCH or TABLE, drawn by the scene; default FLOOR); you never describe, redraw or modify the product, and you never invent a fact about it.',
@@ -250,20 +251,21 @@ export function buildStageInstruction({ frame, concept, artDirection, facts, hin
     'headline_alternatives: OPTIONAL, 2 or 3 other headlines for the same idea, in the same language, each obeying EVERY headline rule (at most 8 words and 60 characters, no digit, no price, no claim, no placeholder, nothing the merchant forbids). Nordla uses "headline" when it passes every rule, otherwise the first alternative that does, in order. They cost nothing: write them.',
     `Every prop "reason" is written in the SAME language as the concept (the concept's own words, not a translation) and contains at least one of these words of the concept: ${conceptAnchorWords(concept).join(', ') || '(use a significant word of the concept\'s central idea)'}.`,
     'This vocabulary is deliberately small. If the concept or the art direction needs something it cannot express (a material, a shape, a light effect, a place, an object, a camera move, an atmosphere), do NOT force a poor substitute silently: choose the closest available option AND name what you really wanted in wanted_but_not_available, in plain words. It is reported to the owner as a limit of the system, not as your failure.',
+    ...(packshotCameraHeight ? [perspectiveHint(packshotCameraHeight)] : []),
     ...(hints.length ? ['This is a REVISION of an earlier stage for the same concept. Fix these defects (found on the rendered image or by Nordla\'s contract):', ...hints.map((h) => `- ${h}`)] : []),
     'Reason with these principles of art direction:',
     principlesAsText(principlesFor({ stage: REASONING_STAGE.ART_DIRECT })),
   ].join('\n');
-  return { system, user: JSON.stringify({ problem_frame: frame, concept, art_direction: artDirection, verified_facts: facts, ...(packshotLitSide ? { packshot_lit_side: packshotLitSide } : {}) }) };
+  return { system, user: JSON.stringify({ problem_frame: frame, concept, art_direction: artDirection, verified_facts: facts, ...(packshotLitSide ? { packshot_lit_side: packshotLitSide } : {}), ...(packshotCameraHeight ? { packshot_camera_height: packshotCameraHeight } : {}) }) };
 }
 
 /** The STAGE step: one completion of the Brain's language-model port, then the closed contract, the universal rules and the tenant's rules. */
 export function createStageDirector({ complete, profile = resolveBrandProfile({}) }) {
   return Object.freeze({
-    async stage({ frame, concept, artDirection, facts, hints = [], headlineCheck = null, packshotLitSide = null }) {
+    async stage({ frame, concept, artDirection, facts, hints = [], headlineCheck = null, packshotLitSide = null, packshotCameraHeight = null }) {
       let selection = null;
       const { value, meta } = await askAndNormalize({
-        complete, instruction: buildStageInstruction({ frame, concept, artDirection, facts, hints, profile, packshotLitSide }), stage: 'STAGE', spec: STAGE_SPEC,
+        complete, instruction: buildStageInstruction({ frame, concept, artDirection, facts, hints, profile, packshotLitSide, packshotCameraHeight }), stage: 'STAGE', spec: STAGE_SPEC,
         normalize: (raw) => normalizeStage(raw, { concept, personalisation_offered: Boolean(facts.personalisation_offered), profile, headlineCheck, packshot_lit_side: packshotLitSide, onHeadline: (s) => { selection = s; } }),
       });
       return { stage: value, meta: { ...meta, headline_selection: selection } };
