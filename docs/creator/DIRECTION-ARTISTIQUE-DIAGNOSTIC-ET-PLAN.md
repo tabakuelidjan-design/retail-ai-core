@@ -1,6 +1,6 @@
 # Nordla Créateur — direction artistique : plan unique à quatre changements (2026-11-06)
 
-Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne (validé le 2026-11-06, commit `ed506add`). C2 est commité (`6cd1ef35`, `894990c6`). C3 est implémenté et vérifié HORS LIGNE (non commité, à valider). C4 reste au plan, rien n'en est codé. Le choix entre D1 et D3 reste ouvert. Aucune génération d'image, aucun rejeu, aucun appel payant. Plafond 0,60 € inchangé.**
+Statut : **PLAN FUSIONNÉ (phase B). C1 est CLÔTURÉ hors ligne (validé le 2026-11-06, commit `ed506add`). C2 est commité (`6cd1ef35`, `894990c6`). C3 est commité (`b4aeac95`, `1a9c35ad`). C4 est commité (travail de revue hors ligne, validé). Le choix entre D1 et D3 reste ouvert. Aucune génération d'image, aucun rejeu, aucun appel payant. Plafond 0,60 € inchangé.**
 
 ## 0. Ce que ce document remplace
 Les neuf modifications M1-M9 du plan `56a897f2` sont regroupées en **quatre changements**. Deux sont **différées** et une est **remplacée**.
@@ -228,7 +228,7 @@ La sortie est un **recadrage** : zone de contact agrandie trois fois et image co
 5. L'appui n'est jamais « confirmé » sur les salles archivées de la Remax ; le contrôle d'appui ne bloque qu'une dégradation, il n'exige pas la confirmation.
 6. Un déplacement ne change pas le texte de la demande : la phrase d'appui décrit le créneau de STAGE, pas la position déplacée.
 
-### C4 — Revue artistique manuelle
+### C4 — Revue artistique manuelle (FAIT hors ligne, validé)
 
 **Pièces de revue** (aucun classement automatique) : (1) le composite **sans titre** (aujourd'hui `decor_r0.png` n'est que la salle vide : il faut sauvegarder produit + décor avant la mise en page) ; (2) le contact, le câble et les contours à taille réelle puis à 300 % ; (3) l'image finale avec titre.
 
@@ -251,6 +251,53 @@ La sortie est un **recadrage** : zone de contact agrandie trois fois et image co
 | Promesse non étayée | Titre et faits (jamais l'image) |
 
 - **A4.1** Les trois pièces sont produites pour chaque rendu ; chaque refus nomme l'étape ; le verdict est consigné comme jugement manuel, **séparément** pour l'impact visuel et pour la décision de publication.
+
+**Résultats C4 hors ligne** :
+
+| Élément | Réalisé |
+|---|---|
+| **Composite sans titre** | `compose_stage.py` sauvegarde `<image>.notitle.png` **avant** les voiles de texte et les glyphes (produit authentique, décor, ombre, couches) ; le rapport du compositeur donne aussi la boîte du produit (`placement`). Test : même taille, plus de 2 000 pixels différents avec le titre, pixels du produit identiques avec et sans titre. |
+| **Pack de revue** | `src/creative-autonomy/review-pack.js` : quatre pièces (`1-sans-titre.png` ; `2-appui-100.png` et `3-appui-300.png`, recadrage du pied, de la ligne de contact (trait cyan) et du câble jusqu'à sa pointe ; `4-avec-titre.png`), `revue.json`, `revue.html`. `run.js` le construit à côté de chaque proposition (`proposition.review`), **facultatif** : un échec est consigné (`REVIEW_PACK_NOT_BUILT`), il n'arrête pas le run. |
+| **Ancrage et contact, deux blocs** | Bloc 1 « ancrage du boîtier » : mesuré sur le **produit** (ligne de contact, largeur du pied, mesure sur le corps, câble pendant et visible dans le cadre). Bloc 2 « contact avec le décor » : mesuré sur le **décor sans produit** ; « Contact confirmé » ou « **À vérifier par le propriétaire** » avec ce qui manque, en français. Un support décrit n'est jamais « vérifié » (`verified_in_image` = résultat de la mesure). |
+| **Action utile si le contact est ambigu** | Une action par cause (pas de bord net au contact ; câble qui pend sur un sol uni ; pas de ligne mur/sol), plus la comparaison à l'œil de la lumière, non mesurée automatiquement. Chaque action nomme l'étape à reprendre (STAGE, support, ou autre variante). |
+| **Ordre de jugement** | (1) sans titre : idée, hiérarchie ; (2) à taille réelle : appui, lumière, contours (pièce 1 à 100 % + recadrages 100 % et 300 %) ; (3) avec titre : promesse étayée. Chaque étape a ses questions. |
+| **Défaut → étape à reprendre** | Les 8 lignes du tableau ci-dessus, dans la page du propriétaire, avec l'étape où le défaut se voit. |
+| **Verdicts** | Deux enregistrements **séparés et vides** (`impact_visuel`, `decision_publication`) : rien dans le pipeline ne les remplit ; aucun classement automatique (`automatic_ranking: false`). |
+
+**Vérification sur une proposition archivée** (`scripts/creative-autonomy/replay-review-pack.mjs`, run `cr-f7d2922f5d04`, stage et décor archivés, géométrie C2 recalculée, compositeur local) : 0 défaut technique, écart de fidélité 0 ; ancrage **posé sur la ligne prévue** (y = 1134, pied 323 px, câble 110 px, pointe à y = 1244 dans le cadre) ; contact **« À vérifier par le propriétaire »** (`HANGING_PART_ON_A_PLANE` : le câble pend sur un sol uni). Ce que la revue montre : la base du boîtier, vue de trois quarts, descend sous la ligne de contact ; la pointe du câble flotte au-dessus du sol sans ombre. La promesse archivée « 4 appareils. Une seule batterie. » n'est **pas étayée** par les faits (« 2 câbles intégrés + 2 ports ») : défaut « promesse non étayée », étape à reprendre : titre et faits.
+
+**Deux défauts trouvés pendant C4, corrigés** :
+1. **Fausse confirmation du contact** dans ma première version du pack : le point de contact était passé sans l'ancrage (`anchored`, `drop_px`), donc le câble pendant était ignoré et le sol était « confirmé ». Cas de reproduction : la proposition archivée ci-dessus (confirmé à tort, puis « À vérifier » après correction) ; test `uncertain contact (cable hanging on a plain floor)`.
+2. **L'ancrage de C2 n'arrivait pas à la méta du décor dans un vrai run** : la méta normalisée par le contrôle de scène ne portait ni `contact_front` ni `body_anchor` (le code de C3 qui les décale n'y trouvait rien). Correctif minimal dans `scene-engine.js` : après le choix de la variante, copier la géométrie de la plaque dans la méta du décor, décalée du déplacement retenu. Test : le scénario `ENVIRONMENT FIRST end to end` vérifie que le pack mesure l'ancrage et le contact (ni l'un ni l'autre « non mesuré »).
+
+**Critères d'acceptation C4 et critères reportés de C2 couverts, et ce qui reste à tester :**
+
+| Critère | État |
+|---|---|
+| A4.1 pièces produites pour chaque rendu | **Couvert hors ligne** (scénario bout en bout et rejeu archivé) ; non testé sur un rendu réel. |
+| A4.1 jugements manuels séparés | **Structure couverte** (deux enregistrements vides, page avec deux cases) ; l'enregistrement d'un verdict (formulaire, stockage) n'existe pas. |
+| A4.1 chaque refus nomme l'étape | **Couvert pour les défauts relevés à la revue** (tableau). **Reste à faire :** relier les codes de refus automatiques du run (`PARASITE_OBJECT_NEAR_PRODUCT`, `PRODUCT_ZONE_NOT_EMPTY`, défauts du compositeur) à l'étape à reprendre dans le rapport. |
+| A2.4 / A2.5 statut « À vérifier » et recadrage (reportés de C2) | **Couverts** : statut, recadrage 100 % et 300 %, action utile. |
+| A2.6 `NEEDS_BETTER_PHOTO` | **Non fait** : le statut « autre photo » et la vue demandée ne sont pas branchés. |
+| Lumière compatible du décor (mesure) | **Non mesurée** : signalée comme comparaison à l'œil. |
+| Qualité visuelle réelle (impact, halo, teinte) | **Non testable hors ligne** : jugement du propriétaire sur un vrai rendu, après autorisation séparée. |
+| Écran client du Créateur | **Non branché** : le pack est une page autonome à côté de la proposition ; l'écran du Créateur ne l'affiche pas. |
+
+**Éléments encore absents de l'écran client du Créateur** (le pack C4 existe côté pipeline ; l'écran ne montre que `result.results[i].image`) :
+1. Le composite **sans titre** et les recadrages du pied à 100 % et 300 % (pièces 1 à 3) ne sont ni listés ni servis (pas de route d'image pour `revue/`).
+2. Les **deux blocs** « ancrage du boîtier » et « contact avec le décor », le statut « À vérifier par le propriétaire » et l'**action utile** n'y sont pas affichés.
+3. L'ordre de jugement en trois étapes (sans titre, taille réelle, avec titre) et le tableau **défaut → étape à reprendre** n'y figurent pas.
+4. Les **deux verdicts séparés** (impact visuel ; décision de publication) n'y sont ni saisissables ni enregistrés : l'écran n'a que la décision accepter / refuser / réviser.
+5. Le statut `NEEDS_BETTER_PHOTO` (« autre photo », vue demandée) n'est pas branché.
+6. Les codes de refus automatiques du run (`PARASITE_OBJECT_NEAR_PRODUCT`, `PRODUCT_ZONE_NOT_EMPTY`, défauts du compositeur) ne nomment pas encore l'étape à reprendre.
+
+**Critères d'ouverture qui restent à satisfaire** (avant un rendu réel ; C1 à C4 sont validés hors ligne) :
+- **O1** Le propriétaire choisit la direction (D1 ou D3). Décision séparée, non prise.
+- **O2** Autorisation **séparée** d'**un** rendu réel, avec le coût maximal recalculé sous le plafond de 0,60 € (porte dure : le pire cas prouvé tient sous le plafond). Non donnée.
+- **O3** Les deux autorisations médias de la photo (production de la scène ; contrôle visuel) et le journal de dépense (limite par tentative et par mois). Non données pour cet essai.
+- **O4** Une promesse (titre) **étayée par les faits vérifiés** du produit, relus dans Shopify en lecture seule le 2026-11-07 : 20 000 mAh, jusqu'à 45 W, deux câbles intégrés, trois sorties, affichage numérique, 49,00 €.
+- **O5** La décision de réussite porte sur **l'image obtenue**, jugée à la main dans l'ordre de la revue (sans titre, taille réelle, avec titre). Aucun critère automatique ne vaut réussite.
+- **O6** Non bloquants pour ouvrir un rendu, mais à faire avant d'exposer le pack aux clients : les points 1 à 6 ci-dessus.
 
 ---
 
@@ -318,5 +365,5 @@ M2 et M3 ; `INFINITE_LIGHT` et `FULL_FIELD` (B3, B4) ; reformulation de `what_we
 1. **C1 : fait hors ligne** (reste à valider par le propriétaire).
 2. **C2 : fait hors ligne** (à valider) ; reste à brancher `SUPPORT_UNCONFIRMED` et `NEEDS_BETTER_PHOTO` dans le rapport de run (avec les pièces de C4).
 3. **C3 : fait hors ligne** (à valider ; non commité) : emprise, plus de score, contrôles de déplacement, deux tests `ENVIRONMENT FIRST` remis d'accord, rejeu des décors archivés.
-4. **C4** (pièces de revue).
+4. **C4 : fait hors ligne** (validé ; commité) : pièces de revue, statut « À vérifier », étape à reprendre ; reste le branchement de `NEEDS_BETTER_PHOTO`, des codes de refus et de l'écran du Créateur.
 5. Revue manuelle des requêtes, **choix de la direction par le propriétaire**, puis demande d'autorisation d'**un** rendu, avec le coût recalculé.
