@@ -361,6 +361,17 @@ Une seconde modification avait été faite sur `creative-autonomy-forbidden-word
 ## 8. Différé
 M2 et M3 ; `INFINITE_LIGHT` et `FULL_FIELD` (B3, B4) ; reformulation de `what_we_show` (B5, M1) ; reformulation « plutôt que brillance » (B6, fichier du propriétaire) ; test de la teinte de la plaque (B7) ; transmission des `props` (le décor passe par `narrative_elements`) ; exception pour un appareil secondaire ; détection de teintes interdites et de feuillage dans les pixels ; généralisation gourde et coffret ; rendu réel (autorisation séparée) ; correction de la fiche Shopify.
 
+### 8 bis. Travaux différés après l'essai Remax D3 (2026-11-07, essai refusé ; retouches arrêtées par le propriétaire)
+Essai réel : plan `trial-6df9fa3002df7191`, 0,084 €, image refusée (produit devant le banc, câble suspendu). Référence conservée : `~/nordla-trials/remax/support-montage/REFERENCE-VERSION-3/` (montage local, version 3, avec ses limites). **Rien de ce qui suit n'est codé**, sauf la phrase de zone réservée (premier point, non commité).
+1. **Phrase de zone réservée selon le support** : faite (`scene-engine.js`, test `creator-c1-stage-transmission`) ; non commitée.
+2. **Recalage** : critère du bord de support (marche plate, longue et droite, au-dessus d'une face unie qui finit sur une seconde marche), vraie pointe basse du corps (la règle de largeur se trompait d'environ 30 px), pose derrière le bord, refus `SUPPORT_NOT_DRAWN` / `PRODUCT_DOES_NOT_FIT`. Le sol ne change pas. Validé sur **une** archive seulement.
+3. **Ombres** depuis la silhouette (contact + portée sur le dessus, ombre du câble sur la face), bornées aux bandes mesurées ; repli sur l'ellipse actuelle.
+4. **Harmonisation de la lumière** : réglage borné, désactivé par défaut (`lightMatch: OFF | PROPOSE`), coefficients **calculés** par produit et décor (0,90/0,75 est propre à cet essai), preuve de fidélité en deux volets (source conservée ; pixels harmonisés avec bornes d'identité), choix du propriétaire pour chaque rendu.
+5. **Enregistrement « direction validée »** (saute IDEATE et SELECT ; ART_DIRECT et STAGE refaits sous les mêmes gardes plus une vérification de l'univers décidé) ; le parcours libre reste inchangé sans lui.
+6. **Détourage de la Remax** : restaurer l'alpha des pixels non blancs enclos (14 073 px, voir `PROPOSITION-QWEN-PLEINS-POUVOIRS.md` section 11) : préalable à tout rendu qui montre le produit sur un fond non blanc.
+Ordre proposé : 6 et 2 d'abord, puis 3, puis 4 ; 5 selon la décision du propriétaire.
+7. **Essai B0 « Qwen pleins pouvoirs » exécuté le 2026-11-07** (plan `b0-95e42b927af47943`, 0,07151 €) : bilan, pose, limites et ce qui manque pour le parcours normal dans `PROPOSITION-QWEN-PLEINS-POUVOIRS.md` sections 12 et 13. Le détourage de la Remax (point 6) a été corrigé hors pipeline et reste à intégrer à l'examen.
+
 ## 9. Ordre de mise en œuvre (après validation, rien avant)
 1. **C1 : fait hors ligne** (reste à valider par le propriétaire).
 2. **C2 : fait hors ligne** (à valider) ; reste à brancher `SUPPORT_UNCONFIRMED` et `NEEDS_BETTER_PHOTO` dans le rapport de run (avec les pièces de C4).
