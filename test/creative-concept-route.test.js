@@ -34,6 +34,10 @@ test('a product word only triggers a verification of the ACTION: moving a cable 
   assert.equal(state('Two cables stretched across the floor'), 'INCOMPATIBLE');
   assert.equal(state('Un second appareil branché à côté, qui se recharge'), 'INCOMPATIBLE');
   assert.equal(state('La lumière entoure le produit comme un halo'), 'INCOMPATIBLE');
+  // a NEGATED action asks nothing (real run 2026-11-08): "without a cable to unfold" is not a cable to unfold
+  assert.equal(state('Posée sur une surface lisse, elle apparaît comme un objet complet, sans câble à déplier ni accessoire à chercher'), 'VERIFY');
+  assert.equal(state('Two cables, never stretched, as photographed'), 'VERIFY');
+  assert.equal(state('Deux câbles à déplier sur la surface'), 'INCOMPATIBLE', 'the same verb, not negated, is still an action');
   // a word is present, no incompatible action: VERIFY, never a condemnation
   assert.equal(state('Une recharge sans câbles à chercher, dans la lumière rasante d\'une halle de béton'), 'VERIFY');
   assert.equal(state('The battery is the quiet fixed point of a hall of raw concrete'), 'VERIFY');

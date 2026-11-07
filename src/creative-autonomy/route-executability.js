@@ -35,11 +35,18 @@ const CONTACT = word(['encadr[\\p{L}]*', 'entour[\\p{L}]*', 'enveloppe[\\p{L}]*'
 const CLAUSES = /(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s/;
 const clip = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+// An action that is NEGATED just before it asks nothing (real run 2026-11-08: "sans câble à déplier ni accessoire à chercher" was refused as if it asked to unfold a cable): only an action that is not negated counts.
+const NEGATION = word(['sans', 'pas', 'jamais', 'aucun', 'aucune', 'without', 'never', 'no', 'not', 'ni', 'non']);
+function asked(clause, actionRe) {
+  const g = new RegExp(actionRe.source, 'giu'); let m;
+  while ((m = g.exec(clause))) { if (!NEGATION.test(clause.slice(Math.max(0, m.index - 40), m.index))) return true; }
+  return false;
+}
 /** The action a clause asks of the product, or of what is placed with it. null when the clause asks none. */
 function actionOf(clause) {
-  if (CABLE.test(clause) && (PART_ACTION.test(clause) || V_SHAPE.test(clause))) return ROUTE_RULES.PART_ACTION;
+  if (CABLE.test(clause) && (asked(clause, PART_ACTION) || V_SHAPE.test(clause))) return ROUTE_RULES.PART_ACTION;
   if (SECOND_PRODUCT.test(clause)) return ROUTE_RULES.EXTRA_DEVICE;
-  if (DEVICE.test(clause) && DEVICE_PRESENCE.test(clause)) return ROUTE_RULES.EXTRA_DEVICE;
+  if (DEVICE.test(clause) && asked(clause, DEVICE_PRESENCE)) return ROUTE_RULES.EXTRA_DEVICE;
   if (PRODUCT_BODY.test(clause) && CONTACT.test(clause)) return ROUTE_RULES.CONTACT;
   return null;
 }
