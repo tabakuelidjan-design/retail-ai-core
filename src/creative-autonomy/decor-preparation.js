@@ -83,3 +83,35 @@ export function guardEditAgainstPrepared(edit, prepared) {
     return edit(args);
   };
 }
+
+/**
+ * RESUME FROM WHERE A RUN STOPPED (2026-11-08). The work is kept in the run's folder (brain-calls + trace). The answers of every chain of calls that COMPLETED (a step, and its repair when it needed one) are served again, byte for byte,
+ * and the first chain that failed, and everything after it, goes to the live provider: nothing that was bought is bought again, the run restarts exactly at the step named in reprise.json.
+ * An instruction that differs from the archived one (the code changed an instruction) is refused (REPLAY_DIVERGED), never served.
+ * @param {string} runDir  the run's folder (<out>/<product>: trace.json and brain-calls/)
+ * @param {(instruction) => Promise} live  the live text port, used after the archived chains
+ */
+export function createResumeTextPort(runDir, live) {
+  const trace = JSON.parse(readFileSync(join(runDir, 'trace.json'), 'utf8')).trace ?? [];
+  const dir = join(runDir, 'brain-calls');
+  const chainOf = (tag) => { const m = /^\d+-(.+?)(?:-(cnc_[0-9a-f]+))?$/.exec(tag); return `${m[1].replace(/_REPAIR$/, '')}|${m[2] ?? ''}`; };
+  const completed = new Map();
+  for (const e of trace) if (e.step) completed.set(`${String(e.step).replace(/_REPAIR$/, '')}|${e.concept_id ?? ''}`, e.outcome !== 'ERROR');
+  const tags = readdirSync(dir).filter((f) => f.endsWith('.request.json')).map((f) => f.replace('.request.json', '')).sort();
+  const served = [];
+  for (const tag of tags) { if (!completed.get(chainOf(tag))) break; served.push({ tag, request: JSON.parse(readFileSync(join(dir, `${tag}.request.json`), 'utf8')), text: readFileSync(join(dir, `${tag}.response.txt`), 'utf8') }); }
+  let i = 0; let liveCalls = 0;
+  return {
+    digest: sha(served.map((s) => `${s.tag}${JSON.stringify(s.request)}${s.text}`).join('|')),
+    archived_calls: served.length, archived_tags: served.map((s) => s.tag),
+    counts: () => ({ served: i, live: liveCalls }),
+    async text(instruction) {
+      if (i < served.length) {
+        const e = served[i];
+        if (instruction.system !== e.request.system || instruction.user !== e.request.user) throw Object.assign(new Error(`${REPLAY_DIVERGED}: call ${i + 1} (${e.tag}) differs from the archived one: the run cannot resume from this folder with the current code`), { code: REPLAY_DIVERGED });
+        i += 1; return { text: e.text, model: 'RESUMED_FROM_ARCHIVED_ANSWERS', request_id: null, cost_eur: 0 };
+      }
+      liveCalls += 1; return live(instruction);
+    },
+  };
+}

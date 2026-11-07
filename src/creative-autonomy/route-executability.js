@@ -47,7 +47,7 @@ function actionOf(clause) {
   if (CABLE.test(clause) && (asked(clause, PART_ACTION) || V_SHAPE.test(clause))) return ROUTE_RULES.PART_ACTION;
   if (asked(clause, SECOND_PRODUCT)) return ROUTE_RULES.EXTRA_DEVICE;
   if (DEVICE.test(clause) && asked(clause, DEVICE_PRESENCE)) return ROUTE_RULES.EXTRA_DEVICE;
-  if (PRODUCT_BODY.test(clause) && asked(clause, CONTACT)) return ROUTE_RULES.CONTACT;
+  // CONTACT (something touches, surrounds or reflects the product) is NOT a violation of the idea: the clause is only to verify (real run 2026-11-08: "the wet surface reflecting ambient daylight, not the product" was refused). The selector judges it, with the clause quoted.
   return null;
 }
 

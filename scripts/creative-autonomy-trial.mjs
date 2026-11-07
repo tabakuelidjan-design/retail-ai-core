@@ -33,7 +33,7 @@ import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { takeLiveCallLock } from '../src/marketing-creative/alibaba/live-call-lock.js';
 import { buildConceptCriticInstruction } from '../src/creative-brain/concept-critic.js';
 import { createSceneEngine, SCENE_PURPOSE, SCENE_DEFAULTS } from '../src/creative-autonomy/scene-engine.js';
-import { createPrepareEngines, writePrepared, findDecorRequest, createReplayTextPort, guardEditAgainstPrepared, PREPARED_CODE } from '../src/creative-autonomy/decor-preparation.js';
+import { createPrepareEngines, writePrepared, findDecorRequest, createReplayTextPort, createResumeTextPort, guardEditAgainstPrepared, PREPARED_CODE } from '../src/creative-autonomy/decor-preparation.js';
 import { fileURLToPath as toPath } from 'node:url';
 import { assessScopedExternalMediaUse } from '../src/marketing-creative/alibaba/scoped-media-authorization.js';
 import { FileOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
@@ -67,6 +67,9 @@ if (replayDir && (!scene || productVisible)) throw new Error('--replay needs --s
 // --resume-advice <file>: the advice of SELECT kept by a previous round that stopped (reprise.json / selection-verdict.json: resume_advice); IDEATE starts from it. Bound in the plan id.
 const resumeFile = arg('resume-advice');
 const RESUME_ADVICE = resumeFile ? (JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).resume_advice ?? JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).next_step?.input?.resumeAdvice ?? []) : [];
+// --resume-from <folder of a run that stopped> (with --prepare): the answers of every chain of calls that COMPLETED are served again (no text call, nothing bought twice) and the run restarts at the step that failed, live. Bound in the plan id.
+const resumeDir = arg('resume-from');
+if (resumeDir && (!prepare || replayDir)) throw new Error('--resume-from needs --prepare and excludes --replay');
 const PREPARED = replayDir ? JSON.parse(readFileSync(join(resolve(replayDir), 'prepared.json'), 'utf8')) : null;
 const outDir = resolve(arg('out', mkdtempSync(join(tmpdir(), 'nordla-trial-'))));
 const productKey = arg('product', 'gourde-noire');
@@ -90,6 +93,8 @@ if (!ideation && (!photoPath || !existsSync(photoPath))) throw new Error('--phot
 const P = { key: productKey, ...CATALOG[productKey], snap: snap(CATALOG[productKey].snap) };
 // wordings the owner has not confirmed (the product sheet's held_wordings: a contradicting or unverified fact): excluded from the announcements
 const HELD_WORDINGS = (() => { try { return JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/product-sheets/${productKey}.json`, import.meta.url), 'utf8')).held_wordings ?? []; } catch { return []; } })();
+// the answers that will be served again (computed offline from the run's own folder), with a port that refuses to go live: only their digest and count go into the plan
+const RESUME_PLAN = resumeDir ? createResumeTextPort(join(resolve(resumeDir), productKey), async () => { throw new Error('plan only'); }) : null;
 const photoBytes = ideation ? null : readFileSync(photoPath);
 const photoSha = ideation ? null : createHash('sha256').update(photoBytes).digest('hex');
 
@@ -183,7 +188,7 @@ const registryOverride = process.env.NORDLA_ATTEMPT_REGISTRY || null;
 const userHome = (() => { try { return userInfo().homedir || homedir(); } catch { return homedir(); } })();
 const registryDir = resolve(registryOverride || join(userHome, '.nordla', 'attempt-locks'));
 const limits = {
-  ...limits0, ...(prepare ? { prepare_only: true } : {}), ...(RESUME_ADVICE.length ? { resume_advice_sha256: createHash('sha256').update(JSON.stringify(RESUME_ADVICE)).digest('hex') } : {}), ...(HELD_WORDINGS.length ? { held_wordings: HELD_WORDINGS } : {}), ...(PREPARED ? { replay: { prepared_plan_id: PREPARED.prepared_plan_id, final_prompt_sha256: PREPARED.final_prompt_sha256, negative_sha256: PREPARED.negative_sha256, answers_sha256: PREPARED.answers_sha256, text_calls: PREPARED.text_calls.length } } : {}), code_sha256: CODE.code_sha256,
+  ...limits0, ...(prepare ? { prepare_only: true } : {}), ...(RESUME_PLAN ? { resume_from: { archived_calls: RESUME_PLAN.archived_calls, answers_sha256: RESUME_PLAN.digest, restarts_after: RESUME_PLAN.archived_tags.at(-1) ?? null } } : {}), ...(RESUME_ADVICE.length ? { resume_advice_sha256: createHash('sha256').update(JSON.stringify(RESUME_ADVICE)).digest('hex') } : {}), ...(HELD_WORDINGS.length ? { held_wordings: HELD_WORDINGS } : {}), ...(PREPARED ? { replay: { prepared_plan_id: PREPARED.prepared_plan_id, final_prompt_sha256: PREPARED.final_prompt_sha256, negative_sha256: PREPARED.negative_sha256, answers_sha256: PREPARED.answers_sha256, text_calls: PREPARED.text_calls.length } } : {}), code_sha256: CODE.code_sha256,
   attempt_registry: registryOverride ? `OVERRIDE:${createHash('sha256').update(registryDir).digest('hex').slice(0, 16)}` : 'DEFAULT_USER_HOME',
   runtime_injections: runtimeInjections(), // --import / --require / NODE_OPTIONS: none in a real run
 };
@@ -379,7 +384,7 @@ const budget = new SpendGuard({ maxSpendEur: ceiling, maxImages: scene ? SCENE_I
 const ports0 = (ideation || prepare)
   ? { ...connectProviders({ env: { ...env, NORDLA_MEDIA_AUTHORIZATION_FILE: '' }, journal, budget, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: 0 }), visionFor: null }
   : connectProviders({ env, journal, budget, sourcePhotoBytes: photoBytes, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: limits.max_vision_calls_per_product });
-const ports = PREPARED ? { ...ports0, text: createReplayTextPort(resolve(replayDir)).text, state: { ...(ports0.state ?? {}), text: 'TEST_DOUBLE' } } : ports0; // REPLAY: archived REAL answers served by a port (labelled TEST_DOUBLE in the trace: no provider is called for text)
+const ports = RESUME_PLAN ? { ...ports0, text: createResumeTextPort(join(resolve(resumeDir), productKey), ports0.text).text } : PREPARED ? { ...ports0, text: createReplayTextPort(resolve(replayDir)).text, state: { ...(ports0.state ?? {}), text: 'TEST_DOUBLE' } } : ports0; // REPLAY: archived REAL answers served by a port (labelled TEST_DOUBLE in the trace: no provider is called for text)
 const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TRIAL_LIMITS.render.samples });
 const engines = prepare
   ? createPrepareEngines({ local, profile: HABB, variants: SCENE_TRIAL.image.variants, python: defaultPython(env), scriptsDir: toPath(new URL('./creative-autonomy', import.meta.url)) })
