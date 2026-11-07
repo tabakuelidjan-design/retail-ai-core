@@ -70,7 +70,7 @@ test('the declared dependencies cover every third-party import of the engine scr
   const declared = new Set(readFileSync(join(ROOT, 'requirements-creator.txt'), 'utf8').split(/\r?\n/).filter((l) => /^[A-Za-z]/.test(l)).map((l) => l.split('==')[0].toLowerCase()));
   for (const name of ['numpy', 'pillow', 'scipy']) assert.ok(declared.has(name), `${name} is declared`);
   assert.ok(readFileSync(join(ROOT, 'requirements-creator.txt'), 'utf8').split(/\r?\n/).filter((l) => /^[A-Za-z]/.test(l)).every((l) => /==\d+\.\d+/.test(l)), 'every dependency is pinned');
-  const STDLIB = new Set(['json', 'sys', 'os', 'glob', 'math', 'functools', 'pathlib']); const PKG = { numpy: 'numpy', PIL: 'pillow', scipy: 'scipy' };
+  const STDLIB = new Set(['json', 'sys', 'os', 'glob', 'math', 'functools', 'pathlib', 'hashlib', 'shutil']); /* hashlib (make_b0_frame.py) and shutil (restore_pair.py) are standard library: the B0 commits left this check red */ const PKG = { numpy: 'numpy', PIL: 'pillow', scipy: 'scipy' };
   const LOCAL = new Set(['scene_plate', 'body_anchor']); const BLENDER_ONLY = new Set(['bpy', 'mathutils', 'bpy_extras', 'bmesh']);
   const dir = join(ROOT, 'scripts/creative-autonomy');
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.py'))) {

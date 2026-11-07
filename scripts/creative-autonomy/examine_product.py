@@ -136,7 +136,8 @@ rowsum = lambda lo, hi: cs[np.clip(hi, 0, Hh), np.arange(Ww)[None, :]] - cs[np.c
 Y = np.arange(Hh)[:, None] * np.ones((1, Ww), int)
 dark_above = rowsum(Y - 14, Y) > 0
 dark_below = rowsum(Y + 1, Y + 40) > 0
-cand &= ~(cand & (lum0 > 110) & dark_above & ~dark_below)
+if dark_obj:  # ROOT CAUSE of the Remax cut-out defect (2026-11-07): on a LIGHT product this rule removed every pale pixel under a dark print, port or lettering (14,073 pixels: the strips under "45W", "REMAX", the ring text, the ports); it exists for the floor reflection of a DARK product only
+    cand &= ~(cand & (lum0 > 110) & dark_above & ~dark_below)
 cand = ndi.binary_opening(cand, structure=np.ones((3, 3), bool))  # a grey sliver of cast shadow or reflection is thinner than 3 px; cable, connector and clip are not
 lab2, n2 = ndi.label(cand)
 sz2 = ndi.sum(cand, lab2, range(1, n2 + 1))
@@ -228,11 +229,20 @@ if body_bottom is not None:
 if ground is None:  # pale body: the dark-pixel rule never fires; the width rule finds where the BODY ends when a part hangs below it (a cable)
     from body_anchor import hanging_contact
     ground = hanging_contact(a[by0:by1 + 1, bx0:bx1 + 1])
+lum_op = lum[opaque] / 255.0
+l_mean = float(lum_op.mean()); l_p10, l_p90 = [float(np.percentile(lum_op, q)) for q in (10, 90)]
+tonal_class = 'CLAIR' if l_mean >= 0.62 else ('SOMBRE' if l_mean <= 0.32 else 'MOYEN')
+cx = (bx0 + bx1 + 1) / 2
+left_m, right_m = opaque & (xx < cx) & (xx >= bx0), opaque & (xx >= cx) & (xx <= bx1)
+ml, mr = float(lum[left_m].mean()) / 255.0, float(lum[right_m].mean()) / 255.0
+lit_lr = (ml - mr) / (ml + mr + 1e-6); lit_side = None if abs(lit_lr) <= 0.05 else ('LEFT' if lit_lr > 0 else 'RIGHT')  # 0.05 = PACKSHOT_LIT_THRESHOLD
 report.update({
     'status': 'CUT_OUT',
     'bbox': {'x': bx0, 'y': by0, 'w': bx1 - bx0 + 1, 'h': by1 - by0 + 1},
     'aspect_w_over_h': round((bx1 - bx0 + 1) / (by1 - by0 + 1), 4),
     'is_dark_object': bool(is_dark),
+    # facts MEASURED on the opaque product (lot A, 2026-11-07), for the art director and the review: tonality, and the side the photo is lit from (the formula of packshot-light.js: left half against right half)
+    'tonal_class': tonal_class, 'luminance': {'mean': round(l_mean, 3), 'p10': round(l_p10, 3), 'p90': round(l_p90, 3)}, 'lit_side': {'lr': round(lit_lr, 4), 'side': lit_side},
     # where the BODY meets the floor (not where a hanging cable ends): the contact shadow is anchored there, as fractions of the cut-out box
     'ground_contact': ground,
     'translucent_share': round(float(((a > 0.05) & (a < 0.95)).sum() / max(1, (a > 0.05).sum())), 4),

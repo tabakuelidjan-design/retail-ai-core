@@ -55,7 +55,7 @@ test('nothing is ranked or accepted: the verdicts are manual, separate and EMPTY
   assert.equal(p.automatic_ranking, false);
   assert.deepEqual(Object.keys(p.verdicts).filter((k) => k !== 'rule'), ['impact_visuel', 'decision_publication']);
   assert.equal(p.verdicts.impact_visuel.jugement, null); assert.equal(p.verdicts.decision_publication.decision, null);
-  assert.equal(DEFECT_STEPS.length, 8); const ids = new Set(REVIEW_STEPS.map((s) => s.id));
+  assert.equal(DEFECT_STEPS.length, 9); /* 8 + the readability row (lot A, 2026-11-07) */ const ids = new Set(REVIEW_STEPS.map((s) => s.id));
   for (const d of DEFECT_STEPS) { assert.ok(ids.has(d.step), d.defect); assert.ok(d.redo.length > 10); }
   assert.deepEqual(REVIEW_STEPS.map((s) => s.id), ['SANS_TITRE', 'TAILLE_REELLE', 'AVEC_TITRE'], 'the order of judgement: without title, at full size, then with the title');
 });

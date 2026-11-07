@@ -23,10 +23,28 @@ export const DEFECT_STEPS = Object.freeze([
   { defect: 'Produit flottant, base sans appui', redo: 'Contact (ancrage sur le corps) ou compositing ; si le contact est « À vérifier », voir l\'action proposée', step: 'TAILLE_REELLE' },
   { defect: 'Lumière ou ombre incohérentes', redo: 'STAGE (côté de la lumière principale), puis nouvelle génération', step: 'TAILLE_REELLE' },
   { defect: 'Halo ou contour', redo: 'Compositing (masque de découpe)', step: 'TAILLE_REELLE' },
+  { defect: 'Contour du produit qui se fond dans le décor (lisibilité)', redo: 'STAGE (décor, valeur ou teinte du fond, lumière de bord) ; jamais un fond imposé', step: 'TAILLE_REELLE' },
   { defect: 'Teinte interdite ou objet parasite hors emprise', redo: 'Génération (termes négatifs, autre variante)', step: 'TAILLE_REELLE' },
   { defect: 'Texte sur le produit', redo: 'Mise en page (zone de titre) ou déplacement du produit', step: 'AVEC_TITRE' },
   { defect: 'Promesse non étayée', redo: 'Titre et faits (jamais l\'image)', step: 'AVEC_TITRE' },
 ]);
+
+/**
+ * READABILITY OF THE PRODUCT OUTLINE (lot A, 2026-11-07). The measure comes from scripts/creative-autonomy/readability.py (CIELAB difference between the product's inner edge and the decor just outside it).
+ * It replaces any rule on the colour or value of the background: a bright or colourful decor is open, what is flagged is a stretch of outline whose value AND hue are those of its surroundings.
+ * It FLAGS for the owner ("À vérifier par le propriétaire"), it never rejects and never scores. Thresholds are PROVISIONAL (two real renders, a rough reference mask, synthetic scenes).
+ */
+export const READABILITY_ALERT = Object.freeze({ share_below: 0.5, median_below: 13, weak_above: 0.25, clear_dE: 15, weak_dE: 8 });
+export function readabilityFlag(measure) {
+  const g = measure?.['ensemble hors base'];
+  if (!g) return { status: 'Non mesurée', flagged: false, rejects: false, reasons: ['la lisibilité du contour n\'est pas mesurée pour ce rendu'] };
+  const reasons = [];
+  if (g.share_dE_ge_15 < READABILITY_ALERT.share_below) reasons.push(`seulement ${Math.round(g.share_dE_ge_15 * 100)} % du contour (hors base) se détache nettement du décor (seuil de signalement : ${Math.round(READABILITY_ALERT.share_below * 100)} %)`);
+  if (g.median_dE < READABILITY_ALERT.median_below) reasons.push(`écart médian ${g.median_dE} (seuil de signalement : ${READABILITY_ALERT.median_below})`);
+  if (g.share_dE_lt_8 > READABILITY_ALERT.weak_above) reasons.push(`${Math.round(g.share_dE_lt_8 * 100)} % du contour est presque invisible (seuil : ${Math.round(READABILITY_ALERT.weak_above * 100)} %)`);
+  const flagged = reasons.length > 0;
+  return { status: flagged ? OWNER_REVIEW_LABEL : 'Contour lisible (signal automatique)', flagged, rejects: false, reasons, sections: measure, action: flagged ? 'Regardez où le contour se fond dans le décor (la section « haut » de la mesure dit si c\'est le sommet) : reprenez STAGE (décor, valeur ou teinte du fond, lumière de bord) ; une lumière ou une couleur de fond peut convenir, ce qui compte est que le produit se détache.' : null };
+}
 
 /** What the owner can DO when the contact with the decor stays ambiguous (one line per missing code, in the order of usefulness). */
 const OWNER_ACTIONS = Object.freeze({
@@ -52,7 +70,7 @@ export function ownerActionsForContact(contact) {
  * @param {{ outDir: string, finalPath: string, noTitlePath: string, decorPath: string, plate: object, box: number[], canvas: number[], stage: object, concept?: object, facts?: object }} input
  *   plate = the decor's meta (contact_front, body_anchor, bottom_front), box = [x0, y0, w, h] from the compositor report.
  */
-export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, plate, box, canvas, stage, concept = null, facts = null }) {
+export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, plate, box, canvas, stage, concept = null, facts = null, readability = null }) {
   mkdirSync(outDir, { recursive: true });
   const [bx, by, bw, bh] = box; const boxObj = { x0: bx, y0: by, w: bw, h: bh }; const [W, H] = canvas;
   // the whole body_anchor travels with the point (anchored, drop_px, source): without it a hanging cable would be ignored and a floor contact falsely CONFIRMED
@@ -87,7 +105,7 @@ export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, pla
   const pack = {
     kind: 'REVIEW_PACK_C4', automatic_ranking: false, canvas: [W, H],
     pieces: { sans_titre: '1-sans-titre.png', appui_100: crop100 ? '2-appui-100.png' : null, appui_300: crop300 ? '3-appui-300.png' : null, avec_titre: '4-avec-titre.png' },
-    steps: REVIEW_STEPS, ancrage_boitier: anchoring, contact_decor: contactBlock, defect_to_step: DEFECT_STEPS,
+    steps: REVIEW_STEPS, ancrage_boitier: anchoring, contact_decor: contactBlock, lisibilite_contour: readabilityFlag(readability), defect_to_step: DEFECT_STEPS,
     promise: { headline: stage.headline ?? null, facts_lines: facts?.facts_lines ?? null, central_idea: concept?.central_idea ?? null },
     // two SEPARATE manual verdicts, left empty: nothing in the pipeline fills them
     verdicts: { impact_visuel: { jugement: null, par: null, le: null, defauts: [] }, decision_publication: { decision: null, par: null, le: null }, rule: 'jugement manuel ; l\'impact visuel et la décision de publication sont deux décisions séparées' },
@@ -120,6 +138,7 @@ ${a.contact_line_y ? `<p>Ligne de contact : <b>y = ${a.contact_line_y} px</b> ·
 <div class="fact"><span class="badge ${ok ? 'ok' : 'warn'}">${esc(c.label)}</span><h2 style="margin-top:8px">Contact avec le décor</h2><p class="muted">${esc(c.FACT)}</p>
 ${c.support_requested ? `<p>Support demandé : <b>${esc(c.support_requested)}</b> · vérifié dans l'image : <b>${c.verified_in_image ? 'oui' : 'non'}</b></p>` : ''}${(c.missing_fr ?? []).length ? li(c.missing_fr) : ''}<p class="muted">${esc(c.note ?? '')}</p></div></div>
 ${ok ? '' : `<p style="margin-top:12px"><b>Ce que vous pouvez faire :</b></p>${li(c.owner_actions)}`}</section>
+${p.lisibilite_contour ? `<section><h2>Lisibilité du contour du produit</h2><p><span class="badge ${p.lisibilite_contour.flagged ? 'warn' : 'ok'}">${esc(p.lisibilite_contour.status)}</span></p>${(p.lisibilite_contour.reasons ?? []).length ? li(p.lisibilite_contour.reasons) : ''}${p.lisibilite_contour.action ? `<p>${esc(p.lisibilite_contour.action)}</p>` : ''}<p class="muted">Signal automatique provisoire : il ne rejette jamais, le jugement est le vôtre.</p></section>` : ''}
 <section><h2>${esc(step(0).title)}</h2>${li(step(0).questions)}<div class="row">${img(p.pieces.sans_titre, 'Composite sans titre (produit authentique, décor, ombre ; aucun texte)')}</div></section>
 <section><h2>${esc(step(1).title)}</h2>${li(step(1).questions)}<div class="pair">${img(p.pieces.appui_100, 'Point d\'appui et câble, taille réelle (100 %) ; trait cyan = ligne de contact prévue', 'crop')}${img(p.pieces.appui_300, 'Même zone à 300 % (pixels durs) ; trait cyan = ligne de contact prévue', 'crop')}</div><p class="muted">La lumière et les contours se jugent aussi sur la pièce 1 affichée à 100 %.</p></section>
 <section><h2>${esc(step(2).title)}</h2>${li(step(2).questions)}<p>Promesse : <b>${esc(p.promise.headline)}</b>${p.promise.facts_lines ? ` — faits : ${esc(p.promise.facts_lines.join(' · '))}` : ''}</p><div class="row">${img(p.pieces.avec_titre, 'Image finale avec titre')}</div></section>
