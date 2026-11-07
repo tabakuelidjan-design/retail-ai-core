@@ -38,6 +38,9 @@ test('a product word only triggers a verification of the ACTION: moving a cable 
   assert.equal(state('Posée sur une surface lisse, elle apparaît comme un objet complet, sans câble à déplier ni accessoire à chercher'), 'VERIFY');
   assert.equal(state('Two cables, never stretched, as photographed'), 'VERIFY');
   assert.equal(state('Deux câbles à déplier sur la surface'), 'INCOMPATIBLE', 'the same verb, not negated, is still an action');
+  assert.equal(state('Le creux où la batterie bleue sera posée, seule, sans reflet ni ombre collée'), 'VERIFY', 'a negated contact asks nothing (real run 2026-11-08)');
+  assert.equal(state('La batterie sans second produit à côté, un seul objet'), 'VERIFY');
+  assert.equal(state('Un reflet de la batterie sur le sol'), 'INCOMPATIBLE', 'the same contact, not negated, is still refused');
   // a word is present, no incompatible action: VERIFY, never a condemnation
   assert.equal(state('Une recharge sans câbles à chercher, dans la lumière rasante d\'une halle de béton'), 'VERIFY');
   assert.equal(state('The battery is the quiet fixed point of a hall of raw concrete'), 'VERIFY');

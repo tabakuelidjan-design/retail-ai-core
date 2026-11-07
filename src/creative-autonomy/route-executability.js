@@ -30,7 +30,7 @@ const DEVICE = word(['appareils?', 'devices?', 'phones?', 'smartphones?', 't[ée
 const DEVICE_PRESENCE = word(['reli[ée][\\p{L}]*', 'branch[\\p{L}]*', 'connect[\\p{L}]*', 'plug[\\p{L}]*', 'pos[ée][\\p{L}]*', 'plac[\\p{L}]*', 'allong[\\p{L}]*', 'visibles?', 'pr[èe]s', 'beside', 'next to', 'tenus?', 'held', 'dispos[\\p{L}]*', 'appara[iî][\\p{L}]*', 'appear[\\p{L}]*']);
 const SECOND_PRODUCT = /(?<![\p{L}])(?:second|seconde|deuxi[èe]me|autre|another|other|two|deux)\s+(?:batteries|battery|power ?banks?|products?|produits?|objets?|objects?)(?![\p{L}])/iu;
 const PRODUCT_BODY = word(['batter(?:y|ies|ie)', 'power ?banks?', 'produits?', 'products?', 'objets?', 'objects?']);
-const CONTACT = word(['encadr[\\p{L}]*', 'entour[\\p{L}]*', 'enveloppe[\\p{L}]*', 'recouvr[\\p{L}]*', 'cover[\\p{L}]*', 'surround[\\p{L}]*', 'frames?', 'framing', 'wrap[\\p{L}]*', 'touch[\\p{L}]*', 'effleur[\\p{L}]*', '[ée]pous[\\p{L}]*', 'refl[èe]t[\\p{L}]*', 'reflect[\\p{L}]*', 'hug[\\p{L}]*']);
+const CONTACT = word(['encadr[\\p{L}]*', 'entour(?:e|ent|er|ée|ées|és|é|ant)','enveloppe[\\p{L}]*', 'recouvr[\\p{L}]*', 'cover[\\p{L}]*', 'surround[\\p{L}]*', 'frames?', 'framing', 'wrap[\\p{L}]*', 'touch[\\p{L}]*', 'effleur[\\p{L}]*', '[ée]pous[\\p{L}]*', 'refl[èe]t[\\p{L}]*', 'reflect[\\p{L}]*', 'hug[\\p{L}]*']);
 
 const CLAUSES = /(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s/;
 const clip = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -45,9 +45,9 @@ function asked(clause, actionRe) {
 /** The action a clause asks of the product, or of what is placed with it. null when the clause asks none. */
 function actionOf(clause) {
   if (CABLE.test(clause) && (asked(clause, PART_ACTION) || V_SHAPE.test(clause))) return ROUTE_RULES.PART_ACTION;
-  if (SECOND_PRODUCT.test(clause)) return ROUTE_RULES.EXTRA_DEVICE;
+  if (asked(clause, SECOND_PRODUCT)) return ROUTE_RULES.EXTRA_DEVICE;
   if (DEVICE.test(clause) && asked(clause, DEVICE_PRESENCE)) return ROUTE_RULES.EXTRA_DEVICE;
-  if (PRODUCT_BODY.test(clause) && CONTACT.test(clause)) return ROUTE_RULES.CONTACT;
+  if (PRODUCT_BODY.test(clause) && asked(clause, CONTACT)) return ROUTE_RULES.CONTACT;
   return null;
 }
 
