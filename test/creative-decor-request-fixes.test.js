@@ -46,6 +46,11 @@ test('the set pieces, the optional details and the wishes reach the generator; w
   assert.doesNotMatch(r.scene, /le système ne permet|ne permet que/, 'the remark of the director about the vocabulary is not part of the picture');
   assert.doesNotMatch(r.scene, /souligner sa présence|câble/i, 'a wish that names a part of the product is dropped WHOLE, no orphan clause');
   assert.ok(rep.dropped.some((x) => x.field === 'stage.wanted_but_not_available[2]'));
+  // a wish that speaks of an object or of the product is dropped whole, never said as "the reserved area"
+  const objectWish = build({ ...D.stage, wanted_but_not_available: ['Ombre portée dynamique générée par un objet hors champ en mouvement', 'Un léger reflet courbé sur la surface du produit', 'Une poussière visible sur le sol'] });
+  assert.ok(!/reserved area hors|surface du the|the reserved area hors/.test(objectWish.scene));
+  assert.match(objectWish.scene, /Also wanted in this set: Une poussière visible sur le sol/);
+  assert.equal(objectWish.execution.transmission_report.dropped.filter((x) => x.field.startsWith('stage.wanted')).length, 2);
   // the plinth the stage asked for is the SUPPORT: a surface the product stands on, whose top runs under the reserved area; it is said as the support, not lost
   assert.match(r.scene, /Support: a continuous low concrete plinth; its top surface is a clean horizontal plane that runs under the reserved area/);
   assert.ok(rep.transmitted.some((x) => x.field === 'stage.props[0]' && x.excerpt === 'a continuous low concrete plinth'));

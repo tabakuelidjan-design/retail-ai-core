@@ -63,7 +63,7 @@ const prepare = argv.includes('--prepare');
 if (prepare && (!scene || productVisible)) throw new Error('--prepare needs --scene (productless) and excludes --product-visible');
 // --replay <folder of a prepared run>: the render run serves the SAME text answers (no text call) and refuses the image call unless its prompt is the one that was prepared and read.
 const replayDir = arg('replay');
-if (replayDir && (!scene || prepare || productVisible)) throw new Error('--replay needs --scene and excludes --prepare and --product-visible');
+if (replayDir && (!scene || productVisible)) throw new Error('--replay needs --scene and excludes --product-visible'); // with --prepare: the SAME answers are replayed (no text call) and the request is rebuilt by the current code: a new code fingerprint never buys the same decisions again
 // --resume-advice <file>: the advice of SELECT kept by a previous round that stopped (reprise.json / selection-verdict.json: resume_advice); IDEATE starts from it. Bound in the plan id.
 const resumeFile = arg('resume-advice');
 const RESUME_ADVICE = resumeFile ? (JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).resume_advice ?? JSON.parse(readFileSync(resolve(resumeFile), 'utf8')).next_step?.input?.resumeAdvice ?? []) : [];
@@ -233,6 +233,7 @@ function preflight() {
 // ---- sizing: the real instructions of a full run, measured (no network)
 async function sizing() {
   const calls = [];
+  if (PREPARED && prepare) return []; // PREPARE FROM A REPLAY: no call at all (the archived answers are served), only the request is rebuilt
   if (PREPARED) { // REPLAY: no text call is made (the archived answers are served); only the one critique of the finished image remains
     const critic0 = buildConceptCriticInstruction({ brief: {} });
     return [{ kind: 'VISION', stage: 'CRITIC', input_chars: critic0.system.length + critic0.user.length + 400, input_bytes: Buffer.byteLength(critic0.system + critic0.user, 'utf8') + 400, expected_output_chars: 2400, images: 1 }];
@@ -383,7 +384,7 @@ const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TR
 const engines = prepare
   ? createPrepareEngines({ local, profile: HABB, variants: SCENE_TRIAL.image.variants, python: defaultPython(env), scriptsDir: toPath(new URL('./creative-autonomy', import.meta.url)) })
   : scene
-  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), variants: SCENE_IMAGE.variants, maxImageCalls: SCENE_IMAGE.calls, ...(PREPARED ? { edit: guardEditAgainstPrepared(realEditProductImage, PREPARED) } : {}), productless: SCENE_IMAGE.productless === true,
+  ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), profile: HABB, variants: SCENE_IMAGE.variants, maxImageCalls: SCENE_IMAGE.calls, ...(PREPARED ? { edit: guardEditAgainstPrepared(realEditProductImage, PREPARED) } : {}), productless: SCENE_IMAGE.productless === true,
     ...(productVisible ? { productVisible: { definition: JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/product-sheets/${productKey}.json`, import.meta.url), 'utf8')),
       snapshots: Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/${f}`, import.meta.url), 'utf8'))])) } } : {}) })
   : local;

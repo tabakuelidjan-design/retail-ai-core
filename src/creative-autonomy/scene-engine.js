@@ -172,7 +172,8 @@ export function buildSceneRequest({ concept, artDirection: art, stage, width, he
     // a wish is the director's remark about the vocabulary ("(le système ne permet que…)"): its parentheses are not part of the picture, and a wish that names a part of the product is dropped WHOLE (never an orphan clause), reported
     (stage.wanted_but_not_available ?? []).forEach((w, i) => {
       const field = `stage.wanted_but_not_available[${i}]`; const clean = String(w ?? '').replace(/\s*\([^)]*\)/g, '').trim();
-      if (productFreeWords(reformulateProductMentions(clean)).length) { report.dropped.push({ field, clauses: [clip(w, 120)] }); return; }
+      // a wish that speaks of the product or of an object is dropped WHOLE: saying it as "the reserved area" made nonsense ("a shadow cast by the reserved area", "a reflection on the surface of the reserved area", real run 2026-11-08)
+      if (productFreeWords(clean).length) { report.dropped.push({ field, clauses: [clip(w, 120)] }); return; }
       const sent = free(field, clean, FREE_LIMITS.detail); if (sent) wishLines.push(sent);
     });
   }
