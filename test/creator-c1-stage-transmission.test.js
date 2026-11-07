@@ -86,7 +86,8 @@ test('D1 final request: the visual detail, the support, the framing and the ligh
   assert.match(prompt, /the key light comes from the left, a soft, wide source, medium intensity, neutral in colour; an accent: a rim of light from the right, low intensity/);
   // the empty-room instructions of the old request are gone; the reserved area for the product stays (its narrowing is C3)
   assert.doesNotMatch(prompt, /Keep the middle of the frame plain/);
-  assert.match(prompt, /Reserved area: an empty area of the floor where an object will stand later/);
+  assert.match(prompt, /Reserved area: an empty area on the top surface of the support where an object will stand later/); // LEDGE requested: the area no longer says "floor" (it contradicted the Support sentence)
+  assert.doesNotMatch(prompt, /rests on the floor/);
   // nothing essential was removed
   assert.deepEqual(req.execution.people_or_hands_withheld, []); assert.deepEqual(req.execution.narrative_withheld_for_product_words, []); assert.deepEqual(req.execution.product_words_withheld, []);
   assert.deepEqual(req.execution.stage_transmitted.support, { surface: 'LEDGE' });
@@ -149,4 +150,16 @@ test('the screen is Unicode-aware and is the same words for ART_DIRECT and for t
   assert.deepEqual(screenedWordsIn('sans écran ni téléphone').product.sort(), ['téléphone', 'écran'].sort());
   assert.deepEqual(screenedWordsIn('une bande de lumière sur un rebord de béton'), { product: [], people: [] });
   assert.deepEqual(screenedWordsIn('une main qui attrape').people, ['main']);
+});
+
+test('Support and reserved area never contradict each other (real run 2026-11-07: BENCH requested, area said "rests on the floor")', () => {
+  const plateZone = { canvas: sent.plate.canvas, box: sent.plate.box, contact: sent.plate.contact_front };
+  for (const surface of ['BENCH', 'LEDGE', 'STEP', 'TABLE']) {
+    const { prompt } = buildProductEditPrompt(buildSceneRequest({ concept: D1.concept, artDirection: D1.art, stage: { ...D1.stage, support_surface: surface }, width: 1080, height: 1350, n: 2, profile: HABB, productless: true, zone: plateZone }));
+    assert.match(prompt, /Support: a /); assert.match(prompt, /Reserved area: an empty area on the top surface of the support/, surface);
+    assert.doesNotMatch(prompt, /rests on the floor|area of the floor/, `${surface}: the floor sentence contradicts the support`);
+    assert.match(prompt, /base rests on the top surface of the support, just behind its straight front edge/, surface);
+  }
+  const floor = buildProductEditPrompt(buildSceneRequest({ concept: D1.concept, artDirection: D1.art, stage: { ...D1.stage, support_surface: 'FLOOR' }, width: 1080, height: 1350, n: 2, profile: HABB, productless: true, zone: plateZone })).prompt;
+  assert.match(floor, /an empty area of the floor where an object will stand later/); assert.match(floor, /its lower edge rests on the floor/); // FLOOR keeps its wording exactly
 });

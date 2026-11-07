@@ -80,7 +80,10 @@ export function reservedAreaWords(zone, stage) {
   if (!zone?.canvas || !zone?.box) return 'an empty floor area where an object will stand later: keep it completely clear';
   const [W, H] = zone.canvas; const b = zone.box; const pct = (v, of) => Math.round((v / of) * 100);
   const x0 = pct(b.x0, W); const x1 = pct(b.x0 + b.w, W); const y0 = pct(b.y0, H); const y1 = pct(b.y0 + b.h, H);
-  return `an empty area of the floor where an object will stand later, between ${x0}% and ${x1}% of the frame width and between ${y0}% and ${y1}% of the frame height (its lower edge rests on the floor); nothing stands, lies, leans or hangs there or in front of it, and no window, lamp or bright source is placed there`;
+  const raised = stage?.support_surface && stage.support_surface !== 'FLOOR'; // the Support sentence says where the base rests: this one must not say the opposite (real run 2026-11-07: "bench front edge" versus "rests on the floor")
+  const where = raised ? 'on the top surface of the support' : 'of the floor';
+  const rests = raised ? 'its base rests on the top surface of the support, just behind its straight front edge, and the plain face of the support stays visible below it' : 'its lower edge rests on the floor';
+  return `an empty area ${where} where an object will stand later, between ${x0}% and ${x1}% of the frame width and between ${y0}% and ${y1}% of the frame height (${rests}); nothing stands, lies, leans or hangs there or in front of it, and no window, lamp or bright source is placed there`;
 }
 
 // no silent default: a tone without words is named by its own name, never turned into a dark one (it used to fall back on 'a dark tone')
