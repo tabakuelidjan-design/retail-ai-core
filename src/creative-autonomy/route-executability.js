@@ -20,14 +20,14 @@ const word = (alternatives) => new RegExp(`(?<![${L}])(?:${alternatives.join('|'
 const CABLE = word(['c[âa]bles?', 'cables?', 'cordons?', 'cords?', 'fils?', 'wires?', 'lanyards?', 'sangles?', 'straps?', 'usb']);
 // what is done TO a cable: moved, laid out, shaped, connected (a cable that merely hangs as photographed, or is merely named, is not an action)
 const PART_ACTION = word([
-  'd[ée]ploy[\\p{L}]*', 'd[ée]rou[\\p{L}]*', 'd[ée]pli[\\p{L}]*', 'enroul[\\p{L}]*', 'tendu[\\p{L}]*', 'tendr[\\p{L}]*', 'tendent', '[ée]tir[\\p{L}]*', 'align[\\p{L}]*', 'parall[èe]l[\\p{L}]*', 'crois[\\p{L}]*', 'entrelac[\\p{L}]*', 'nou[ée][\\p{L}]*', 'n[œo]uds?',
-  'form(?:ant|ent|ent|e|é|ée|és|ées|er)', 'dessin[\\p{L}]*', 'trac[\\p{L}]*', 'spiral[\\p{L}]*', 'dispos[\\p{L}]*', 'd[ée]pos[\\p{L}]*', '[ée]tal[\\p{L}]*', '[ée]cart[\\p{L}]*', 'reli[ée][\\p{L}]*', 'branch[\\p{L}]*', 'connect[\\p{L}]*', 'rac+ord[\\p{L}]*', 'allong[\\p{L}]*',
+  'd[ée]ploy[\\p{L}]*', 'd[ée]rou[\\p{L}]*', 'd[ée]pli[\\p{L}]*', 'enroul[\\p{L}]*', 'tendu[\\p{L}]*', 'tendr[\\p{L}]*', 'tendent', '[ée]tir[\\p{L}]*', 'align(?:e|ent|er|ée|ées|és|é|ant)', 'parall[èe]l[\\p{L}]*', 'crois[\\p{L}]*', 'entrelac[\\p{L}]*', 'nou[ée][\\p{L}]*', 'n[œo]uds?',
+  'form(?:ant|ent|er|ée|ées|és|é)', 'dessin[\\p{L}]*', 'trac[\\p{L}]*', 'spiral[\\p{L}]*', 'dispos(?:e|ent|er|ée|ées|és|é|ant)', 'd[ée]pos(?:e|ent|er|ée|ées|és|é|ant)', '[ée]tal(?:e|ent|er|ée|ées|és|é|ant)', '[ée]cart(?:e|ent|er|ée|ées|és|é|ant)', 'reli[ée][\\p{L}]*', 'branch[\\p{L}]*', 'connect[\\p{L}]*', 'rac+ord[\\p{L}]*', 'allong[\\p{L}]*',
   'deploy[\\p{L}]*', 'unroll[\\p{L}]*', 'unfold[\\p{L}]*', 'unwind[\\p{L}]*', 'coil[\\p{L}]*', 'stretch[\\p{L}]*', 'taut', 'parallel', 'cross[\\p{L}]*', 'tangl[\\p{L}]*', 'knot[\\p{L}]*', 'form(?:s|ed|ing)?', 'shap[\\p{L}]*', 'arrang[\\p{L}]*', 'laid', 'lay(?:s|ing)?', 'spread[\\p{L}]*', 'plugged', 'link[\\p{L}]*', 'extend[\\p{L}]*',
 ]);
 const V_SHAPE = /(?<![\p{L}])en V(?![\p{L}])/iu;
 const DEVICE = word(['appareils?', 'devices?', 'phones?', 'smartphones?', 't[ée]l[ée]phones?', '[ée]crans?', 'screens?', 'ordinateurs?', 'laptops?', 'tablet(?:te)?s?', 'casques?', 'headphones?', 'earbuds?']);
 // a device that is SHOWN in relation to something (connected, placed, beside, held), as opposed to a benefit ("recharger plusieurs appareils")
-const DEVICE_PRESENCE = word(['reli[ée][\\p{L}]*', 'branch[\\p{L}]*', 'connect[\\p{L}]*', 'plug[\\p{L}]*', 'pos[ée][\\p{L}]*', 'plac[\\p{L}]*', 'allong[\\p{L}]*', 'visibles?', 'pr[èe]s', 'beside', 'next to', 'tenus?', 'held', 'dispos[\\p{L}]*', 'appara[iî][\\p{L}]*', 'appear[\\p{L}]*']);
+const DEVICE_PRESENCE = word(['reli[ée][\\p{L}]*', 'branch[\\p{L}]*', 'connect[\\p{L}]*', 'plug[\\p{L}]*', 'pos[ée][\\p{L}]*', 'plac[\\p{L}]*', 'allong[\\p{L}]*', 'visibles?', 'pr[èe]s', 'beside', 'next to', 'tenus?', 'held', 'dispos(?:e|ent|er|ée|ées|és|é|ant)', 'appara[iî][\\p{L}]*', 'appear[\\p{L}]*']);
 const SECOND_PRODUCT = /(?<![\p{L}])(?:second|seconde|deuxi[èe]me|autre|another|other|two|deux)\s+(?:batteries|battery|power ?banks?|products?|produits?|objets?|objects?)(?![\p{L}])/iu;
 const PRODUCT_BODY = word(['batter(?:y|ies|ie)', 'power ?banks?', 'produits?', 'products?', 'objets?', 'objects?']);
 const CONTACT = word(['encadr[\\p{L}]*', 'entour(?:e|ent|er|ée|ées|és|é|ant)','enveloppe[\\p{L}]*', 'recouvr[\\p{L}]*', 'cover[\\p{L}]*', 'surround[\\p{L}]*', 'frames?', 'framing', 'wrap[\\p{L}]*', 'touch[\\p{L}]*', 'effleur[\\p{L}]*', '[ée]pous[\\p{L}]*', 'refl[èe]t[\\p{L}]*', 'reflect[\\p{L}]*', 'hug[\\p{L}]*']);

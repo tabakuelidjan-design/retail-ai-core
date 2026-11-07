@@ -41,6 +41,9 @@ test('a product word only triggers a verification of the ACTION: moving a cable 
   assert.equal(state('Le creux où la batterie bleue sera posée, seule, sans reflet ni ombre collée'), 'VERIFY', 'a negated contact asks nothing (real run 2026-11-08)');
   assert.equal(state('La batterie sans second produit à côté, un seul objet'), 'VERIFY');
   assert.equal(state('Un reflet de la batterie sur le sol'), 'INCOMPATIBLE', 'the same contact, not negated, is still refused');
+  // the NOUN is not the action ("la disposition des câbles est fixe" states a fact), the VERB is
+  assert.equal(state('La disposition des câbles est fixe, comme sur la photo'), 'VERIFY'); assert.equal(state('Un alignement de lumière sur les câbles intégrés'), 'VERIFY');
+  assert.equal(state('Les câbles sont disposés en éventail'), 'INCOMPATIBLE'); assert.equal(state('Des câbles alignés sur la dalle'), 'INCOMPATIBLE');
   // a word is present, no incompatible action: VERIFY, never a condemnation
   assert.equal(state('Une recharge sans câbles à chercher, dans la lumière rasante d\'une halle de béton'), 'VERIFY');
   assert.equal(state('The battery is the quiet fixed point of a hall of raw concrete'), 'VERIFY');
