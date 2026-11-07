@@ -1023,6 +1023,13 @@ a=np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGB'));pri
   assert.equal(r.proposals[0].scene.source_photo_transmitted ?? 'NONE_EMPTY_FRAME_ONLY', 'NONE_EMPTY_FRAME_ONLY');
   assert.deepEqual(pngSize(readFileSync(r.proposals[0].image)), { w: 1080, h: 1350 });
   const snap = s.budget.snapshot(); assert.equal(snap.images, 2); assert.ok(Math.abs(snap.settled_eur - (2 * ALIBABA_PRICE_USD.image_1k + ALIBABA_PRICE_USD.image_input)) < 1e-9, JSON.stringify(snap));
+  // C4: the run leaves the manual review pack beside the proposal (optional, never a gate): composite without title, crops, two separate facts, empty manual verdicts
+  const rv = r.proposals[0].review; assert.ok(rv && rv.kind === 'REVIEW_PACK_C4', JSON.stringify(rv));
+  assert.notEqual(rv.ancrage_boitier.status, 'NON_MESURE', 'the run carries the body anchoring from the plate to the decor meta (the review pack measures it)'); assert.notEqual(rv.contact_decor.status, 'NON_MESURE');
+  assert.equal(rv.automatic_ranking, false); assert.equal(rv.verdicts.impact_visuel.jugement, null); assert.equal(rv.verdicts.decision_publication.decision, null);
+  assert.ok([rv.ancrage_boitier.FACT, rv.contact_decor.FACT].every(Boolean) && rv.ancrage_boitier.FACT !== rv.contact_decor.FACT);
+  assert.equal(rv.contact_decor.verified_in_image, rv.contact_decor.status === 'SUPPORT_CONFIRMED', 'verified only when the MEASURE on the decor confirms it, never because the request described it');
+  assert.ok(existsSync(join(dirname(r.proposals[0].image), 'revue', '1-sans-titre.png')) && existsSync(join(dirname(r.proposals[0].image), 'revue', 'revue.html')));
   assert.equal(r.published, false);
 });
 

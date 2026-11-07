@@ -31,6 +31,7 @@ import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, co
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { sceneVocabularyHint } from './product-free-screen.js';
 import { litSideOfRgba } from './packshot-light.js';
+import { buildReviewPack } from './review-pack.js';
 import { decodePng } from '../creative-intelligence/png-pixels.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
@@ -610,8 +611,17 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         history.push({ round, defects });
         round += 1;
       }
+      // C4 manual review pack (optional, never a gate): the composite WITHOUT the title, the support crops, the status of the contact, the step to redo per defect. A failure here is recorded, it never stops the run.
+      let review = null;
+      try {
+        const noTitlePath = `${imagePath}.notitle.png`; const decorPath = imagePath.replace(/proposition_(r\d+)\.png$/, 'decor_$1.png');
+        if (report?.placement && existsSync(noTitlePath) && existsSync(`${decorPath}.json`)) {
+          const plate = JSON.parse(readFileSync(`${decorPath}.json`, 'utf8'));
+          review = buildReviewPack({ outDir: join(dir, 'revue'), finalPath: imagePath, noTitlePath, decorPath, plate, box: report.placement.box, canvas: report.placement.canvas, stage, concept, facts: report.text_used });
+        }
+      } catch (error) { review = { state: 'REVIEW_PACK_NOT_BUILT', reason: String(error.message).slice(0, 160) }; }
       proposals.push({
-        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
+        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, ...(review ? { review } : {}), blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
         grammar_gap: { art_direction_elements: (art.narrative_elements ?? []).map((e) => e.element), wanted_but_not_available: stage.wanted_but_not_available ?? [] },
         technical_quality: technicalQuality(report), creative_quality: creativeQuality(critique, technicalQuality(report)),
         judgement: judgeProposal({ technical: technicalQuality(report), critique }),

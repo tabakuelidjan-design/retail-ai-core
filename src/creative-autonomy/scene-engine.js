@@ -267,6 +267,12 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     const score = (r) => (productless ? 0 : r.alignment.edge_ncc - (r.ghost?.share ?? 0) + (r.contact_shadow?.present ? 0.05 : 0)) - 0.05 * r.warnings.length;
     const chosen = passing.reduce((a, b) => (score(b) > score(a) ? b : a));
     copyFileSync(chosen.path, outPath); copyFileSync(`${chosen.path}.json`, `${outPath}.json`);
+    if (productless && plate.contact_front) {
+      // C4: the compositor and the review pack read the body anchoring from the decor's meta; the normalized meta of the scene check does not carry it, so it is copied from the plate (shifted by the retained move, if any)
+      const mp = `${outPath}.json`; const m = JSON.parse(readFileSync(mp, 'utf8')); const dx = m.repositioned_dx_px ?? 0;
+      m.contact_front = [plate.contact_front[0] + dx, plate.contact_front[1]]; if (plate.body_anchor) m.body_anchor = { ...plate.body_anchor, x: plate.body_anchor.x + dx };
+      writeFileSync(mp, JSON.stringify(m));
+    }
     const info = Object.freeze({
       resolution: [W, H], foreground_props: 0, render_backend: SCENE_BACKEND, model: result.model, request_id: result.request_id ?? null,
       image_sha256: chosen.provider_sha256, image_cost_eur: result.cost_eur_estimated ?? null, images_billed: outputs.length,

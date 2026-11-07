@@ -289,6 +289,7 @@ def scrim(box, target=6.0):
     mask = np.where(sil_pad, 0.0, mask)  # the product and its margin are never touched
     out = Image.fromarray((np.clip(arr * (1 - mask[..., None] * (1 - g)), 0, 1) * 255).round().astype(np.uint8))
     return g
+NO_TITLE = out.copy()  # C4 review piece: the composite as it is BEFORE the text scrims and glyphs (product, shadow and layers only), to judge the idea and the hierarchy without a title
 scrim_applied = [scrim(text_box), scrim(info_box)]
 d = ImageDraw.Draw(out)
 bg_info_pre = np.asarray(out).astype(np.float32)[max(0, int(info_box[1])):int(info_box[3]), max(0, int(info_box[0])):int(info_box[2])] / 255  # the scene UNDER the facts, measured before any glyph is drawn
@@ -342,6 +343,7 @@ if info_contrast is not None and info_contrast < 4.5: defects.append('LOW_INFO_T
 if (th / H) < 0.3: defects.append('PRODUCT_TOO_SMALL')
 if x0 < 0 or y0 < 0 or x0 + tw > W or y0 + th > H: defects.append('PRODUCT_CROPPED_BY_FRAME')
 out.save(OUT, quality=94)
+NO_TITLE.save(OUT + '.notitle.png')
 report = {
     'fidelity': {'opaque_pixels': int(opaque.sum()), 'checked_pixels': checked_pixels, 'minimum_checked_pixels': minimum_checked_pixels, 'scene_mode': scene_mode, 'occluded_by_foreground': int((opaque[sl] & occluded).sum()),
                  'max_level_difference_after_removing_layers': int(diff.max()) if checked_pixels else None, 'mean_level_difference': round(float(diff.mean()), 4) if checked_pixels else None,
@@ -352,6 +354,7 @@ report = {
                                  'headline_lines': len(lines), 'info_px': round(30 * k), 'info_contrast_ratio_worst_tenth': None if info_contrast is None else round(info_contrast, 2),
                                  'glyphs_missing': glyphs_missing, 'column_px': round(col_w)},
                   'resolution': [W, H]},
+    'placement': {'box': [int(x0), int(y0), int(tw), int(th)], 'canvas': [int(W), int(H)]},
     'support': ({'drawn': True, 'drop_px': int(support['y_bot'] - support['y_top']), 'width_px': int(support['x_r'] - support['x_l'])} if support and support.get('drawn') else None),
     'text_used': {'headline_proposed_by_brain': stage['headline'], 'facts_lines': info_lines, 'layout_dropped': dropped, 'layout_zone': zone_h, 'scrim_factors': [round(g_, 3) for g_ in scrim_applied]},
 }
