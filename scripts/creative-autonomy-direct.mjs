@@ -55,8 +55,13 @@ const avoid = arg('avoid') ? JSON.parse(readFileSync(resolve(arg('avoid')), 'utf
 const slotOf = (f) => f.slot ?? f.id;
 const references = (famMode || adMode ? [] : prepared).filter((i) => i.kind !== 'PRODUCT').map((i) => ({ ref_id: i.id, kind: i.kind, owner_note: i.owner_note, measured_colours: i.measured_colours }));
 const positives = references.filter((r) => r.kind === 'POSITIVE');
-// the commercial objective of an advertisement (general, from the brand: it does not prejudge a benefit)
+// DURABLE data of a product (its facts, its appearance, its photograph) live in the product file and the product sheet. CAMPAIGN data (the public, the occasion, the objective and the offer) belong to a campaign or a promotion, never to the product:
+// they come from --campaign <json>, into the fields the brief already has (audience, occasion, objective). The brief has no field for an offer: it is written into the objective, as the merchant's own words (a headline still rests on the verified facts).
 const AD_OBJECTIVE = "Donner envie d'acheter ce produit chez HABB, à Namur.";
+const CAMPAIGN_KEYS = ['audience', 'occasion', 'objective', 'offer'];
+const campaign = arg('campaign') ? JSON.parse(readFileSync(resolve(arg('campaign')), 'utf8')) : {};
+for (const k of Object.keys(campaign)) if (!CAMPAIGN_KEYS.includes(k) || (campaign[k] != null && typeof campaign[k] !== 'string')) refuse('CAMPAIGN_FIELD_NOT_ALLOWED', { field: k, allowed: CAMPAIGN_KEYS });
+const campaignObjective = () => `${campaign.objective ?? AD_OBJECTIVE}${campaign.offer ? ` Offre de la campagne : ${campaign.offer}.` : ''}`;
 const products = JSON.parse(readFileSync(productsPath, 'utf8')).products.filter((p) => !(famMode || adMode) || p.key === need('product-key'));
 const FX = join(REPO, 'test/fixtures/creative-autonomy/'); const J = (f) => JSON.parse(readFileSync(FX + f, 'utf8'));
 const snaps = Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, J(f)]));
@@ -67,7 +72,7 @@ const perProduct = products.map((p) => {
   const examen = JSON.parse(readFileSync(p.examen, 'utf8'));
   const sheet = buildProductSheet({ definition: J(`product-sheets/${p.sheet}.json`), snapshots: snaps, exam: examen });
   const snap = snaps[p.snap];
-  const { facts, brief } = buildAutonomousBrief({ product: snap.product, variantTitle: p.variant, readAt: snap.read_at, objective: adMode ? (p.ad_objective ?? AD_OBJECTIVE) : p.objective, audience: p.audience ?? null, occasion: p.occasion ?? null, brand, format: 'INSTAGRAM_FEED_4_5', photo: { bytes: Buffer.alloc(8), media_type: 'image/png', width_px: null, height_px: null, origin: 'SUPPLIER_IMAGE_OR_UNKNOWN', rights_class: 'LICENSED' } });
+  const { facts, brief } = buildAutonomousBrief({ product: snap.product, variantTitle: p.variant, readAt: snap.read_at, objective: adMode ? campaignObjective() : p.objective, audience: adMode ? (campaign.audience ?? null) : null, occasion: adMode ? (campaign.occasion ?? null) : null, brand, format: 'INSTAGRAM_FEED_4_5', photo: { bytes: Buffer.alloc(8), media_type: 'image/png', width_px: null, height_px: null, origin: 'SUPPLIER_IMAGE_OR_UNKNOWN', rights_class: 'LICENSED' } });
   const placementOptions = JSON.parse(execFileSync(PY, [join(HERE, 'creative-autonomy', 'placement_options.py'), p.rgba, p.examen], { encoding: 'utf8' }));
   if (arg('fix-placement')) { const [pos, fr] = arg('fix-placement').split(':'); placementOptions.options = placementOptions.options.filter((o) => o.product_position === pos && o.product_framing === fr && o.fits_in_frame); if (placementOptions.options.length !== 1) refuse('FIXED_PLACEMENT_NOT_AVAILABLE', { wanted: arg('fix-placement') }); } // the frame is fixed (the same photograph, the same consent): the model is given that single measured option
   const refs = verifiedReferencesOf(`${snap.product.title ?? ''} . ${verifiedTextOf(facts)} . ${(facts.features ?? []).filter((f) => typeof f === 'string').join(' . ')}`);
@@ -123,7 +128,7 @@ const draft = (i) => ({ kind: 'EXTERNAL_MEDIA_AUTHORIZATION', authorization_id: 
   asset: { asset_ref: assetRef(i), asset_sha256: i.sha256, data_class: 'MERCHANT_PRIVATE_MEDIA', contains_personal_data: false, contains_face: false }, provider: { provider_id: PROVIDER, region: REGION }, purpose: PURPOSE, allowed_operations: ['VISION_CRITIQUE'],
   transmissible: 'THE_SOURCE_ASSET_AND_IMAGES_DERIVED_FROM_IT_FOR_THIS_PURPOSE_ONLY', retention: { standard_inference_retention_days_max: 30, zdr_status: 'NOT_CONFIRMED', zdr_claimed: false, zdr_evidence_ref: null, acknowledged: false }, authorization: { revoked: false }, state: { draft: true, activated_by: null }, global_policy: { changed_by_this_record: false } });
 for (const i of distinctImages) writeFileSync(join(draftDir, `${i.id}.DRAFT-NON-ACTIVE.json`), JSON.stringify(draft(i), null, 1));
-if (mode === 'plan') { console.log(JSON.stringify({ plan_id: planId, model: MODEL, scope: SCOPE, ...(adMode ? { audience_in_the_brief: perProduct[0].adBrief.audience ?? 'NOT_PROVIDED', occasion_in_the_brief: perProduct[0].adBrief.occasion ?? 'NOT_PROVIDED' } : {}), money: { ...plan.money, rows: plan.money.rows.map((r) => ({ call: r.call, images: r.images, input_tokens: r.input_tokens, expected_eur: r.expected_eur, worst_with_repair_eur: r.worst_with_repair_eur })) }, consent: plan.consent, consent_drafts: draftDir }, null, 1)); process.exit(0); }
+if (mode === 'plan') { console.log(JSON.stringify({ plan_id: planId, model: MODEL, scope: SCOPE, ...(adMode ? { campaign_in_the_brief: { audience: perProduct[0].adBrief.audience ?? 'NOT_PROVIDED', occasion: perProduct[0].adBrief.occasion ?? 'NOT_PROVIDED', objective: perProduct[0].adBrief.objective, offer: campaign.offer ?? 'NOT_PROVIDED' } } : {}), money: { ...plan.money, rows: plan.money.rows.map((r) => ({ call: r.call, images: r.images, input_tokens: r.input_tokens, expected_eur: r.expected_eur, worst_with_repair_eur: r.worst_with_repair_eur })) }, consent: plan.consent, consent_drafts: draftDir }, null, 1)); process.exit(0); }
 
 // ---- the calls
 const logCalls = []; let budget = null; let makeComplete;
@@ -166,7 +171,7 @@ if (mode === 'answers') {
   globalThis.__rehearsalReceived = rcv;
 } else {
   const env = { ...process.env, ALIBABA_QWEN_TEXT_MODEL: MODEL, NORDLA_ALIBABA_SCOPE: SCOPE };
-  if (adMode && !perProduct[0].adBrief.audience && !flag('audience-unknown')) refuse('AUDIENCE_NOT_PROVIDED', { detail: 'the brief gives no public for this product: give it in products.json (audience), or pass --audience-unknown to accept an advertisement written for the brand\'s customers in general' });
+  if (adMode && !perProduct[0].adBrief.audience && !flag('audience-unknown')) refuse('AUDIENCE_NOT_PROVIDED', { detail: 'the campaign gives no public: give it in the campaign file (--campaign, field audience), or pass --audience-unknown to accept an advertisement written for the brand\'s customers in general' });
   if (process.env.NORDLA_TRIAL_AUTHORIZATION !== planId) refuse('OWNER_AUTHORISATION_DOES_NOT_NAME_THIS_PLAN', { plan_id: planId });
   if (!modelAllowedInScope(MODEL, SCOPE)) refuse('MODEL_NOT_SERVED_IN_THIS_SCOPE');
   if (!env.ALIBABA_MODEL_STUDIO_API_KEY || !env.ALIBABA_MODEL_STUDIO_WORKSPACE_ID) refuse('CREDENTIALS_MISSING');
