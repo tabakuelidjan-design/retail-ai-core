@@ -13,7 +13,7 @@ const kit = JSON.parse(readFileSync(join(ROOT, 'config', 'creator', 'palette-hab
 const FACTS = [{ id: 'capacity', claim: '20 000 mAh' }, { id: 'integrated_cables', claim: 'deux câbles intégrés' }];
 const OPTIONS = { canvas_px: [1080, 1350], options: [{ product_position: 'CENTER', product_framing: 'MEDIUM', box_share_of_frame: {}, fits_in_frame: true }, { product_position: 'LEFT_THIRD', product_framing: 'CLOSE', box_share_of_frame: {}, fits_in_frame: false }] };
 const AD = {
-  ideas_considered: ['Planes echo the matte body.', 'A glow around the display.', 'A quiet surface under a soft light.'], relation: 'VISUAL', visible_link: 'The planes repeat the matte blue and the round display.', reason_to_care: 'It shows the object as a calm, well-made thing.',
+  ideas_considered: ['Planes echo the matte body.', 'A glow around the display.', 'A quiet surface under a soft light.'], audience_use: 'The public is not defined: written for the customers of the brand in general.', relation: 'VISUAL', visible_link: 'The planes repeat the matte blue and the round display.', reason_to_care: 'It shows the object as a calm, well-made thing.',
   starting_point: 'PRODUCT_NATURE', intention: 'The scene answers the soft matte blue and the round dark display of the object.', supported_by: [], product_nature: 'A compact, rounded, pale blue matte object with one round dark display.',
   idea: 'Soft planes of icy blue and navy echo the matte body while one round form answers the dark display.', product_position: 'CENTER', product_framing: 'MEDIUM',
   structure: 'Two broad planes meet behind a low support.', setting: 'A quiet studio of broad matte planes.', materials: 'Matte plaster, smooth ceramic support.', atmosphere: 'Calm.', light: 'A wide soft light from the left.',
@@ -25,9 +25,9 @@ const AD = {
 const viol = (c) => adViolations(c, { placementOptions: OPTIONS }).map((v) => v.rule);
 
 test('AD-1 the instruction gives the nature of the product, a free starting point (no benefit required), the headline and its reserve; it writes no scene', () => {
-  const i = adInstruction({ kit, objective: 'x', productFacts: { lit_side_of_the_photograph: 'LEFT' }, verifiedFacts: FACTS, placementOptions: OPTIONS, brand: { name: 'HABB, Namur', language: 'fr-BE' } });
-  for (const w of ['its nature (what it is, what it does, the technology it carries)', 'its appearance (form and proportions, colours, materials and finish, details)', 'No benefit is required', 'An abstract scene is allowed when it expresses something real of the product', 'ONE visual intention', 'a wall, a support and a colour', 'its own proposal', 'three intentions that are genuinely different in kind', 'Adding accessories of a theme is not an idea', 'list their ids in supported_by', 'at most 8 words and 60 characters', 'The image generator never draws it', 'just large enough', 'never of any text', 'ONE decision']) assert.ok(i.system.includes(w), w);
-  const u = JSON.parse(i.user); assert.deepEqual(u.verified_facts.map((f) => f.id), ['capacity', 'integrated_cables']); assert.equal(u.placement_options.options.length, 2);
+  const i = adInstruction({ kit, brief: { merchant: 'HABB, Namur', objective: 'x', audience: null, occasion: null }, productFacts: { lit_side_of_the_photograph: 'LEFT' }, verifiedFacts: FACTS, placementOptions: OPTIONS });
+  for (const w of ['its nature (what it is, what it does, the technology it carries)', 'its appearance (form and proportions, colours, materials and finish, details)', 'No benefit is required', 'An abstract scene is allowed when it expresses something real of the product', 'ONE visual intention', 'for the public defined in the brief', 'Do NOT deduce tastes from an age alone', 'do not invent a target', 'audience_use', 'a wall, a support and a colour', 'its own proposal', 'three intentions that are genuinely different in kind', 'Adding accessories of a theme is not an idea', 'list their ids in supported_by', 'at most 8 words and 60 characters', 'The image generator never draws it', 'just large enough', 'never of any text', 'ONE decision']) assert.ok(i.system.includes(w), w);
+  const u = JSON.parse(i.user); assert.equal(u.brief.audience, null, 'a missing public reaches the call as null, never as an invented target'); assert.deepEqual(u.verified_facts.map((f) => f.id), ['capacity', 'integrated_cables']); assert.equal(u.placement_options.options.length, 2);
   assert.doesNotMatch(i.system, /perfume|concrete|aperture|threshold|doorway|travel|journey/i, 'no scene, theme or reference content is written by the code');
   assert.ok(i.system.includes('capacity | integrated_cables'), 'the vocabulary of supported_by is the verified fact ids');
 });
@@ -40,12 +40,12 @@ test('AD-2 detection: generic checks and the existing headline rules only; a ben
   assert.ok(viol({ ...AD, headline: 'Un titre vraiment beaucoup trop long pour une accroche de huit mots maximum' }).some((r) => /HEADLINE_TOO_LONG/.test(r)));
   assert.ok(viol({ ...AD, product_position: 'LEFT_THIRD', product_framing: 'CLOSE' }).includes('PLACEMENT_DOES_NOT_FIT'));
   const spec = adSpec(kit, FACTS.map((f) => f.id)); assert.throws(() => validateSpec(spec, { ...AD, supported_by: ['battery_life'] }, 'ad'), /battery_life|one of/i, 'a fact id that does not exist is refused by the contract');
-  assert.deepEqual(Object.keys(spec.fields).slice(0, 8), ['ideas_considered', 'starting_point', 'relation', 'intention', 'visible_link', 'reason_to_care', 'supported_by', 'product_nature']);
+  assert.deepEqual(Object.keys(spec.fields).slice(0, 9), ['ideas_considered', 'starting_point', 'relation', 'intention', 'visible_link', 'reason_to_care', 'audience_use', 'supported_by', 'product_nature']);
 });
 
 test('AD-3 one ask when coherent, at most one repair that names the refusals', async () => {
   const ask = (answers) => { const sent = []; const complete = async (instr) => { sent.push(instr); return { text: JSON.stringify(answers[Math.min(sent.length - 1, answers.length - 1)]), model: 'test-double', request_id: null, cost_eur: 0 }; }; complete.sent = sent; return complete; };
-  const args = (complete) => ({ complete, kit, objective: 'x', productFacts: {}, verifiedFacts: FACTS, placementOptions: OPTIONS, sceneProhibitions: [], brand: {} });
+  const args = (complete) => ({ complete, kit, productFacts: {}, verifiedFacts: FACTS, placementOptions: OPTIONS, sceneProhibitions: [], brief: { audience: null } });
   const ok = ask([AD]); const r = await runAdComposition(args(ok)); assert.equal(ok.sent.length, 1); assert.equal(r.value.headline, AD.headline);
   const rep = ask([{ ...AD, headline: 'Autonomie de 3 jours' }, AD]); const r2 = await runAdComposition(args(rep)); assert.equal(rep.sent.length, 2); assert.match(rep.sent[1].system, /A previous answer was refused/); assert.equal(r2.history[0].violations[0].rule, 'HEADLINE_HAS_A_FIGURE');
   const bad = ask([{ ...AD, headline: 'Autonomie de 3 jours' }]); const e = await runAdComposition(args(bad)).then(() => null, (x) => x); assert.equal(e?.code, 'DIRECTION_AD_REFUSED');
