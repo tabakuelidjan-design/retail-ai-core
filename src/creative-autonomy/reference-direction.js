@@ -15,7 +15,8 @@ import { collectArtDirectionGuard } from './brand-guard.js';
 export const REFERENCE_KINDS = Object.freeze({ POSITIVE: 'POSITIVE', NEGATIVE: 'NEGATIVE' });
 export const PALETTE_ROLES = Object.freeze({ DOMINANT: 'DOMINANT', SECONDARY: 'SECONDARY', ACCENT: 'ACCENT', LIGHT_TINT: 'LIGHT_TINT', SHADOW_TINT: 'SHADOW_TINT' });
 export const DECISIONS = Object.freeze({ COMPOSITION: 'COMPOSITION', PRODUCT_PLACEMENT: 'PRODUCT_PLACEMENT', LIGHT: 'LIGHT', PALETTE: 'PALETTE', TEXT_RESERVE: 'TEXT_RESERVE' });
-export const DIRECTION_MAX_OUTPUT_TOKENS = Object.freeze({ read: 2600, compose: 3200 });
+// the first real READ stopped because the answer hit a 2 600-token cap in the middle of its synthesis (execution defect, not a creative result): the caps leave room for a complete answer
+export const DIRECTION_MAX_OUTPUT_TOKENS = Object.freeze({ read: 4200, compose: 4500 });
 const free = (max) => text({ max, fit: true });
 
 /** The kit of a brand: { colours: { NAME: { hex, note } }, neutrals: [..] }. The NAMES are the vocabulary of the contract; the director may give any colour any role. */
@@ -58,6 +59,7 @@ export function readingInstruction({ references, hints = [] }) {
     '- to_ignore: for a POSITIVE reference, the content that must NOT be reused (its objects, its subject). For a NEGATIVE reference, what is acceptable in it.',
     '- why_it_fails: for a NEGATIVE reference, the visual cause of the owner\'s refusal, connected to the owner\'s note. For a POSITIVE reference write "not applicable".',
     'synthesis: what the positive references have in common that makes them strong, and what the negative ones share that makes them weak, in a few sentences a director could apply to any product.',
+    'Be concise: every field at most about 350 characters (two or three sentences), the synthesis at most 700; an answer that is cut off is refused.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
   return { system, user: JSON.stringify({ references: references.map(refLine) }), max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.read };
@@ -74,6 +76,7 @@ export function compositionInstruction({ kit, reading, referencesShown, productI
     'WHAT YOU DECIDE: the place and scale of the product (placement_options gives the MEASURED box of each combination and the free space on each side; one that does not fit is not allowed), the structure and the setting, the light, a COMPACT reserve for the title (a corner or a short band) and the colours.',
     'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers, and justify the choice. Use only colours of the kit. Beige, cream and sand are never used.',
     'EXPLAIN every decision: product_reading says what this product is (form, finish, colour, scale, character) and what that asks of the scene; reference_used says which reference you drew from, what you borrowed, what you adapted to this product, what you rejected; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY.',
+    'Be concise: every explanatory field at most about 350 characters; an answer that is cut off is refused.',
     'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once. A scene element never names the product. No cable-like object in the scene: the product carries its own, and the request forbids an extra cable and a second product (scene_prohibitions). If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');

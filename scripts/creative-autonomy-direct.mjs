@@ -76,7 +76,7 @@ const costRows = calls.map((c) => {
 const r4 = (v) => Math.round(v * 10000) / 10000; const sum = (k) => r4(costRows.reduce((n, r) => n + r[k], 0));
 const distinctImages = [...new Map(calls.flatMap((c) => c.images).map((i) => [i.id, i])).values()];
 const codeFiles = ['src/creative-autonomy/reference-direction.js', 'src/creative-autonomy/scene-clarify.js', 'src/marketing-creative/alibaba/qwen-vision.js', 'scripts/creative-autonomy-direct.mjs'];
-const identity = { kind: 'DIRECTION_BY_REFERENCES', model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE, ceiling_eur: cap, max_calls: calls.length * 2, kit_sha256: sha(JSON.stringify(kit)), images: distinctImages.map((i) => [i.id, i.sha256]), read_system_sha256: sha(readInstr.system), read_user_sha256: sha(readInstr.user),
+const identity = { kind: 'DIRECTION_BY_REFERENCES', model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE, ceiling_eur: cap, max_calls: calls.length * 4, kit_sha256: sha(JSON.stringify(kit)), images: distinctImages.map((i) => [i.id, i.sha256]), read_system_sha256: sha(readInstr.system), read_user_sha256: sha(readInstr.user),
   products: perProduct.map((pp) => ({ key: pp.key, compose_system_sha256: sha(composeInstrFor(pp).system), facts_sha256: sha(JSON.stringify([pp.productFacts, pp.placementOptions, pp.objective])) })), code_sha256: sha(codeFiles.map((f) => fileSha(join(REPO, f))).join(':')) };
 const planId = `dr-${sha(JSON.stringify(identity)).slice(0, 16)}`;
 const plan = { plan_id: planId, what: 'ONE vision call that READS the references, then ONE vision call per product that composes its scene; at most one repair each. Output: the reading and one composition per product, with the reasons. No render; nothing is sent to the generator.', model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE,
@@ -117,7 +117,7 @@ if (mode === 'answers') {
   try { await takeLiveCallLock(join(home, '.nordla', 'attempt-locks', `${planId}.lock`)); } catch (e) { refuse(e.code ?? 'LOCK_FAILED', { detail: 'a live attempt of this plan already exists on this machine' }); }
   const journal = new JsonlCallJournal(join(outDir, `${planId}.calls.jsonl`)); budget = new SpendGuard({ maxSpendEur: cap, maxImages: 0, maxVideoSeconds: 0 });
   const refOf = new Map(distinctImages.map((i) => [i.sha256, assetRef(i)]));
-  makeComplete = (tag, images, maxTokens) => { const port = createQwenVisionPort({ config: cfg, budget, journal, authorization: records, purpose: PURPOSE, assetRefFor: (h) => refOf.get(h), maxCalls: 2, maxTokens });
+  makeComplete = (tag, images, maxTokens) => { const port = createQwenVisionPort({ config: cfg, budget, journal, authorization: records, purpose: PURPOSE, assetRefFor: (h) => refOf.get(h), maxCalls: 4, maxTokens }); // one ask, a protocol repair of a malformed answer, and the one repair that names the refusals (each may need its own protocol repair)
     return async (instr) => record(tag, instr, await port.invoke({ system: instr.system, user: instr.user, images: images.map((i) => ({ bytes: i.bytes_buffer, media_type: 'image/png', label: i.label ?? i.id })) })); };
 }
 const stopped = (e, where) => { writeFileSync(join(outDir, 'direction.STOPPED.json'), JSON.stringify({ plan_id: planId, where, code: e.code ?? null, message: String(e.message).slice(0, 500), history: e.history ?? null, calls: logCalls }, null, 1)); console.error(JSON.stringify({ stopped: e.code ?? 'ERROR', where, message: String(e.message).slice(0, 300), kept: join(outDir, 'brain-calls'), ledger: budget?.snapshot() ?? null }, null, 1)); process.exit(4); };
