@@ -20,11 +20,12 @@ const ruleOf = (v) => {
   if (problem === 'INVENTED_CAPABILITY') return 'INVENTED_CAPABILITY';
   if (problem === 'SCENE_DETAIL_NAMES_THE_PRODUCT') return 'SCENE_VOCABULARY_PRODUCT';
   if (problem === 'SCENE_DETAIL_HAS_A_PERSON') return 'SCENE_VOCABULARY_PERSON';
+  if (problem === 'GENERATOR_TEXT_NOT_ENGLISH') return 'GENERATOR_TEXT_NOT_ENGLISH';
   return v.code;
 };
 
 /** Every violation of an ART_DIRECT answer, grouped by field: [{ field, issues: [{ rule, message, words?, capabilities? }] }], in document order. [] when the answer is not readable JSON. */
-export function collectArtViolations(answerText, { concept, facts, profile, productless = false } = {}) {
+export function collectArtViolations(answerText, { concept, facts, profile, productless = false, productVisible = false } = {}) {
   let answer; try { answer = JSON.parse(answerText); } catch { return []; }
   if (answer && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, WHERE)) answer = answer[WHERE];
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
@@ -38,7 +39,7 @@ export function collectArtViolations(answerText, { concept, facts, profile, prod
       }
     });
   }
-  if (profile) raw.push(...collectArtDirectionGuard(answer, facts, profile, { productless }));
+  if (profile) raw.push(...collectArtDirectionGuard(answer, facts, profile, { productless, productVisible }));
   const byField = new Map();
   for (const v of raw) {
     const issue = { rule: ruleOf(v), message: String(v.message).slice(0, 240), ...(v.detail?.words ? { words: v.detail.words } : {}), ...(v.detail?.word ? { words: [v.detail.word] } : {}), ...(v.detail?.capabilities ? { capabilities: v.detail.capabilities } : {}) };

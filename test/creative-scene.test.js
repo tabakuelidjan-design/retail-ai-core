@@ -1085,16 +1085,16 @@ test('lot B: the normal path in PRODUCT_VISIBLE mode: decisions transmitted with
 });
 
 test('lot B: a scene element that names the product is refused BEFORE any paid call', SLOW, async () => {
-  const s = setup({ sceneOpts: pvOption(), artOver: () => ({ narrative_elements: [{ element: 'une seconde gourde posée au fond du banc', reason: 'elle prolonge la ligne du banc', zone: 'BACKGROUND' }] }) });
+  const s = setup({ sceneOpts: pvOption(), artOver: () => ({ narrative_elements: [{ element: 'a second bottle standing at the back of the bench', reason: 'elle prolonge la ligne du banc', zone: 'BACKGROUND' }] }) }); // generator-bound text in English (PRODUCT_VISIBLE mode); the reason keeps the language of the concept
   const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(s.provider.posts.length, 0, 'nothing was sent');
   assert.equal(s.budget.snapshot().images, 0);
 });
 
 test('lot B: a decision that depicts a HELD claim of the product sheet stops the run before the paid call', SLOW, async () => {
-  const held = 'lumiere rasante bleutee'; // a wording the owner has not confirmed (held in the sheet; any wording works for the mechanism)
+  const held = 'low bluish raking light'; // a wording the owner has not confirmed (held in the sheet; any wording works for the mechanism)
   const opt = pvOption(); opt.productVisible.definition = { ...opt.productVisible.definition, held_wordings: [...(opt.productVisible.definition.held_wordings ?? []), held] };
-  const s = setup({ sceneOpts: opt, artOver: () => ({ atmosphere: 'Une lumiere rasante bleutee sur le banc, calme et nette' }) });
+  const s = setup({ sceneOpts: opt, artOver: () => ({ atmosphere: 'A low bluish raking light on the bench, calm and sharp' }) });
   const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, 'HELD_CLAIM_DEPICTED', JSON.stringify(r.error)); assert.equal(s.provider.posts.length, 0, 'nothing was sent'); assert.equal(s.budget.snapshot().images, 0);
 });

@@ -553,10 +553,10 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { art_direction: a, meta: artMeta } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile), sceneProductless ? sceneVocabularyHint() : null, selectorAdviceHint(selection, cid)].filter(Boolean), ...(pvFacts ? { productFacts: pvFacts } : {}) });
         artCuts = lengthCutsOf(artMeta, 'art_direction');
-        assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless });
+        assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless, productVisible: Boolean(pvSheet) });
         if (pvSheet) assertElementsDoNotNameProduct(a, pvSheet);
         return { outcome: 'DIRECTED', detail: a, value: a };
-      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless }), { concept }));
+      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless, productVisible: Boolean(pvSheet) }), { concept }));
       progress.art_directions[cid] = art;
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile), packshotCameraHeight: photoCam, packshotLitSide });

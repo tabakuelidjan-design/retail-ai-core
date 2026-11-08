@@ -109,6 +109,8 @@ const VISIBLE_PARAGRAPH = [
   'lighting_intent says where the light comes from, its quality (hard, soft, veiled by air), what it reveals and which area stays in shadow; it must come from the side the product photograph is lit from (product_facts).',
   'Depth, materials and negative space are decisions of the CONCEPT: justify each by the concept. A flat, graphic concept is valid if it argues for being flat; a dense scene is valid if the concept argues for it. There is no minimum.',
   'Keep the outline of the product readable against its surroundings, by value, hue or edge light: any palette is open (bright, coloured or dark).',
+  'LANGUAGE: atmosphere, material_language, lighting_intent, every narrative element, every permitted secondary element and rationale go to the image generator exactly as you write them: write them in ENGLISH yourself, in photographic language (no translation, no French).',
+  'In this mode rationale is the ADVERTISING IDEA of the photograph, in one or two plain English sentences: what the photograph shows, how the product is presented in it and what it makes the viewer feel. Only the "reason" of each narrative element stays in the language of the concept.',
 ];
 
 export function buildArtDirectionInstruction({ frame, concept, hints = [], mode = 'PRODUCTLESS', productFacts = null }) {

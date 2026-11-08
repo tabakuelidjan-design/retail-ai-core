@@ -9,6 +9,7 @@ import { hasForbidden } from './stage-contract.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { sceneVocabularyProblems } from './product-free-screen.js';
 import { orphanShadowProblems, stageArtProblems, unsourcedBenefitProblems } from './decor-coherence.js';
+import { nonEnglishProblems, nonEnglishMessage } from './generator-language.js';
 import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT } from './route-executability.js';
 
 // JavaScript's \b only knows ASCII letters: "étanche" or "écologique" never matched it. Every \b below is compiled into a Unicode-aware boundary.
@@ -158,9 +159,10 @@ const artFields = (art) => [
   ...(art.permitted_secondary_elements ?? []).map((e, i) => [`art_direction.permitted_secondary_elements[${i}]`, e]),
 ];
 /** ART_DIRECT: every field that describes what is seen (forbidden_decorative_noise is exempt: it names what must NOT appear). */
-export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false } = {}) {
+export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false, productVisible = false } = {}) {
   check(artFields(art), verifiedTextOf(facts), profile);
   if (productless) assertSceneVocabulary(art);
+  if (productVisible) { const [p] = nonEnglishProblems(art); if (p) fail(BRAIN_ERROR.RULE_VIOLATION, nonEnglishMessage(p), p.field, { problem: 'GENERATOR_TEXT_NOT_ENGLISH', words: p.words }); }
   const [first] = coherenceViolations(artFields(art), facts, profile, { orphan: productless });
   if (first) fail(first.code, first.message, first.field, first.detail);
   return art;
@@ -174,8 +176,9 @@ export function assertSceneVocabulary(art) {
   return art;
 }
 /** The same checks, collecting EVERY refusal instead of stopping at the first: [{ field, code, message, detail }]. Read-only; used to name all the violations in one repair. */
-export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false } = {}) {
+export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false, productVisible = false } = {}) {
   const out = []; const verified = verifiedTextOf(facts);
+  if (productVisible) for (const p of nonEnglishProblems(art)) out.push({ field: p.field, code: BRAIN_ERROR.RULE_VIOLATION, message: nonEnglishMessage(p), detail: { problem: 'GENERATOR_TEXT_NOT_ENGLISH', words: p.words } });
   for (const f of artFields(art)) {
     try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
   }
