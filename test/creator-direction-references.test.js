@@ -119,3 +119,14 @@ json.dump({'images':[{'id':'R1','path':os.path.join(d,'r1.png'),'kind':'POSITIVE
   const worst = reh('worst', '0.2'); assert.equal(worst.outcome, 'STOPPED'); assert.ok(worst.ledger_final.settled_eur <= 0.2, 'the guard stops the chain before the ceiling is crossed');
   const md = readFileSync(join(dir, 'out', 'lecture_et_compositions.md'), 'utf8'); assert.match(md, /Lecture des références/); assert.match(md, /STEEL_NAVY \(#183247\) : DOMINANT/); assert.match(md, /écarté : the perfume bottle/);
 });
+
+test('FAMILY mode: a family is a STARTING POINT (no reference image, no reading); the light must agree with the photograph and the product legibility is judged in the composition, not deduced from colour names', () => {
+  const fam = { id: 'LUMINEUSE', principles: { composition: 'few planes', light: 'bright and wide', material: 'matte paper white', may_vary: ['the cast shadow'] } };
+  const i = compositionInstruction({ kit, reading: null, referencesShown: [], productImageLabel: 'PRODUCT', objective: 'x', productFacts: { lit_side_of_the_photograph: 'LEFT' }, placementOptions: OPTIONS, sceneProhibitions: [], family: fam });
+  assert.match(i.system, /STARTING POINT/); assert.doesNotMatch(i.system, /POSITIVE reference images/); assert.match(i.system, /agree with the way the photograph is lit/); assert.match(i.system, /Do not assume it from the colour names/); assert.match(i.system, /family_used says which family/);
+  const u = JSON.parse(i.user); assert.equal(u.family.family_id, 'LUMINEUSE'); assert.equal(u.reading, undefined); assert.equal(u.references_shown, undefined);
+  const { reference_used, ...rest } = COMP; const FC = { ...rest, family_used: { family_id: 'LUMINEUSE', kept: 'k', departed: 'd', why_not_the_same_scene_for_another_product: 'w' } };
+  assert.deepEqual(compositionViolations(FC, { placementOptions: OPTIONS, familyId: 'LUMINEUSE' }), []);
+  assert.ok(compositionViolations({ ...FC, family_used: { ...FC.family_used, family_id: 'X' } }, { placementOptions: OPTIONS, familyId: 'LUMINEUSE' }).some((v) => v.rule === 'UNKNOWN_FAMILY'));
+  assert.ok(Object.keys(JSON.parse(readFileSync(join(ROOT, 'config', 'creator', 'style-families.json'), 'utf8')).families).includes('COLOREE'));
+});

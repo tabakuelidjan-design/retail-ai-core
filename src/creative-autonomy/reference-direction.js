@@ -31,10 +31,12 @@ export const REFERENCE_READING_SPEC = obj({
 });
 
 /** The composition: the scene sections of the global completion (idea, product position and scale, structure, setting, materials, atmosphere, light, text reserve, elements, resolution) + the provenance of every decision. */
-export const compositionSpec = (kit) => obj({
+export const compositionSpec = (kit, { family = null } = {}) => obj({
   ...SCENE_GLOBAL_SPEC.fields,
   product_reading: free(400),
-  reference_used: obj({ ref_id: text({ max: 40 }), borrowed: free(400), adapted: free(400), rejected: free(300) }),
+  ...(family
+    ? { family_used: obj({ family_id: text({ max: 40 }), kept: free(400), departed: free(400), why_not_the_same_scene_for_another_product: free(300) }) }
+    : { reference_used: obj({ ref_id: text({ max: 40 }), borrowed: free(400), adapted: free(400), rejected: free(300) }) }),
   palette_roles: list(obj({ colour: word(paletteVocabulary(kit)), role: word(PALETTE_ROLES), surfaces: free(200) }), { min: 2, max: 6 }),
   choices: list(obj({ decision: word(DECISIONS), why: free(400) }), { min: 5, max: 5 }),
 });
@@ -65,22 +67,29 @@ export function readingInstruction({ references, hints = [] }) {
   return { system, user: JSON.stringify({ references: references.map(refLine) }), max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.read };
 }
 
-export function compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions = [], hints = [] }) {
-  const spec = compositionSpec(kit);
+export function compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions = [], hints = [], family = null }) {
+  const spec = compositionSpec(kit, { family });
   const system = [
-    'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled ' + productImageLabel + ') and the POSITIVE reference images (labelled with their ref_id). A stored READING of the references tells you what makes them strong and what to ignore.',
-    'You COMPOSE the scene for THIS product: you borrow QUALITIES from a reference (the organisation of depth, the quality and direction of the light, the credibility of the materials, the restraint) and you adapt them to what this product is; you never reuse the reference\'s subject, objects or architecture as they are. The scene must be one you would not have made for another product.',
+    ...(family ? [
+      'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled ' + productImageLabel + ').',
+      'You COMPOSE the scene for THIS product. A visual FAMILY is given as a STARTING POINT: its principles of composition, light and material, and what may vary. You may depart from it where the product asks for it, and you say in what you departed. The scene must be one you would not have made for another product.',
+    ] : [
+      'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled ' + productImageLabel + ') and the POSITIVE reference images (labelled with their ref_id). A stored READING of the references tells you what makes them strong and what to ignore.',
+      'You COMPOSE the scene for THIS product: you borrow QUALITIES from a reference (the organisation of depth, the quality and direction of the light, the credibility of the materials, the restraint) and you adapt them to what this product is; you never reuse the reference\'s subject, objects or architecture as they are. The scene must be one you would not have made for another product.',
+    ]),
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
     ...renderContract(spec, 'answer'),
     'WHAT IS FIXED (facts of the product photograph, not decisions): its perspective (the camera sees it slightly from above) and the side its light comes from (product_facts.lit_side_of_the_photograph): the light of your scene comes from that side.',
+    ...(family ? ['The QUALITY of your light (soft or hard, wide or narrow, how contrasted) must also agree with the way the photograph is lit: look at it, the product is not re-lit. In choices.LIGHT say what you saw in the photograph and how your light agrees with it.',
+      'Judge, on the photograph and on the colours you chose, how the product reads in your composition (its outline against what is behind it and under it, by value, hue or an edge of light), and say it in choices.PALETTE. Do not assume it from the colour names.'] : []),
     'WHAT YOU DECIDE: the place and scale of the product (placement_options gives the MEASURED box of each combination and the free space on each side; one that does not fit is not allowed), the structure and the setting, the light, a COMPACT reserve for the title (a corner or a short band) and the colours.',
     'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers, and justify the choice. Use only colours of the kit. Beige, cream and sand are never used.',
-    'EXPLAIN every decision: product_reading says what this product is (form, finish, colour, scale, character) and what that asks of the scene; reference_used says which reference you drew from, what you borrowed, what you adapted to this product, what you rejected; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY.',
+    'EXPLAIN every decision: product_reading says what this product is (form, finish, colour, scale, character) and what that asks of the scene; ' + (family ? 'family_used says which family you started from (its family_id), what you kept, in what you departed, and what in this scene would not suit another product' : 'reference_used says which reference you drew from, what you borrowed, what you adapted to this product, what you rejected') + '; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY.',
     'Be concise: every explanatory field at most about 350 characters; an answer that is cut off is refused.',
     'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once. A scene element never names the product. No cable-like object in the scene: the product carries its own, and the request forbids an extra cable and a second product (scene_prohibitions). If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
-  const user = JSON.stringify({ objective, reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
+  const user = JSON.stringify({ objective, ...(family ? { family: { family_id: family.id, ...family.principles } } : { reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })) }), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
   return { system, user, max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.compose };
 }
 
@@ -92,9 +101,10 @@ export function readingViolations(reading, { references }) {
   return out;
 }
 
-export function compositionViolations(c, { placementOptions, shownIds, facts = null, profile = null, sheet = null }) {
+export function compositionViolations(c, { placementOptions, shownIds = [], facts = null, profile = null, sheet = null, familyId = null }) {
   const out = sceneGlobalViolations(c, { placementOptions, structureRules: false });
-  if (!shownIds.includes(c?.reference_used?.ref_id)) out.push({ field: 'reference_used.ref_id', rule: 'UNKNOWN_REFERENCE', message: `reference_used.ref_id must be one of the references shown (${shownIds.join(', ')})` });
+  if (familyId) { if (c?.family_used?.family_id !== familyId) out.push({ field: 'family_used.family_id', rule: 'UNKNOWN_FAMILY', message: `family_used.family_id must be ${familyId}` }); }
+  else if (!shownIds.includes(c?.reference_used?.ref_id)) out.push({ field: 'reference_used.ref_id', rule: 'UNKNOWN_REFERENCE', message: `reference_used.ref_id must be one of the references shown (${shownIds.join(', ')})` });
   const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });
   if (!(c?.palette_roles ?? []).some((p) => p.role === PALETTE_ROLES.DOMINANT)) out.push({ field: 'palette_roles', rule: 'NO_DOMINANT_COLOUR', message: 'palette_roles must give one colour the DOMINANT role' });
   if (profile && facts) { // the brand's own forbidden words and the invented capabilities, through the existing guard (the generic rule of the brand, applied to the texts the generator receives)
@@ -124,10 +134,10 @@ async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
 export const runReading = ({ complete, references, maxRepairs = 1 }) => ask({ complete, stage: 'DIRECTION_READ', spec: REFERENCE_READING_SPEC, maxRepairs, build: (hints) => readingInstruction({ references, hints }), violationsOf: (v) => readingViolations(v, { references }) });
 
 /** COMPOSE one product: one ask, at most one repair. `complete` already carries the images of this call. */
-export const runComposition = ({ complete, kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
-  complete, stage: 'DIRECTION_COMPOSE', spec: compositionSpec(kit), maxRepairs,
-  build: (hints) => compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, hints }),
-  violationsOf: (v) => compositionViolations(v, { placementOptions, shownIds: referencesShown.map((r) => r.ref_id), facts, profile, sheet }),
+export const runComposition = ({ complete, kit, reading, referencesShown = [], productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, facts = null, profile = null, sheet = null, maxRepairs = 1, family = null }) => ask({
+  complete, stage: 'DIRECTION_COMPOSE', spec: compositionSpec(kit, { family }), maxRepairs,
+  build: (hints) => compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, hints, family }),
+  violationsOf: (v) => compositionViolations(v, { placementOptions, shownIds: referencesShown.map((r) => r.ref_id), facts, profile, sheet, familyId: family?.id ?? null }),
 });
 
 export { GLOBAL_LIMITS };
