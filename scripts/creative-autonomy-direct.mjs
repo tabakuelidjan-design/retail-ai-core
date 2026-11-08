@@ -61,7 +61,7 @@ const AD_OBJECTIVE = "Donner envie d'acheter ce produit chez HABB, à Namur.";
 const CAMPAIGN_KEYS = ['audience', 'occasion', 'objective', 'offer'];
 const campaign = arg('campaign') ? JSON.parse(readFileSync(resolve(arg('campaign')), 'utf8')) : {};
 for (const k of Object.keys(campaign)) if (!CAMPAIGN_KEYS.includes(k) || (campaign[k] != null && typeof campaign[k] !== 'string')) refuse('CAMPAIGN_FIELD_NOT_ALLOWED', { field: k, allowed: CAMPAIGN_KEYS });
-const campaignObjective = () => `${campaign.objective ?? AD_OBJECTIVE}${campaign.offer ? ` Offre de la campagne : ${campaign.offer}.` : ''}`;
+const campaignObjective = () => `${campaign.objective ?? AD_OBJECTIVE}${campaign.offer ? ` Offre de la campagne : ${String(campaign.offer).trim().replace(/[.\s]+$/, '')}.` : ''}`;
 const products = JSON.parse(readFileSync(productsPath, 'utf8')).products.filter((p) => !(famMode || adMode) || p.key === need('product-key'));
 const FX = join(REPO, 'test/fixtures/creative-autonomy/'); const J = (f) => JSON.parse(readFileSync(FX + f, 'utf8'));
 const snaps = Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, J(f)]));
