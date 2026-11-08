@@ -29,3 +29,14 @@ test('TC-3 the text gives the role of each image, the geometry of the frame, the
   for (const w of ['Image 1 is the product photograph', 'Image 2 is a visual reference for the quality of the photograph', 'on the right third of the frame', 'about 49% of the frame height', 'about 84% of the frame height', 'Do not copy its objects, its architecture or its layout', 'Design the setting and the lighting yourself', 'deep navy, terracotta, cool greys, white and near-black', 'no beige, cream or sand', 'the woven loop cable at the top left and the hanging cable with its USB-C connector', 'Do not redraw, recolour, relight, move or retouch the product']) assert.ok(t.includes(w), w);
   assert.doesNotMatch(t, /perfume|concrete|aperture|stacked|blocks|shaft/i, 'no content of the reference is named or requested');
 });
+
+test('TC-4 a composition chosen by Nordla goes into the prompt verbatim (idea, setting, layout, materials, atmosphere, light, elements by zone, calm area); the plan id binds it; without a composition the text is unchanged', () => {
+  const comp = { idea: 'A graphic still life.', setting: 'A bare hall.', structure: 'Two tall planes and a low block.', materials: 'Matte plaster and ceramic.', atmosphere: 'Calm.', light: 'A wide soft light from the left.', text_reserve: { zone: 'TOP_LEFT', description: 'A compact corner.' }, elements: [{ zone: 'BACKGROUND', element: 'A tall plane.' }, { zone: 'MIDGROUND', element: 'A low block.' }] };
+  const t = buildTcPrompt({ frameMeta: meta, composition: comp });
+  for (const w of ['Idea: A graphic still life.', 'Setting: A bare hall.', 'Layout: Two tall planes and a low block.', 'Materials: Matte plaster and ceramic.', 'Light: A wide soft light from the left.', 'In the middle ground: A low block.', 'In the background: A tall plane.', 'Calm area: A compact corner.', 'upper left part of the frame calm', 'Image 2: use it only as a reference']) assert.ok(t.includes(w), w);
+  assert.ok(t.indexOf('In the middle ground') < t.indexOf('In the background'), 'zones in the builder order');
+  assert.ok(!t.includes('Design the setting and the lighting yourself'));
+  assert.notEqual(plan({ composition: comp }).plan_id, plan().plan_id); assert.equal(plan({ composition: comp }).identity.composition_sha256.length, 64);
+  assert.notEqual(plan({ composition: { ...comp, light: 'A hard light.' } }).plan_id, plan({ composition: comp }).plan_id);
+  assert.ok(buildTcPrompt({ frameMeta: meta }).includes('Design the setting and the lighting yourself'));
+});

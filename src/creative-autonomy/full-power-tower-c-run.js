@@ -6,8 +6,8 @@ import { T1 } from './full-power-tower.js';
 import { T1_FRAME_ASSET_REF } from './full-power-tower-run.js';
 import { buildTcPlan, TC } from './full-power-tower-c.js';
 
-export async function runTc({ frameBytes, frameMeta, referenceBytes, authorizedPlanId, builderSha256, tcBuilderSha256, adapterSha256, runnerSha256 = null, config, authorization, referenceAuthorization, journal = null, outputStore, fetchImpl, now }) {
-  const plan = buildTcPlan({ frameBytes, frameMeta, referenceBytes, builderSha256, tcBuilderSha256, adapterSha256, runnerSha256 });
+export async function runTc({ frameBytes, frameMeta, referenceBytes, composition = null, authorizedPlanId, builderSha256, tcBuilderSha256, adapterSha256, runnerSha256 = null, config, authorization, referenceAuthorization, journal = null, outputStore, fetchImpl, now }) {
+  const plan = buildTcPlan({ frameBytes, frameMeta, referenceBytes, composition, builderSha256, tcBuilderSha256, adapterSha256, runnerSha256 });
   if (typeof authorizedPlanId !== 'string' || plan.plan_id !== authorizedPlanId) {
     throw Object.assign(new Error(`PLAN_ID_MISMATCH: the plan recomputed from the real frame, reference, prompt, parameters and code is ${plan.plan_id}, not the authorised ${authorizedPlanId ?? '(none)'}; nothing was sent`), { code: 'PLAN_ID_MISMATCH', recomputed: plan.plan_id });
   }

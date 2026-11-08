@@ -1,6 +1,7 @@
 // "Qwen full power" T1: the EXECUTOR (command line).
 //   node scripts/creative-autonomy-t1-run.mjs --simulate --frame F --meta M --cutout C --exam E --authorized-plan <id> --simulated-output <png> --out <dir>      (NO network, NO key, NO cost)
 //   node scripts/creative-autonomy-t1-run.mjs --execute  --frame F --meta M --cutout C --exam E --authorized-plan <id> --authorization <json> --out <dir>      (REAL: refused unless every gate passes)
+//   ARM C (option C, 2026-11-08): the same call with TWO input images, the frame then a quality REFERENCE image: add  --arm C --reference <png> [--composition <composition_*.json>]  (execute: also --reference-authorization <ACTIVE json naming the reference's SHA-256>); plan id starts with tc-.
 //   ARM B of the A/B comparison (same call, same frame, same parameters, same negative, same restoration; ONLY the direction differs): add  --arm B --prepared <prepared.json> --request <b_request.json>
 //   (b_request.json = decor_request.json of the text preparation; the plan id then starts with tb-).
 // Gates for --execute, all checked BEFORE the one-attempt lock and before any byte leaves:
@@ -19,6 +20,8 @@ import { runT1, T1_FRAME_ASSET_REF } from '../src/creative-autonomy/full-power-t
 import { T1 } from '../src/creative-autonomy/full-power-tower.js';
 import { runTb } from '../src/creative-autonomy/full-power-tower-b-run.js';
 import { buildTbPlan } from '../src/creative-autonomy/full-power-tower-b.js';
+import { runTc } from '../src/creative-autonomy/full-power-tower-c-run.js';
+import { buildTcPlan, TC } from '../src/creative-autonomy/full-power-tower-c.js';
 import { loadAlibabaCreativeConfig } from '../src/marketing-creative/alibaba/config.js';
 import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { FileOutputStore, MemoryOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
@@ -37,7 +40,7 @@ const refuse = (code, detail = {}) => { console.error(JSON.stringify({ refused: 
 const simulate = flag('simulate'); const execute = flag('execute');
 if (simulate === execute) refuse('CHOOSE_EXACTLY_ONE_MODE', { usage: '--simulate or --execute' });
 const need = (k) => arg(k) ?? refuse('MISSING_ARGUMENT', { argument: `--${k}` });
-const ARM = arg('arm') ?? 'A'; if (!['A', 'B'].includes(ARM)) refuse('ARM_MUST_BE_A_OR_B');
+const ARM = arg('arm') ?? 'A'; if (!['A', 'B', 'C'].includes(ARM)) refuse('ARM_MUST_BE_A_B_OR_C');
 const framePath = need('frame'); const metaPath = need('meta'); const cutoutPath = need('cutout'); const examPath = need('exam'); const outDir = resolve(need('out')); const authorizedPlanId = need('authorized-plan');
 if (outDir === REPO || outDir.startsWith(REPO + sep)) refuse('OUTPUT_FOLDER_INSIDE_THE_REPOSITORY');
 const frameBytes = readFileSync(framePath); const frameMeta = JSON.parse(readFileSync(metaPath, 'utf8'));
@@ -55,6 +58,14 @@ if (ARM === 'B') {
   hashes.tbBuilderSha256 = fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-b.js'));
   hashes.runnerSha256 = sha(`${hashes.runnerSha256}:${fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-b-run.js'))}`);
 }
+let tcInput = null;
+if (ARM === 'C') {
+  const referenceBytes = readFileSync(need('reference'));
+  tcInput = { referenceBytes };
+  if (arg('composition')) { const c = JSON.parse(readFileSync(need('composition'), 'utf8')); tcInput.composition = c.value ?? c; } // the composition chosen by Nordla (composition_*.json of the direction run)
+  hashes.tcBuilderSha256 = fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-c.js'));
+  hashes.runnerSha256 = sha(`${hashes.runnerSha256}:${fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-c-run.js'))}`);
+}
 mkdirSync(outDir, { recursive: true });
 const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
@@ -64,6 +75,7 @@ if (simulate) {
   const simOut = readFileSync(need('simulated-output'));
   config = loadAlibabaCreativeConfig({ ALIBABA_MODEL_STUDIO_API_KEY: 'sk-simulated-0123456789abcdef', ALIBABA_MODEL_STUDIO_WORKSPACE_ID: 'ws-simulated' });
   authorization = { kind: 'EXTERNAL_MEDIA_AUTHORIZATION', authorization_id: 'authz://simulated/t1', purpose_note: 'simulation', asset: { asset_ref: T1_FRAME_ASSET_REF, asset_sha256: sha(frameBytes), data_class: 'MERCHANT_PRIVATE_MEDIA', contains_personal_data: false, contains_face: false }, provider: { provider_id: IMAGE_EDIT_PROVIDER_ID, region: 'eu-central-1' }, purpose: T1.purpose, allowed_operations: ['IMAGE_EDIT'], transmissible: 'SIMULATION', retention: { standard_inference_retention_days_max: 30, zdr_status: 'NOT_CONFIRMED', zdr_claimed: false, zdr_evidence_ref: null, acknowledged: true }, authorization: { revoked: false }, state: { draft: false, activated_by: 'simulation' }, global_policy: { changed_by_this_record: false } };
+  if (ARM === 'C') tcInput.referenceAuthorization = { ...authorization, authorization_id: 'authz://simulated/tc-reference', asset: { ...authorization.asset, asset_ref: TC.reference_asset_ref, asset_sha256: sha(tcInput.referenceBytes) } };
   outputStore = new MemoryOutputStore(); const sent = [];
   fetchImpl = async (url, init = {}) => {
     sent.push({ url, method: init.method, body: init.body });
@@ -78,15 +90,21 @@ if (simulate) {
   const authPath = need('authorization'); authorization = JSON.parse(readFileSync(authPath, 'utf8'));
   if (authorization?.state?.draft !== false || authorization?.state?.activated_by == null) refuse('MEDIA_AUTHORIZATION_IS_A_DRAFT');
   if (authorization?.asset?.asset_sha256 !== sha(frameBytes)) refuse('MEDIA_AUTHORIZATION_NAMES_ANOTHER_FRAME', { authorised: authorization?.asset?.asset_sha256, frame: sha(frameBytes) });
+  if (ARM === 'C') {
+    const refAuth = JSON.parse(readFileSync(need('reference-authorization'), 'utf8'));
+    if (refAuth?.state?.draft !== false || refAuth?.state?.activated_by == null) refuse('REFERENCE_AUTHORIZATION_IS_A_DRAFT');
+    if (refAuth?.asset?.asset_sha256 !== sha(tcInput.referenceBytes)) refuse('REFERENCE_AUTHORIZATION_NAMES_ANOTHER_IMAGE', { authorised: refAuth?.asset?.asset_sha256, reference: sha(tcInput.referenceBytes) });
+    tcInput.referenceAuthorization = refAuth;
+  }
   const imageEnv = { ...env, ALIBABA_MODEL_STUDIO_API_KEY: env.ALIBABA_MODEL_STUDIO_IMAGE_API_KEY || env.ALIBABA_MODEL_STUDIO_API_KEY, ALIBABA_MODEL_STUDIO_WORKSPACE_ID: env.ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID || env.ALIBABA_MODEL_STUDIO_WORKSPACE_ID };
   try { config = loadAlibabaCreativeConfig(imageEnv); } catch (e) { refuse('IMAGE_LANE_CONFIG_MISSING', { detail: e.message.replace(/sk-[A-Za-z0-9-]+/g, '[redacted]') }); }
   outputStore = new FileOutputStore(join(outDir, 'provider-outputs')); fetchImpl = globalThis.fetch; journal = new JsonlCallJournal(join(outDir, `${authorizedPlanId}.calls.jsonl`));
 }
 
-const common = { frameBytes, frameMeta, authorizedPlanId, ...hashes, ...(tbInput ?? {}), config, authorization, journal, outputStore, fetchImpl };
+const common = { frameBytes, frameMeta, authorizedPlanId, ...hashes, ...(tbInput ?? {}), ...(tcInput ?? {}), config, authorization, journal, outputStore, fetchImpl };
 // gate 1 for BOTH modes, BEFORE the probe and the lock: the recomputed plan id must be the authorised one
 const { buildT1Plan } = await import('../src/creative-autonomy/full-power-tower.js');
-const recomputed = ARM === 'B' ? buildTbPlan({ frameBytes, frameMeta, ...hashes, ...tbInput }).plan_id : buildT1Plan({ frameBytes, frameMeta, ...hashes }).plan_id;
+const recomputed = ARM === 'C' ? buildTcPlan({ frameBytes, frameMeta, referenceBytes: tcInput.referenceBytes, composition: tcInput.composition ?? null, ...hashes }).plan_id : ARM === 'B' ? buildTbPlan({ frameBytes, frameMeta, ...hashes, ...tbInput }).plan_id : buildT1Plan({ frameBytes, frameMeta, ...hashes }).plan_id;
 if (recomputed !== authorizedPlanId) refuse('PLAN_ID_MISMATCH', { recomputed, authorised: authorizedPlanId, sent: 'nothing' });
 
 if (execute) {
@@ -96,11 +114,12 @@ if (execute) {
   try { await takeLiveCallLock(join(userHome, '.nordla', 'attempt-locks', `${authorizedPlanId}.lock`)); } catch (e) { refuse(e.code ?? 'LOCK_FAILED', { detail: 'a live attempt of this plan already exists on this machine' }); }
 }
 
-const out = ARM === 'B' ? await runTb(common) : await runT1(common);
+const out = ARM === 'C' ? await runTc(common) : ARM === 'B' ? await runTb(common) : await runT1(common);
 const report = { arm: ARM, mode: simulate ? 'SIMULATION (nothing left the machine)' : 'REAL', plan_id: out.plan.plan_id, money: { cost_eur_estimated: out.result.cost_eur_estimated, basis: out.result.cost_basis, max_authorised: out.plan.money.MAX_authorised_eur_ledger_basis, ceiling: out.plan.money.CEILING_application_eur }, request_id: out.result.request_id, usage: out.result.usage, variants: [] };
 if (simulate) {
   const post = fetchImpl.sent.find((c) => c.method === 'POST'); const body = JSON.parse(post.body); const content = body.input.messages[0].content;
-  report.what_would_have_been_sent = { host: new URL(post.url).host, model: body.model, parameters: body.parameters, image_is_the_frame_byte_for_byte: content[0].image === `data:image/png;base64,${frameBytes.toString('base64')}`, text_is_the_planned_prompt: content[1].text === out.plan.request.prompt, provider_calls: fetchImpl.sent.filter((c) => c.method === 'POST').length };
+  if (ARM === 'C') report.input_order_sent = content.map((c) => (c.image ? (c.image === `data:image/png;base64,${frameBytes.toString('base64')}` ? 'image: the FRAME, byte for byte' : c.image === `data:image/png;base64,${tcInput.referenceBytes.toString('base64')}` ? 'image: the REFERENCE, byte for byte' : 'image: UNKNOWN') : 'text'));
+  report.what_would_have_been_sent = { text_position_in_content: content.findIndex((c) => c.text !== undefined), host: new URL(post.url).host, model: body.model, parameters: body.parameters, image_is_the_frame_byte_for_byte: content[0].image === `data:image/png;base64,${frameBytes.toString('base64')}`, text_is_the_planned_prompt: content.find((c) => c.text !== undefined)?.text === out.plan.request.prompt, provider_calls: fetchImpl.sent.filter((c) => c.method === 'POST').length };
 }
 out.outputs.forEach((bytes, i) => {
   const tag = `v${i + 1}`; const rawPath = join(outDir, `qwen_raw_${tag}.png`); writeFileSync(rawPath, bytes);

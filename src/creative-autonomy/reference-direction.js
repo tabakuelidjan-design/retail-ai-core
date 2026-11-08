@@ -71,7 +71,7 @@ export function readingInstruction({ references, hints = [] }) {
   return { system, user: JSON.stringify({ references: references.map(refLine) }), max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.read };
 }
 
-export function compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions = [], hints = [], family = null }) {
+export function compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions = [], hints = [], family = null, previous = [], avoid = [] }) {
   const spec = compositionSpec(kit, { family });
   const system = [
     ...(family ? [
@@ -83,6 +83,7 @@ export function compositionInstruction({ kit, reading, referencesShown, productI
     ]),
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
     ...renderContract(spec, 'answer'),
+    ...(family?.series ? [`SERIES: you make scene ${family.series.index} of ${family.series.of} for the SAME product photograph. The scenes of a series must be genuinely different from each other by their ORGANISATION (how the space is built), their MATERIALS and their LIGHT (its quality and mood, always compatible with the soft, even light of the packshot). already_chosen lists the scenes already made: do not repeat their organisation, their materials or their light. avoid_content lists contents that must not appear in any scene of the series. In family_used.departed say how this scene differs from the earlier ones (or, for the first, what makes it a clear choice).`] : []),
     'WHAT IS FIXED (facts of the product photograph, not decisions): its perspective (the camera sees it slightly from above) and the side its light comes from (product_facts.lit_side_of_the_photograph): the light of your scene comes from that side.',
     ...(family ? ['The QUALITY of your light (soft or hard, wide or narrow, how contrasted) must also agree with the way the photograph is lit: look at it, the product is not re-lit. In choices.LIGHT say what you saw in the photograph and how your light agrees with it.',
       'Judge, on the photograph and on the colours you chose, how the product reads in your composition (its outline against what is behind it and under it, by value, hue or an edge of light), and say it in choices.PALETTE. Do not assume it from the colour names.'] : []),
@@ -94,7 +95,7 @@ export function compositionInstruction({ kit, reading, referencesShown, productI
     'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN cable exactly as photographed (say "its integrated cable"); never add a cable, never change how it lies (no arranging, draping, coiling or leaving the frame), and never promise charging without cable or wireless: the verified benefit is that it carries its own cables. The text_reserve describes a ZONE only, never a title to draw (no quoted text, no typeface). If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
-  const user = JSON.stringify({ objective, ...(family ? { family: { family_id: family.id, ...family.principles } } : { reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })) }), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
+  const user = JSON.stringify({ objective, ...(family?.series ? { already_chosen: previous.map((c, i) => ({ scene: i + 1, idea: c.idea, structure: c.structure, setting: c.setting, materials: c.materials, light: c.light, palette: (c.palette_roles ?? []).map((x) => `${x.colour} ${x.role}`) })), avoid_content: avoid } : {}), ...(family ? { family: { family_id: family.id, ...family.principles } } : { reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })) }), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
   return { system, user, max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.compose };
 }
 
@@ -139,9 +140,9 @@ async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
 export const runReading = ({ complete, references, maxRepairs = 1 }) => ask({ complete, stage: 'DIRECTION_READ', spec: REFERENCE_READING_SPEC, maxRepairs, build: (hints) => readingInstruction({ references, hints }), violationsOf: (v) => readingViolations(v, { references }) });
 
 /** COMPOSE one product: one ask, at most one repair. `complete` already carries the images of this call. */
-export const runComposition = ({ complete, kit, reading, referencesShown = [], productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, facts = null, profile = null, sheet = null, maxRepairs = 1, family = null }) => ask({
+export const runComposition = ({ complete, kit, reading, referencesShown = [], productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, facts = null, profile = null, sheet = null, maxRepairs = 1, family = null, previous = [], avoid = [] }) => ask({
   complete, stage: 'DIRECTION_COMPOSE', spec: compositionSpec(kit, { family }), maxRepairs,
-  build: (hints) => compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, hints, family }),
+  build: (hints) => compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, hints, family, previous, avoid }),
   violationsOf: (v) => compositionViolations(v, { placementOptions, shownIds: referencesShown.map((r) => r.ref_id), facts, profile, sheet, familyId: family?.id ?? null }),
 });
 
