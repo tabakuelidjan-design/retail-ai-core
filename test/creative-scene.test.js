@@ -120,7 +120,7 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, concepts
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
     budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}), ...sceneOpts,
   });
-  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw, headline, recorded, composition: Boolean(sceneOpts?.productless) });
+  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw, headline, recorded, composition: Boolean(sceneOpts?.productless || sceneOpts?.productVisible) });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
     photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' }, ...inputOver };
   const ports = { text: port.complete, vision: null, state: { text: PROVIDER_STATE.TEST_DOUBLE, vision: PROVIDER_STATE.NOT_CONNECTED } };

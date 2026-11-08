@@ -10,7 +10,7 @@ import { resolveBrandProfile } from './brand-profile.js';
 import { sceneVocabularyProblems } from './product-free-screen.js';
 import { orphanShadowProblems, stageArtProblems, unsourcedBenefitProblems } from './decor-coherence.js';
 import { nonEnglishProblems, nonEnglishMessage } from './generator-language.js';
-import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT } from './route-executability.js';
+import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT, ROUTE_PRODUCT_VISIBLE, PRODUCT_VISIBLE_ROUTE_REQUIREMENT, PRODUCT_VISIBLE_COMPOSITION_REQUIREMENT } from './route-executability.js';
 
 // JavaScript's \b only knows ASCII letters: "étanche" or "écologique" never matched it. Every \b below is compiled into a Unicode-aware boundary.
 const U = (re, flags = 'iu') => new RegExp(re.source.replace(/\\b/g, '(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))').replace(/\\w/g, '[\\p{L}\\p{N}_]'), flags);
@@ -252,7 +252,7 @@ export function commercialBrief(facts, profile) {
       ...(profile?.merchant_display ? [`Vendu par ${profile.merchant_display}.`] : []),
     ],
     // the production route, in operational terms, for every stage that reads the brief (FRAME included): generic, added by the code, never by the tenant
-    creative_requirements: [...(profile?.creative_requirements ?? resolveBrandProfile({}).creative_requirements), ...(profile?.route === ROUTE_ENVIRONMENT_FIRST ? [ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT] : [])],
+    creative_requirements: [...(profile?.creative_requirements ?? resolveBrandProfile({}).creative_requirements), ...(profile?.route === ROUTE_ENVIRONMENT_FIRST ? [ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT] : []), ...(profile?.route === ROUTE_PRODUCT_VISIBLE ? [PRODUCT_VISIBLE_ROUTE_REQUIREMENT, PRODUCT_VISIBLE_COMPOSITION_REQUIREMENT] : [])],
     ...(profile?.brand_name ? { brief_owner: profile.brand_name } : {}),
   };
 }

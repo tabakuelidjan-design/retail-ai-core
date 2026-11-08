@@ -12,6 +12,8 @@
 import { PRODUCT_FREE_RE } from './product-free-screen.js';
 
 export const ROUTE_ENVIRONMENT_FIRST = 'ENVIRONMENT_FIRST';
+/** The PRODUCT_VISIBLE route (A/B comparison B2, 2026-11-08): the generator SEES the real product. Told to FRAME, IDEATE and ART_DIRECT through the brief; the frame is checked for a decor it has already chosen, every concept for its composition. Nothing of the decor-first executability rules applies. */
+export const ROUTE_PRODUCT_VISIBLE = 'PRODUCT_VISIBLE';
 export const ROUTE_RULES = Object.freeze({ PART_ACTION: 'ROUTE_PRODUCT_PART_ACTION', EXTRA_DEVICE: 'ROUTE_EXTRA_DEVICE', CONTACT: 'ROUTE_PRODUCT_CONTACT' });
 export const ROUTE_FIELDS = Object.freeze(['central_idea', 'visual_metaphor', 'story', 'memory_hook']);
 
@@ -90,3 +92,13 @@ export const ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT = 'COMPOSITION AND VALUE 
 /** What the framer is told in this route: the commercial intention and the physical constraints of the photograph, the set left OPEN (the real run showed a frame that had already chosen the floor, the wall and the light). */
 export const ENVIRONMENT_FIRST_FRAME_HINT = 'FRAME FOR THIS ROUTE: state the COMMERCIAL INTENTION (what the viewer must understand and feel about the product, for whom, in which situation) and the PHYSICAL CONSTRAINTS of the product photograph given in the brief (its perspective, its lit side, the fixed pose of its parts). '
   + 'Leave the SET OPEN: name no surface, wall, floor, ground, material, architecture or light quality; the concepts decide them. what_we_show says what must be understood ABOUT THE PRODUCT, not where it stands. distinctive_levers are commercial or product levers (a fact, a use, a feeling), never a decor.';
+
+
+// ---- PRODUCT_VISIBLE route (the generator sees the product). Texts for the stages that read the brief.
+export const PRODUCT_VISIBLE_ROUTE_REQUIREMENT = 'ROUTE OF THIS IMAGE: the image generator SEES the real product (image 1: protected merchant pixels at a fixed place and size, restored afterwards, never redrawn) and builds the whole scene AROUND it. '
+  + 'The product must come out MORE desirable, not smaller: it stays the focal point and the scene serves it, never swallows it. The product is shown as photographed: no cable moved, no part redrawn, no second product, no device or screen drawn. '
+  + 'An effect that has to follow the product\'s own outline (a halo, a contour glow, an edge light drawn around it) is not executable: the outline is restored afterwards as photographed. Naming the product or its benefit in the idea is allowed.';
+export const PRODUCT_VISIBLE_COMPOSITION_REQUIREMENT = 'COMPOSITION AND VALUE OF THE CONCEPT (required in this route): each concept states in `composition` a STRONG, recognisable composition of the scene around the product (its spatial structure: where the weight sits, how many planes of depth and how scale is organised, where the light comes from and what it crosses, what frames the product and makes it the focal point) in one or two sentences a set designer could build from, '
+  + 'and in `value_lever` how that composition makes THIS product desirable (what the scene does FOR it). A mood or a list of materials is not a composition. The default image of the category (a plain wall, a plain floor, soft side light, a lit outline) is generic and will be judged so. Style is free: a bright, coloured, graphic or dark scene are all open, provided the concept argues for it.';
+export const PRODUCT_VISIBLE_FRAME_HINT = 'FRAME FOR THIS ROUTE: state the COMMERCIAL INTENTION (what the viewer must understand and feel about the product, for whom, in which situation) and the PHYSICAL CONSTRAINTS of the product photograph given in the brief (its perspective, its lit side, the fixed pose of its parts). '
+  + 'Leave the SCENE OPEN: name no surface, wall, floor, ground, material, architecture, light quality or visual effect; the concepts decide them. what_we_show says what must be understood ABOUT THE PRODUCT, not where it stands or how it is lit. distinctive_levers are commercial or product levers (a fact, a use, a feeling), never a decor.';

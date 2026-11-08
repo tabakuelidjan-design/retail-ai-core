@@ -40,7 +40,7 @@ import { decodePng } from '../creative-intelligence/png-pixels.js';
 import { BRAIN_ERROR } from '../creative-brain/validation.js';
 import { collectArtViolations, repairRequest } from './art-violations.js';
 import { collectConceptViolations, assertConceptsRoute, routeNotesForSelection } from './concept-violations.js';
-import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_FEASIBILITY_QUESTION } from './route-executability.js';
+import { ROUTE_ENVIRONMENT_FIRST, ROUTE_PRODUCT_VISIBLE, PRODUCT_VISIBLE_FRAME_HINT, ENVIRONMENT_FIRST_FEASIBILITY_QUESTION } from './route-executability.js';
 import { photoCameraHeight, cameraFollowsPhoto } from './photo-perspective.js';
 import { assertFrameLeavesSetOpen, collectFrameViolations } from './frame-intent.js';
 import { ENVIRONMENT_FIRST_FRAME_HINT } from './route-executability.js';
@@ -295,6 +295,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   const sceneMode = Boolean(engines.sceneMode);
   const sceneProductless = Boolean(engines.productless); // the environment is built WITHOUT the product: its words are screened at ART_DIRECT (C1)
   const photoCam = photoCameraHeight(profile, input?.product?.id); // the perspective of the product's photograph, from the owner-validated appearance sheet (null when it states none)
+  const visibleRoute = !sceneProductless && engines.productVisible ? ROUTE_PRODUCT_VISIBLE : null; // the generator SEES the product: told to FRAME and IDEATE through the brief, frame and composition checked (no decor-first executability rule)
   const route = sceneProductless ? ROUTE_ENVIRONMENT_FIRST : null; // the decor-first route: told to FRAME, IDEATE, SELECT and ART_DIRECT, checked on every concept (route-executability.js)
   let repairsUsed = 0; let headlineCalls = 0; const repairsByStage = {};
   const baseStage = (name) => String(name ?? '').replace(/-cnc_.*/, '').replace(/_REPAIR$/, '');
@@ -421,7 +422,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   const photoBytes = ideationOnly ? Buffer.alloc(0) : readFileSync(input.photoPath);
   if (ideationOnly) input = { ...input, photoMeta: { media_type: 'none', width_px: null, height_px: null, origin: 'NOT_PROVIDED_IDEATION_ONLY', rights_class: 'UNKNOWN' } };
   const { brief, facts } = await step({ step: 'BRIEF', component: 'buildAutonomousBrief + assessBrief', module: 'src/creative-autonomy/brief.js, src/creative-brain/brief-assessment.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE }, async () => {
-    const built = buildAutonomousBrief({ ...input, route, photo: { bytes: photoBytes, ...input.photoMeta } });
+    const built = buildAutonomousBrief({ ...input, route: route ?? visibleRoute, photo: { bytes: photoBytes, ...input.photoMeta } });
     const assessment = assessBrief({ brief: built.brief });
     return { outcome: assessment.status, detail: { issues: assessment.issues, unknowns: assessment.unknowns, claims: built.brief.claims.map((c) => `${c.role}: ${c.wording}`), personalisation_offered: built.facts.personalisation_offered }, value: { ...built, assessment } };
   }).then((v) => v);
@@ -461,10 +462,10 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   const progress = { frame: null, concepts: null, selection: null, art_directions: {}, stages: {}, proposals: [] };
   try {
     const frame = await repairable({ ...frameRec, provider: textProvider }, async () => {
-      const { frame: f } = await createProblemFramer({ complete: metered, hints: route ? [ENVIRONMENT_FIRST_FRAME_HINT] : [] }).frame({ observation });
-      assertFrameLeavesSetOpen(f, route, { verifiedText: benefitSourceOf(facts) }); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
+      const { frame: f } = await createProblemFramer({ complete: metered, hints: route ? [ENVIRONMENT_FIRST_FRAME_HINT] : visibleRoute ? [PRODUCT_VISIBLE_FRAME_HINT] : [] }).frame({ observation });
+      assertFrameLeavesSetOpen(f, route ?? visibleRoute, { verifiedText: benefitSourceOf(facts) }); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
       return { outcome: 'FRAMED', detail: f, value: f };
-    }, (text) => collectFrameViolations(text, { route, verifiedText: benefitSourceOf(facts) }));
+    }, (text) => collectFrameViolations(text, { route: route ?? visibleRoute, verifiedText: benefitSourceOf(facts) }));
     progress.frame = frame;
 
     // 5 IDEATE
@@ -472,9 +473,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     const concepts = await repairable({ step: 'IDEATE', component: 'createConceptDirector (3, distinctness guard) + brand guard', module: 'src/creative-brain/concept.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
       const { concepts: c } = await createConceptDirector({ complete: metered, count: { min: 3, max: 3 } }).ideate({ frame });
       assertConceptsBrandRules(c, facts, profile);
-      assertConceptsRoute(c, route); // the decor-first route: an idea that needs a cable moved or a device drawn is refused here, with ALL the other defects collected for the one repair
+      assertConceptsRoute(c, route ?? visibleRoute); // the decor-first route: an idea that needs a cable moved or a device drawn is refused here, with ALL the other defects collected for the one repair
       return { outcome: 'THREE_DISTINCT_CONCEPTS', detail: c.map((x) => ({ concept_id: x.concept_id, central_idea: x.central_idea, visual_metaphor: x.visual_metaphor })), value: c };
-    }, (text) => collectConceptViolations(text, { facts, profile, route }));
+    }, (text) => collectConceptViolations(text, { facts, profile, route: route ?? visibleRoute }));
     progress.concepts = concepts;
 
     // 5b SELECT: Nordla's own judgment of its concepts, criterion by criterion, in words (existing Brain stage). Recorded for the owner; it does not filter the concepts here.

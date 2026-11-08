@@ -4,7 +4,8 @@
 // physical constraint and stays allowed; only its quality ("soft", "douce"...) is a decor decision.
 import { fail, BRAIN_ERROR } from '../creative-brain/validation.js';
 import { unsourcedBenefitProblems } from './decor-coherence.js';
-import { ROUTE_ENVIRONMENT_FIRST } from './route-executability.js';
+import { ROUTE_ENVIRONMENT_FIRST, ROUTE_PRODUCT_VISIBLE } from './route-executability.js';
+const LEAVES_SET_OPEN = (route) => route === ROUTE_ENVIRONMENT_FIRST || route === ROUTE_PRODUCT_VISIBLE;
 
 const L = '\\p{L}\\p{N}_';
 const word = (alternatives) => new RegExp(`(?<![${L}])(?:${alternatives.join('|')})(?![${L}])`, 'iu');
@@ -37,7 +38,7 @@ export function assertFrameLeavesSetOpen(frame, route, { verifiedText = null } =
     const [u] = frameUnsourcedBenefits(frame, verifiedText);
     if (u) fail(BRAIN_ERROR.RULE_VIOLATION, `${u.field} presents as verified a benefit the facts do not state ("${u.benefit}"): state only what the verified product text says, or do not call it verified`, u.field, { problem: 'UNSOURCED_VERIFIED_BENEFIT', benefit: u.benefit });
   }
-  if (route !== ROUTE_ENVIRONMENT_FIRST) return frame;
+  if (!LEAVES_SET_OPEN(route)) return frame;
   const [first] = frameDecorProblems(frame);
   if (first) fail(BRAIN_ERROR.RULE_VIOLATION, `${first.field} chooses the set (${first.words.join(', ')}): the frame states the intention and the constraints of the photograph, the concepts decide the set`, first.field, { problem: 'FRAME_PRESCRIBES_DECOR', words: first.words });
   return frame;
@@ -45,11 +46,11 @@ export function assertFrameLeavesSetOpen(frame, route, { verifiedText = null } =
 
 /** Every violation of a FRAME answer, grouped by field, for the one repair: [{ field, issues: [{ rule, message, words }] }]. [] when the answer is unreadable or the route is not decor-first. */
 export function collectFrameViolations(answerText, { route = null, verifiedText = null } = {}) {
-  if (route !== ROUTE_ENVIRONMENT_FIRST && verifiedText === null) return [];
+  if (!LEAVES_SET_OPEN(route) && verifiedText === null) return [];
   let answer; try { answer = JSON.parse(answerText); } catch { return []; }
   if (answer && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, 'frame') && answer.frame && typeof answer.frame === 'object') answer = answer.frame;
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
-  const decor = route === ROUTE_ENVIRONMENT_FIRST ? frameDecorProblems(answer).map((p) => ({ field: p.field, issues: [{ rule: 'FRAME_PRESCRIBES_DECOR', message: `${p.field} chooses the set (${p.words.join(', ')})`, words: p.words }] })) : [];
+  const decor = LEAVES_SET_OPEN(route) ? frameDecorProblems(answer).map((p) => ({ field: p.field, issues: [{ rule: 'FRAME_PRESCRIBES_DECOR', message: `${p.field} chooses the set (${p.words.join(', ')})`, words: p.words }] })) : [];
   const benefits = verifiedText === null ? [] : frameUnsourcedBenefits(answer, verifiedText).map((u) => ({ field: u.field, issues: [{ rule: 'UNSOURCED_VERIFIED_BENEFIT', message: `${u.field} presents as verified a benefit the facts do not state ("${u.benefit}")` }] }));
   return [...decor, ...benefits];
 }

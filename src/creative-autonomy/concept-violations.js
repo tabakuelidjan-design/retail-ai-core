@@ -5,7 +5,7 @@
 // A concept without a defect is not touched: its fields are never in the repair, so the scoped merge keeps them byte for byte.
 import { BrainError, BRAIN_ERROR, fail } from '../creative-brain/validation.js';
 import { collectConceptsGuard } from './brand-guard.js';
-import { examineConceptSetRoute, ROUTE_ENVIRONMENT_FIRST, ROUTE_RULES } from './route-executability.js';
+import { examineConceptSetRoute, ROUTE_ENVIRONMENT_FIRST, ROUTE_PRODUCT_VISIBLE, ROUTE_RULES } from './route-executability.js';
 
 const WHERE = 'concepts';
 const ROUTE_MESSAGES = Object.freeze({
@@ -26,10 +26,11 @@ const COMPOSITION_MIN_WORDS = 8; const VALUE_MIN_WORDS = 6;
 const words = (t) => String(t ?? '').trim().split(/\s+/).filter(Boolean).length;
 /** In the decor-first route every concept states its composition and how it raises the value of the product (a line of the brief, and a concept without them is not a concept for this route). */
 export function collectConceptCompositionViolations(concepts, route) {
-  if (route !== ROUTE_ENVIRONMENT_FIRST) return [];
+  if (route !== ROUTE_ENVIRONMENT_FIRST && route !== ROUTE_PRODUCT_VISIBLE) return [];
   const out = [];
   (Array.isArray(concepts) ? concepts : []).forEach((c, i) => {
-    for (const [key, min, what] of [['composition', COMPOSITION_MIN_WORDS, 'the recognisable COMPOSITION of the set (its spatial structure: where the weight sits, how depth and scale are organised, where the light leads, what frames the empty place of the product), in one or two sentences a set designer could build from'], ['value_lever', VALUE_MIN_WORDS, 'how that composition raises the perceived value of the product (what the set does FOR it)']]) {
+    const visible = route === ROUTE_PRODUCT_VISIBLE; // the generator SEES the product: the composition frames the product itself, not an empty place
+    for (const [key, min, what] of [['composition', COMPOSITION_MIN_WORDS, `the recognisable COMPOSITION of the ${visible ? 'scene around the product' : 'set'} (its spatial structure: where the weight sits, how depth and scale are organised, where the light leads, what frames ${visible ? 'the product and makes it the focal point' : 'the empty place of the product'}), in one or two sentences a set designer could build from`], ['value_lever', VALUE_MIN_WORDS, visible ? 'how that composition makes THIS product desirable (what the scene does FOR it)' : 'how that composition raises the perceived value of the product (what the set does FOR it)']]) {
       if (words(c?.[key]) < min) out.push({ field: `${WHERE}[${i}].${key}`, code: BRAIN_ERROR.RULE_VIOLATION, message: `${what}`, detail: { problem: 'CONCEPT_COMPOSITION_MISSING' } });
     }
   });
@@ -38,6 +39,7 @@ export function collectConceptCompositionViolations(concepts, route) {
 
 /** The route findings of a set as violations: [{ field: 'concepts[i].central_idea', code, message, detail }], with the clause that asks the action. */
 export function collectConceptRouteViolations(concepts, route) {
+  if (route === ROUTE_PRODUCT_VISIBLE) return collectConceptCompositionViolations(concepts, route); // the generator sees the product: only the composition is required, none of the decor-first executability rules
   if (route !== ROUTE_ENVIRONMENT_FIRST) return [];
   return [...collectConceptCompositionViolations(concepts, route), ...examineConceptSetRoute(concepts).flatMap((r) => r.findings.map((f) => ({
     field: `${WHERE}[${r.index}].${f.field}`, code: BRAIN_ERROR.RULE_VIOLATION,
