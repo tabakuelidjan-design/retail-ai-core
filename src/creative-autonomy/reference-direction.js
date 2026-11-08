@@ -1,0 +1,130 @@
+// DIRECTION BY REFERENCES (path A of the method test, 2026-11-08): the art director is a MULTIMODAL model that SEES approved reference images (and contrast examples with the owner's reasons) and the product photograph, READS what makes
+// the references strong (not their content), then COMPOSES a scene for each product: the place and scale of the product, the structure, the light, a compact text reserve, and the roles the brand palette plays in it.
+//   READ     one call: the references, each with the owner's note, its measured colours and its kind (POSITIVE: a quality to learn; NEGATIVE: a failure the owner refused, with the reason). Output: a structured reading, stored and inspectable.
+//   COMPOSE  one call per product: the product photograph + the positive references + the stored reading + the measured placement options + the brand palette kit. Output: the scene sections (the same as the global completion) and the
+//            provenance of every decision: what was borrowed from a reference, what was adapted to THIS product, what was rejected, and WHY, plus the roles given to the palette colours.
+// The palette is FREE inside the brand's kit: any colour may take any role in any scene; the director assigns colours to surfaces and justifies the choice. The code writes no artistic content and adds no rule specific to a scene.
+import { obj, text, word, list, renderContract } from '../creative-brain/contract.js';
+import { askAndNormalize } from '../creative-brain/model-port.js';
+import { validateSpec } from '../creative-brain/contract.js';
+import { BrainError } from '../creative-brain/validation.js';
+import { SCENE_GLOBAL_SPEC, sceneGlobalViolations, GLOBAL_LIMITS } from './scene-clarify.js';
+import { assertElementsDoNotNameProduct } from './product-visible-request.js';
+import { collectArtDirectionGuard } from './brand-guard.js';
+
+export const REFERENCE_KINDS = Object.freeze({ POSITIVE: 'POSITIVE', NEGATIVE: 'NEGATIVE' });
+export const PALETTE_ROLES = Object.freeze({ DOMINANT: 'DOMINANT', SECONDARY: 'SECONDARY', ACCENT: 'ACCENT', LIGHT_TINT: 'LIGHT_TINT', SHADOW_TINT: 'SHADOW_TINT' });
+export const DECISIONS = Object.freeze({ COMPOSITION: 'COMPOSITION', PRODUCT_PLACEMENT: 'PRODUCT_PLACEMENT', LIGHT: 'LIGHT', PALETTE: 'PALETTE', TEXT_RESERVE: 'TEXT_RESERVE' });
+export const DIRECTION_MAX_OUTPUT_TOKENS = Object.freeze({ read: 2600, compose: 3200 });
+const free = (max) => text({ max, fit: true });
+
+/** The kit of a brand: { colours: { NAME: { hex, note } }, neutrals: [..] }. The NAMES are the vocabulary of the contract; the director may give any colour any role. */
+export const paletteVocabulary = (kit) => Object.freeze(Object.fromEntries(Object.keys(kit.colours).map((n) => [n, n])));
+
+export const REFERENCE_READING_SPEC = obj({
+  references: list(obj({
+    ref_id: text({ max: 40 }), planes: free(500), light: free(500), materials: free(500), restraint: free(400), product_role: free(400), palette_reading: free(400),
+    transferable: free(500), to_ignore: free(400), why_it_fails: free(500),
+  }), { min: 1, max: 6 }),
+  synthesis: free(900),
+});
+
+/** The composition: the scene sections of the global completion (idea, product position and scale, structure, setting, materials, atmosphere, light, text reserve, elements, resolution) + the provenance of every decision. */
+export const compositionSpec = (kit) => obj({
+  ...SCENE_GLOBAL_SPEC.fields,
+  product_reading: free(400),
+  reference_used: obj({ ref_id: text({ max: 40 }), borrowed: free(400), adapted: free(400), rejected: free(300) }),
+  palette_roles: list(obj({ colour: word(paletteVocabulary(kit)), role: word(PALETTE_ROLES), surfaces: free(200) }), { min: 2, max: 6 }),
+  choices: list(obj({ decision: word(DECISIONS), why: free(400) }), { min: 5, max: 5 }),
+});
+
+// ---- the instructions
+const refLine = (r) => ({ ref_id: r.ref_id, kind: r.kind, owner_note: r.owner_note, measured_colours: r.measured_colours });
+
+export function readingInstruction({ references, hints = [] }) {
+  const system = [
+    'You are the Nordla art director. You are shown reference images, each labelled with its ref_id, the OWNER\'s note and the colours measured on it. POSITIVE references are images whose quality the owner wants Nordla to learn; NEGATIVE references are images the owner REFUSED, with the reason.',
+    'Your task is to READ them: understand WHAT MAKES a positive reference strong (the qualities that transfer to any product) and the VISUAL CAUSE of each failure; never to copy a reference\'s content (its subject, its objects, its architecture).',
+    'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
+    ...renderContract(REFERENCE_READING_SPEC, 'answer'),
+    'For EVERY reference, in the order given, with its ref_id:',
+    '- planes: how the depth is organised (foreground, middle ground, background) and what each plane holds.',
+    '- light: its source, its direction, its quality (hard or veiled, haze, beams), what it reveals and what stays in shadow.',
+    '- materials: what the surfaces are made of and how their grain reads.',
+    '- restraint: how much of the image is calm, and where.',
+    '- product_role: how the subject is presented in the scene (and how it is integrated: contact, shadow, scale, light agreement).',
+    '- palette_reading: the colours (use the measured colours as facts) and the role each plays.',
+    '- transferable: for a POSITIVE reference, the qualities that carry over to a different product and a different scene. For a NEGATIVE reference write "not applicable".',
+    '- to_ignore: for a POSITIVE reference, the content that must NOT be reused (its objects, its subject). For a NEGATIVE reference, what is acceptable in it.',
+    '- why_it_fails: for a NEGATIVE reference, the visual cause of the owner\'s refusal, connected to the owner\'s note. For a POSITIVE reference write "not applicable".',
+    'synthesis: what the positive references have in common that makes them strong, and what the negative ones share that makes them weak, in a few sentences a director could apply to any product.',
+    ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+  ].join('\n');
+  return { system, user: JSON.stringify({ references: references.map(refLine) }), max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.read };
+}
+
+export function compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions = [], hints = [] }) {
+  const spec = compositionSpec(kit);
+  const system = [
+    'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled ' + productImageLabel + ') and the POSITIVE reference images (labelled with their ref_id). A stored READING of the references tells you what makes them strong and what to ignore.',
+    'You COMPOSE the scene for THIS product: you borrow QUALITIES from a reference (the organisation of depth, the quality and direction of the light, the credibility of the materials, the restraint) and you adapt them to what this product is; you never reuse the reference\'s subject, objects or architecture as they are. The scene must be one you would not have made for another product.',
+    'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
+    ...renderContract(spec, 'answer'),
+    'WHAT IS FIXED (facts of the product photograph, not decisions): its perspective (the camera sees it slightly from above) and the side its light comes from (product_facts.lit_side_of_the_photograph): the light of your scene comes from that side.',
+    'WHAT YOU DECIDE: the place and scale of the product (placement_options gives the MEASURED box of each combination and the free space on each side; one that does not fit is not allowed), the structure and the setting, the light, a COMPACT reserve for the title (a corner or a short band) and the colours.',
+    'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers, and justify the choice. Use only colours of the kit. Beige, cream and sand are never used.',
+    'EXPLAIN every decision: product_reading says what this product is (form, finish, colour, scale, character) and what that asks of the scene; reference_used says which reference you drew from, what you borrowed, what you adapted to this product, what you rejected; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY.',
+    'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once. A scene element never names the product. No cable-like object in the scene: the product carries its own, and the request forbids an extra cable and a second product (scene_prohibitions). If you have nothing to resolve, say so in resolution.',
+    ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+  ].join('\n');
+  const user = JSON.stringify({ objective, reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
+  return { system, user, max_output_tokens: DIRECTION_MAX_OUTPUT_TOKENS.compose };
+}
+
+// ---- what is DETECTED (generic checks only; no rule specific to a scene)
+export function readingViolations(reading, { references }) {
+  const out = []; const want = references.map((r) => r.ref_id); const got = (reading?.references ?? []).map((r) => r.ref_id);
+  for (const id of want) if (!got.includes(id)) out.push({ field: 'references', rule: 'REFERENCE_NOT_READ', message: `the reference ${id} has no reading: read every reference, in order` });
+  for (const id of got) if (!want.includes(id)) out.push({ field: 'references', rule: 'UNKNOWN_REFERENCE', message: `${id} is not one of the references shown (${want.join(', ')})` });
+  return out;
+}
+
+export function compositionViolations(c, { placementOptions, shownIds, facts = null, profile = null, sheet = null }) {
+  const out = sceneGlobalViolations(c, { placementOptions, structureRules: false });
+  if (!shownIds.includes(c?.reference_used?.ref_id)) out.push({ field: 'reference_used.ref_id', rule: 'UNKNOWN_REFERENCE', message: `reference_used.ref_id must be one of the references shown (${shownIds.join(', ')})` });
+  const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });
+  if (!(c?.palette_roles ?? []).some((p) => p.role === PALETTE_ROLES.DOMINANT)) out.push({ field: 'palette_roles', rule: 'NO_DOMINANT_COLOUR', message: 'palette_roles must give one colour the DOMINANT role' });
+  if (profile && facts) { // the brand's own forbidden words and the invented capabilities, through the existing guard (the generic rule of the brand, applied to the texts the generator receives)
+    const art = { atmosphere: c.atmosphere, material_language: c.materials, lighting_intent: c.light, rationale: c.idea, narrative_elements: (c.elements ?? []).map((e) => ({ element: e.element, reason: 'direction', zone: e.zone })), permitted_secondary_elements: [], forbidden_decorative_noise: ['hands'] };
+    for (const v of collectArtDirectionGuard(art, facts, profile, { productVisible: false })) if (v.detail?.problem !== 'GENERATOR_TEXT_NOT_ENGLISH') out.push({ field: v.field, rule: v.detail?.problem ?? v.code, message: v.message });
+  }
+  if (sheet && !out.length) { try { assertElementsDoNotNameProduct({ narrative_elements: c.elements, permitted_secondary_elements: [] }, sheet); } catch (e) { out.push({ field: 'elements', rule: e.code ?? 'ELEMENT_NAMES_THE_PRODUCT', message: e.message }); } }
+  return out;
+}
+
+async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
+  const history = []; let hints = [];
+  for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
+    const instruction = build(hints); let value = null; let violations = [];
+    try {
+      ({ value } = await askAndNormalize({ complete, instruction, stage, spec, normalize: (raw) => validateSpec(spec, raw, stage.toLowerCase()) }));
+      violations = violationsOf(value);
+    } catch (e) { if (!(e instanceof BrainError)) throw e; violations = [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
+    history.push({ attempt, violations });
+    if (!violations.length) return { value, history };
+    hints = violations.map((v) => `${v.field}: ${v.message}`);
+  }
+  throw Object.assign(new Error(`${stage}_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: `${stage}_REFUSED`, history });
+}
+
+/** READ: one ask, at most one repair that names the refusals. */
+export const runReading = ({ complete, references, maxRepairs = 1 }) => ask({ complete, stage: 'DIRECTION_READ', spec: REFERENCE_READING_SPEC, maxRepairs, build: (hints) => readingInstruction({ references, hints }), violationsOf: (v) => readingViolations(v, { references }) });
+
+/** COMPOSE one product: one ask, at most one repair. `complete` already carries the images of this call. */
+export const runComposition = ({ complete, kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
+  complete, stage: 'DIRECTION_COMPOSE', spec: compositionSpec(kit), maxRepairs,
+  build: (hints) => compositionInstruction({ kit, reading, referencesShown, productImageLabel, objective, productFacts, placementOptions, sceneProhibitions, hints }),
+  violationsOf: (v) => compositionViolations(v, { placementOptions, shownIds: referencesShown.map((r) => r.ref_id), facts, profile, sheet }),
+});
+
+export { GLOBAL_LIMITS };
