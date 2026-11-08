@@ -16,7 +16,7 @@ export const REFERENCE_KINDS = Object.freeze({ POSITIVE: 'POSITIVE', NEGATIVE: '
 export const PALETTE_ROLES = Object.freeze({ DOMINANT: 'DOMINANT', SECONDARY: 'SECONDARY', ACCENT: 'ACCENT', LIGHT_TINT: 'LIGHT_TINT', SHADOW_TINT: 'SHADOW_TINT' });
 export const DECISIONS = Object.freeze({ COMPOSITION: 'COMPOSITION', PRODUCT_PLACEMENT: 'PRODUCT_PLACEMENT', LIGHT: 'LIGHT', PALETTE: 'PALETTE', TEXT_RESERVE: 'TEXT_RESERVE' });
 // the first real READ stopped because the answer hit a 2 600-token cap in the middle of its synthesis (execution defect, not a creative result): the caps leave room for a complete answer
-export const DIRECTION_MAX_OUTPUT_TOKENS = Object.freeze({ read: 4200, compose: 4500 });
+export const DIRECTION_MAX_OUTPUT_TOKENS = Object.freeze({ read: 4800, compose: 4500 });
 const free = (max) => text({ max, fit: true });
 
 /** The kit of a brand: { colours: { NAME: { hex, note } }, neutrals: [..] }. The NAMES are the vocabulary of the contract; the director may give any colour any role. */
@@ -24,10 +24,10 @@ export const paletteVocabulary = (kit) => Object.freeze(Object.fromEntries(Objec
 
 export const REFERENCE_READING_SPEC = obj({
   references: list(obj({
-    ref_id: text({ max: 40 }), planes: free(500), light: free(500), materials: free(500), restraint: free(400), product_role: free(400), palette_reading: free(400),
-    transferable: free(500), to_ignore: free(400), why_it_fails: free(500),
+    ref_id: text({ max: 40 }), planes: free(400), light: free(400), materials: free(400), restraint: free(350), product_role: free(350), palette_reading: free(350),
+    transferable: free(400), to_ignore: free(350), why_it_fails: free(400),
   }), { min: 1, max: 6 }),
-  synthesis: free(900),
+  synthesis: free(700), // the limits are the instruction's own: an answer at the contract's maximum (5 references) is about 19 000 characters, which fits the output cap with a margin
 });
 
 /** The composition: the scene sections of the global completion (idea, product position and scale, structure, setting, materials, atmosphere, light, text reserve, elements, resolution) + the provenance of every decision. */

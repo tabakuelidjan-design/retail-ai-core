@@ -111,5 +111,11 @@ json.dump({'images':[{'id':'R1','path':os.path.join(d,'r1.png'),'kind':'POSITIVE
   const ans = join(dir, 'answers'); spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(ans)},{recursive:true})`]);
   writeFileSync(join(ans, 'reading.json'), JSON.stringify({ references: READING.references.filter((r) => ['R1', 'R2', 'N1'].includes(r.ref_id)), synthesis: READING.synthesis })); writeFileSync(join(ans, 'composition_remax-fc02.json'), JSON.stringify(COMP));
   const run = sp(common(['--answers', ans])); assert.equal(run.status, 0, run.stderr.slice(0, 500)); assert.ok(existsSync(join(dir, 'out', 'lecture_et_compositions.md')));
+  // REHEARSAL: the real port and the real SpendGuard against a simulated provider; nothing leaves the machine and no consent record is read
+  const reh = (sc, cap) => JSON.parse(sp(common(['--rehearse', sc, '--max-spend-eur', cap])).stdout);
+  const nominal = reh('nominal', '0.2'); assert.equal(nominal.outcome, 'COMPLETE'); assert.equal(nominal.reading_references, 3);
+  assert.ok(nominal.received_by_the_port[0].requested_max_tokens >= 4800, 'the output cap leaves room for a full reading of five references'); // (the simulated answer for the three synthetic references is shorter than the old cap; the five real references are rehearsed outside the test) assert.equal(nominal.reservations.length, 2);
+  const repaired = reh('repair', '0.2'); assert.equal(repaired.outcome, 'COMPLETE', 'a cut answer is repaired within the calls the port allows'); assert.equal(repaired.reservations.length, 4); assert.ok(repaired.reservations.every((r) => !r.refused), 'no reservation is refused on the way');
+  const worst = reh('worst', '0.2'); assert.equal(worst.outcome, 'STOPPED'); assert.ok(worst.ledger_final.settled_eur <= 0.2, 'the guard stops the chain before the ceiling is crossed');
   const md = readFileSync(join(dir, 'out', 'lecture_et_compositions.md'), 'utf8'); assert.match(md, /Lecture des références/); assert.match(md, /STEEL_NAVY \(#183247\) : DOMINANT/); assert.match(md, /écarté : the perfume bottle/);
 });

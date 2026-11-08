@@ -1,6 +1,7 @@
 // DIRECTION BY REFERENCES, path A: the multimodal art director READS approved references and COMPOSES a scene for each product. Deliverable: the reading, and one composition per product, with the reasons. No render, no image sent to the generator.
 //   node scripts/creative-autonomy-direct.mjs --plan    --prepared <prepared.json> --kit <palette.json> --products <products.json> --out <dir> [--max-spend-eur 0.20]     (OFFLINE: no network, no key, no cost; writes the consent DRAFTS)
 //   node scripts/creative-autonomy-direct.mjs --execute (same arguments) --consent-dir <dir of ACTIVE consent records>                                                      (REAL: refused unless every gate passes)
+//   node scripts/creative-autonomy-direct.mjs --rehearse <nominal|repair|worst> (same arguments; no consent record is read or written)                                              (OFFLINE: the REAL port and the REAL SpendGuard against a SIMULATED provider; nothing leaves the machine)
 //   node scripts/creative-autonomy-direct.mjs --answers <dir holding reading.json and composition_<key>.json> (same arguments)                                              (OFFLINE: given answers instead of the model, for tests)
 // Gates for --execute: NORDLA_TRIAL_AUTHORIZATION equal to the plan id; the vision model served in the EU scope; the key and workspace in the environment (never printed); the output folder outside any git work tree; one ACTIVE consent record
 // per image that leaves the machine, naming its exact bytes; the free model-list check BEFORE the one-attempt lock; ONE attempt per plan (the lock is never released by code); a ceiling for this run; a journal of every call.
@@ -30,7 +31,7 @@ const argv = process.argv.slice(2); const flag = (k) => argv.includes(`--${k}`);
 const sha = (v) => createHash('sha256').update(v).digest('hex'); const fileSha = (p) => sha(readFileSync(p));
 const refuse = (code, detail = {}) => { console.error(JSON.stringify({ refused: code, ...detail }, null, 1)); process.exit(2); };
 const need = (k) => arg(k) ?? refuse('MISSING_ARGUMENT', { argument: `--${k}` });
-const mode = flag('plan') ? 'plan' : flag('execute') ? 'execute' : arg('answers') ? 'answers' : refuse('CHOOSE_ONE_MODE', { usage: '--plan | --execute | --answers <dir>' });
+const mode = flag('plan') ? 'plan' : flag('execute') ? 'execute' : arg('answers') ? 'answers' : arg('rehearse') ? 'rehearse' : refuse('CHOOSE_ONE_MODE', { usage: '--plan | --execute | --answers <dir> | --rehearse <nominal|repair|worst>' });
 const outDir = resolve(need('out')); if (outDir === REPO || outDir.startsWith(REPO + sep)) refuse('OUTPUT_FOLDER_INSIDE_THE_REPOSITORY');
 const cap = arg('max-spend-eur') == null ? 0.20 : Number(arg('max-spend-eur')); if (!(cap > 0 && cap <= 0.6)) refuse('CEILING_OUT_OF_RANGE', { value: arg('max-spend-eur') });
 const PURPOSE = 'NORDLA_DIRECTION_READING'; const PROVIDER = 'alibaba-cloud-model-studio'; const REGION = 'eu-central-1'; const MODEL = 'qwen3-vl-plus'; const SCOPE = 'EU';
@@ -102,6 +103,33 @@ const record = (tag, instr, reply) => { const i = logCalls.length + 1; logCalls.
   mkdirSync(join(outDir, 'brain-calls'), { recursive: true }); writeFileSync(join(outDir, 'brain-calls', `${String(i).padStart(2, '0')}-${tag}.request.json`), JSON.stringify(instr, null, 1)); writeFileSync(join(outDir, 'brain-calls', `${String(i).padStart(2, '0')}-${tag}.response.txt`), String(reply?.text ?? '')); return reply; };
 if (mode === 'answers') {
   const dir = resolve(arg('answers')); makeComplete = (tag, images, maxTokens, productKey) => async (instr) => { const f = tag === 'READ' ? 'reading.json' : `composition_${productKey}.json`; return record(tag, instr, { text: readFileSync(join(dir, f), 'utf8'), model: 'GIVEN_ANSWER_OFFLINE', request_id: null }); };
+} else if (mode === 'rehearse') {
+  // the REAL vision port and the REAL SpendGuard (same ceiling, same reservation formula), a SIMULATED provider. The simulated answers are test doubles built from the real references and the real placement options: they prove the PATH and the MONEY, never the art.
+  const scenario = arg('rehearse'); if (!['nominal', 'repair', 'worst'].includes(scenario)) refuse('UNKNOWN_SCENARIO', { scenario });
+  const cfg = loadAlibabaCreativeConfig({ ALIBABA_MODEL_STUDIO_API_KEY: 'sk-rehearsal-0123456789abcdef-SIMULATED', ALIBABA_MODEL_STUDIO_WORKSPACE_ID: 'ws-rehearsal', ALIBABA_QWEN_TEXT_MODEL: MODEL, NORDLA_ALIBABA_SCOPE: SCOPE });
+  // the consent records of the rehearsal are the DRAFTS activated IN MEMORY only: no record on disk is touched and nothing is activated
+  const records = distinctImages.map((i) => { const d = JSON.parse(readFileSync(join(draftDir, `${i.id}.DRAFT-NON-ACTIVE.json`), 'utf8')); return { ...d, state: { draft: false, activated_by: 'REHEARSAL_IN_MEMORY' }, retention: { ...d.retention, acknowledged: true } }; });
+  budget = new SpendGuard({ maxSpendEur: cap, maxImages: 0, maxVideoSeconds: 0 }); const reserves = []; const realReserve = budget.reserveText.bind(budget); let tagNow = null; let curKey = null;
+  budget.reserveText = (a) => { try { const t = realReserve(a); reserves.push({ call: tagNow, reserved_eur: r4(t.reserved_eur), settled_before: r4(budget.snapshot().settled_eur) }); return t; } catch (e) { reserves.push({ call: tagNow, refused: e.message, settled_before: r4(budget.snapshot().settled_eur), reserved_before: r4(budget.snapshot().reserved_eur) }); throw e; } };
+  globalThis.__rehearsalReserves = reserves;
+  const pad = (n, w) => (w + ' ').repeat(Math.ceil(n / (w.length + 1))).slice(0, n).trim();
+  const readingAnswer = { references: references.map((r) => ({ ref_id: r.ref_id, planes: pad(390, 'Simulated reading of the planes of this reference.'), light: pad(390, 'Simulated reading of its light.'), materials: pad(390, 'Simulated reading of its materials.'), restraint: pad(340, 'Simulated reading of its restraint.'), product_role: pad(340, 'Simulated reading of the role of the subject.'), palette_reading: pad(340, 'Simulated reading of its palette.'), transferable: r.kind === 'POSITIVE' ? pad(390, 'Simulated transferable qualities.') : 'not applicable', to_ignore: pad(340, 'Simulated content to ignore.'), why_it_fails: r.kind === 'NEGATIVE' ? pad(390, 'Simulated visual cause of the refusal.') : 'not applicable' })), synthesis: pad(690, 'Simulated synthesis of what the references share.') };
+  const compositionAnswer = (pp) => { const o = pp.placementOptions.options.find((x) => x.fits_in_frame) ?? pp.placementOptions.options[0]; return { idea: 'A compact precious object stands alone in a calm hall lit from one side.', product_position: o.product_position, product_framing: o.product_framing, structure: 'Three tall slabs rise behind the product, about twice as tall, evenly spaced.', setting: 'A bare hall with a polished floor and a tall back wall.', materials: 'Matte stone and polished floor.', atmosphere: 'A calm, deep hall.', light: `Raking light from the ${pp.productFacts.lit_side_of_the_photograph === 'RIGHT' ? 'right' : 'left'} reveals the slabs and the floor.`,
+    text_reserve: { zone: 'TOP_RIGHT', description: 'A compact corner at the top right of the frame, bare wall.' }, elements: [{ zone: 'BACKGROUND', element: 'Three tall stone slabs' }, { zone: 'FOREGROUND', element: 'A polished floor catching the light' }], resolution: 'Nothing to resolve.', product_reading: pad(340, 'Simulated reading of the product.'),
+    reference_used: { ref_id: positives[0].ref_id, borrowed: pad(340, 'Simulated borrowed quality.'), adapted: pad(340, 'Simulated adaptation.'), rejected: pad(280, 'Simulated rejected content.') }, palette_roles: [{ colour: 'STEEL_NAVY', role: 'DOMINANT', surfaces: 'back wall and slabs' }, { colour: 'TERRACOTTA', role: 'ACCENT', surfaces: 'a narrow band of light on the floor' }],
+    choices: ['COMPOSITION', 'PRODUCT_PLACEMENT', 'LIGHT', 'PALETTE', 'TEXT_RESERVE'].map((d) => ({ decision: d, why: pad(340, `Simulated reason for ${d}.`) })) }; };
+  const tokensOf = (t) => Math.ceil(t.length / 4.4); const counters = {}; const rcv = [];
+  const simulate = (tag, key) => { counters[tag] = (counters[tag] ?? 0) + 1; const n = counters[tag]; const full = JSON.stringify(tag === 'READ' ? readingAnswer : compositionAnswer(perProduct.find((p) => p.key === key)), null, 1);
+    const cut = (t, tok) => t.slice(0, Math.floor(tok * 4.4));
+    if (scenario === 'worst') { const cap2 = tag === 'READ' ? DIRECTION_MAX_OUTPUT_TOKENS.read : DIRECTION_MAX_OUTPUT_TOKENS.compose; return { text: cut(full.repeat(4), cap2), completion: cap2 }; } // every completion runs to its cap and is cut: the whole chain of repairs is spent
+    if (scenario === 'repair' && n === 1) { const t2 = cut(full, 2600).slice(0, Math.floor(full.length * 0.7)); return { text: t2, completion: Math.min(2600, tokensOf(t2)) }; } // the first answer of every call is cut (the very failure of the first real run); the repair is whole
+    return { text: full, completion: tokensOf(full) }; };
+  const fetchImpl = async (_url, init) => { const body = JSON.parse(init.body); const out = simulate(tagNow, curKey); const promptTok = tagNow === 'READ' ? costRows[0].input_tokens : costRows[1].input_tokens; rcv.push({ call: tagNow, text_chars: out.text.length, completion_tokens: out.completion, requested_max_tokens: body.max_tokens });
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, async text() { return JSON.stringify({ id: 'sim-' + rcv.length, choices: [{ message: { content: out.text } }], usage: { prompt_tokens: promptTok, completion_tokens: out.completion } }); } }; };
+  const refOf = new Map(distinctImages.map((i) => [i.sha256, assetRef(i)]));
+  makeComplete = (tag, images, maxTokens, productKey) => { const port = createQwenVisionPort({ config: cfg, budget, authorization: records, purpose: PURPOSE, assetRefFor: (h) => refOf.get(h), fetchImpl, maxCalls: 4, maxTokens });
+    return async (instr) => { tagNow = tag; curKey = productKey ?? null; return record(tag, instr, await port.invoke({ system: instr.system, user: instr.user, images: images.map((i) => ({ bytes: i.bytes_buffer, media_type: 'image/png', label: i.label ?? i.id })) })); }; };
+  globalThis.__rehearsalReceived = rcv;
 } else {
   const env = { ...process.env, ALIBABA_QWEN_TEXT_MODEL: MODEL, NORDLA_ALIBABA_SCOPE: SCOPE };
   if (process.env.NORDLA_TRIAL_AUTHORIZATION !== planId) refuse('OWNER_AUTHORISATION_DOES_NOT_NAME_THIS_PLAN', { plan_id: planId });
@@ -120,8 +148,9 @@ if (mode === 'answers') {
   makeComplete = (tag, images, maxTokens) => { const port = createQwenVisionPort({ config: cfg, budget, journal, authorization: records, purpose: PURPOSE, assetRefFor: (h) => refOf.get(h), maxCalls: 4, maxTokens }); // one ask, a protocol repair of a malformed answer, and the one repair that names the refusals (each may need its own protocol repair)
     return async (instr) => record(tag, instr, await port.invoke({ system: instr.system, user: instr.user, images: images.map((i) => ({ bytes: i.bytes_buffer, media_type: 'image/png', label: i.label ?? i.id })) })); };
 }
-const stopped = (e, where) => { writeFileSync(join(outDir, 'direction.STOPPED.json'), JSON.stringify({ plan_id: planId, where, code: e.code ?? null, message: String(e.message).slice(0, 500), history: e.history ?? null, calls: logCalls }, null, 1)); console.error(JSON.stringify({ stopped: e.code ?? 'ERROR', where, message: String(e.message).slice(0, 300), kept: join(outDir, 'brain-calls'), ledger: budget?.snapshot() ?? null }, null, 1)); process.exit(4); };
-let reading; try { reading = await runReading({ complete: makeComplete('READ', calls[0].images, DIRECTION_MAX_OUTPUT_TOKENS.read), references }); } catch (e) { stopped(e, 'READ'); }
+const rehearsalReport = (outcome, extra = {}) => { console.log(JSON.stringify({ rehearsal: arg('rehearse'), plan_id: planId, ceiling_eur: cap, outcome, ...extra, received_by_the_port: globalThis.__rehearsalReceived, reservations: globalThis.__rehearsalReserves, ledger_final: budget.snapshot() }, null, 1)); };
+const stopped = (e, where) => { if (mode === 'rehearse') { rehearsalReport('STOPPED', { where, code: e.code ?? null, message: String(e.message).slice(0, 200) }); process.exit(0); } writeFileSync(join(outDir, 'direction.STOPPED.json'), JSON.stringify({ plan_id: planId, where, code: e.code ?? null, message: String(e.message).slice(0, 500), history: e.history ?? null, calls: logCalls }, null, 1)); console.error(JSON.stringify({ stopped: e.code ?? 'ERROR', where, message: String(e.message).slice(0, 300), kept: join(outDir, 'brain-calls'), ledger: budget?.snapshot() ?? null }, null, 1)); process.exit(4); };
+let reading; try { reading = await runReading({ complete: makeComplete('READ', calls[0].images, DIRECTION_MAX_OUTPUT_TOKENS.read, null), references }); } catch (e) { stopped(e, 'READ'); }
 writeFileSync(join(outDir, 'reading.json'), JSON.stringify(reading, null, 1));
 const compositions = {};
 for (const pp of perProduct) {
@@ -132,6 +161,7 @@ for (const pp of perProduct) {
 }
 
 // ---- the owner's reading document
+if (mode === 'rehearse') { rehearsalReport('COMPLETE', { reading_references: reading.value.references.length, synthesis_chars: reading.value.synthesis.length, compositions: Object.keys(compositions) }); process.exit(0); }
 const md = ['# Lecture des références et deux compositions', '', `Plan ${planId} · modèle ${MODEL} (${SCOPE}) · ${logCalls.length} appels`, '', '## Lecture des références', ''];
 for (const r of reading.value.references) { const ref = references.find((x) => x.ref_id === r.ref_id); md.push(`### ${r.ref_id} (${ref?.kind ?? '?'})`, `- plans : ${r.planes}`, `- lumière : ${r.light}`, `- matières : ${r.materials}`, `- retenue : ${r.restraint}`, `- rôle du produit : ${r.product_role}`, `- palette : ${r.palette_reading}`, `- à retenir : ${r.transferable}`, `- à ignorer : ${r.to_ignore}`, `- cause de l'échec : ${r.why_it_fails}`, ''); }
 md.push('### Synthèse', reading.value.synthesis, '');
