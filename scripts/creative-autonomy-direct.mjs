@@ -80,7 +80,7 @@ const costRows = calls.map((c) => {
 });
 const r4 = (v) => Math.round(v * 10000) / 10000; const sum = (k) => r4(costRows.reduce((n, r) => n + r[k], 0));
 const distinctImages = [...new Map(calls.flatMap((c) => c.images).map((i) => [i.id, i])).values()];
-const codeFiles = ['src/creative-autonomy/reference-direction.js', 'src/creative-autonomy/scene-clarify.js', 'src/marketing-creative/alibaba/qwen-vision.js', 'scripts/creative-autonomy-direct.mjs'];
+const codeFiles = ['src/creative-autonomy/reference-direction.js', 'src/creative-autonomy/scene-clarify.js', 'src/creative-autonomy/visible-scene-check.js', 'src/marketing-creative/alibaba/qwen-vision.js', 'scripts/creative-autonomy-direct.mjs'];
 const identity = { kind: famMode ? 'DIRECTION_BY_FAMILIES' : 'DIRECTION_BY_REFERENCES', ...(famMode ? { families: families.map((f) => [f.id, sha(JSON.stringify(f.principles))]) } : {}), model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE, ceiling_eur: cap, max_calls: calls.length * 4, kit_sha256: sha(JSON.stringify(kit)), images: distinctImages.map((i) => [i.id, i.sha256]), read_system_sha256: sha(readInstr.system), read_user_sha256: sha(readInstr.user),
   products: perProduct.map((pp) => ({ key: pp.key, compose_system_sha256: famMode ? sha(families.map((f) => composeInstrFor(pp, null, f).system).join(':')) : sha(composeInstrFor(pp).system), facts_sha256: sha(JSON.stringify([pp.productFacts, pp.placementOptions, pp.objective])) })), code_sha256: sha(codeFiles.map((f) => fileSha(join(REPO, f))).join(':')) };
 const planId = `dr-${sha(JSON.stringify(identity)).slice(0, 16)}`;
