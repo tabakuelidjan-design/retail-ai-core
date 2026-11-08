@@ -28,7 +28,7 @@ const TEMP_EN = /(cold|cool|hot|warm|chilled|icy|ice[- ]?cold)/; const TEMP_FR =
 
 /** Capabilities a creative text may NOT attribute to the product unless the verified facts state them (affirmatively). FR + EN. */
 const RAW_CLAIMS = [
-  { id: 'INSULATION', re: /\b(isotherm\w*|isolant\w*|insulat\w*|thermos|double[- ]paroi|double[- ]wall\w*|vacuum[- ]insulat\w*)\b/ },
+  { id: 'INSULATION', re: /\b(isotherm\w*|(?<!(?:^|[^\p{L}])en\s+)isolant\w*(?!\s+(?:le|la|les|l'|un|une|des|du|de|d'|ce|cet|cette|ces|son|sa|ses)(?![\p{L}]))|insulat\w*|thermos|double[- ]paroi|double[- ]wall\w*|vacuum[- ]insulat\w*)\b/ },
   // the product DOING it ("keeps your water cold"), or a drink that stays cold IN the product
   { id: 'KEEPS_TEMPERATURE', re: new RegExp(String.raw`\b(keeps?|keeping)\b[^.;:]{0,40}\b${DRINK.source}\b[^.;:]{0,20}\b${TEMP_EN.source}\b|\b(garde|gardent|conserve|conservent|maintien\w*)\b[^.;:]{0,40}\b${DRINK.source}\b[^.;:]{0,20}\b${TEMP_FR.source}`), needsProduct: false },
   { id: 'KEEPS_TEMPERATURE', re: new RegExp(String.raw`\b${DRINK.source}\b[^.;:]{0,20}\b(stays?|remains?|reste|restent|demeure\w*)\b[^.;:]{0,15}\b(${TEMP_EN.source}|${TEMP_FR.source})`), needsProduct: true },
