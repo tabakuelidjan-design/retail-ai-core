@@ -73,7 +73,25 @@ export function assertElementsDoNotNameProduct(art, sheet) {
  *   brief                          { format }   profile = the creative brand profile (merchant words, exclusions, tone words)
  */
 // options for the A/B comparison (default behaviour unchanged): ideaFromRationale = the idea sentence is the art director's English `rationale` (PRODUCT_VISIBLE mode) instead of the concept's own words; invariantsText = the sections 7 and 8 (invariants and prohibitions) are this text, so that two requests carry the same invariants
-export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null }) {
+// freeDecisionsFirst (A/B B2 rebuild, 2026-11-08; opt-in, default unchanged): the FREE decisions of the art director are authoritative and STAGE's closed tables only fill what the free text does not state.
+//   - the position of the product is read from the FRAME (the real pose), not from STAGE's closed choice;
+//   - STAGE props are not sent when the art direction already carries scene elements by zone (a closed prop is then a SUBSTITUTE for what the vocabulary cannot say, and it describes the scene a second time);
+//     the support stays ONE sentence (support_surface); a PLINTH prop is never a second support;
+//   - the table sentence "Setting: a wall meeting the floor in <tone>" is not sent when the free text already describes the room.
+// Everything left out is listed in `not_transmitted` with its reason, and STAGE's own `wanted_but_not_available` is attached to the dropped props.
+const ROOM_WORDS = /(?<![\p{L}])(floors?|walls?|plaster|ground|rooms?|workshops?|studios?|decks?|backdrops?|interiors?|lofts?|halls?|ceilings?|courtyards?|terraces?|gallery|galleries)(?![\p{L}])/giu;
+export function roomWordsInFreeText(art) {
+  const texts = [art?.atmosphere, art?.material_language, ...(art?.narrative_elements ?? []).map((e) => e?.element), ...(art?.permitted_secondary_elements ?? [])].filter(Boolean).join(' . ');
+  return [...new Set((texts.match(ROOM_WORDS) ?? []).map((x) => x.toLowerCase()))];
+}
+/** The third of the frame the product really occupies, from its planned box (the fixed frame), never from a closed choice. */
+export function positionOfFrame(frame) {
+  const W = frame?.canvas?.[0]; const pl = frame?.placement;
+  if (!(W > 0) || !(pl?.w > 0) || !Number.isFinite(pl?.x0)) return null;
+  const cx = (pl.x0 + pl.w / 2) / W;
+  return { third: cx < 0.38 ? 'LEFT_THIRD' : cx > 0.62 ? 'RIGHT_THIRD' : 'CENTER', centre_x_share: Math.round(cx * 1000) / 1000 };
+}
+export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null, freeDecisionsFirst = false }) {
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const scene = composeScene({ artDirection: art, productAssetRef }); // validates the art direction as a scene and structures its layers; throws if the art direction is not a valid scene
   // In this mode the director MAY speak of the product's place, light and contact (lighting_intent, relationship...), but a scene ELEMENT may never be, or name, the product or its kind: a second power bank on the wall is a second product.
@@ -96,7 +114,11 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   // 2. GEOMETRY (from STAGE and the measured frame; the percentages are derived, never written)
   const share = Math.round((frame.placement.h / H) * 100);
   w.text(`Keep the frame, the proportions, and the exact position and size of the product in image 1: the product is about ${share}% of the frame height. `);
-  w.put('stage.camera.product_position', `The product is ${POSITION_WORDS[stage.camera.product_position] ?? 'in the frame'}. `, { value: stage.camera.product_position });
+  const framePos = freeDecisionsFirst ? positionOfFrame(frame) : null;
+  if (framePos) {
+    w.put('frame.placement', `The product is ${POSITION_WORDS[framePos.third]}. `, { value: `${framePos.third} (centre of the planned box at ${Math.round(framePos.centre_x_share * 100)}% of the frame width)` });
+    if (stage.camera.product_position !== framePos.third) notTransmitted.push({ field: 'stage.camera.product_position', reason: `STAGE chose ${stage.camera.product_position}, but the product is fixed in the frame at ${Math.round(framePos.centre_x_share * 100)}% of its width (${framePos.third}): the real pose is stated, not the closed choice` });
+  } else w.put('stage.camera.product_position', `The product is ${POSITION_WORDS[stage.camera.product_position] ?? 'in the frame'}. `, { value: stage.camera.product_position });
   const tip = pct(frame.planned_body_lowest_point_y); const kind = stage.support_surface ?? 'FLOOR';
   w.put('stage.support_surface', kind === 'FLOOR' ? `The product stands on ${SUPPORT_WORDS.FLOOR}, its lowest point at about ${tip}% of the frame height. ` : `The product stands on the flat top of ${SUPPORT_WORDS[kind]}; its straight front edge is at about ${tip + 2}% of the frame height, just in front of the lowest point of the product's base (about ${tip}%), and the plain front face below it stays visible. `, { value: kind });
   const hang = sheet?.measured?.hanging_part_share_of_height;
@@ -116,12 +138,18 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
     layers.forEach((l) => { w.text(`${ZONE_WORDS[zone]}: `); w.put(`art_direction.narrative_elements[${art.narrative_elements.findIndex((e) => e.element === l.content)}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
   }
   scene.layers.filter((l, i) => i > 0 && l.optional).forEach((l, i) => { w.text('A permitted secondary element: '); w.put(`art_direction.permitted_secondary_elements[${i}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
-  (stage.props ?? []).forEach((p, i) => w.put(`stage.props[${i}]`, `A ${LEVEL_WORDS[p.scale]?.replace(' intensity', '') ?? 'medium'}-scale ${MATERIAL_WORDS[p.material] ?? ''} ${SHAPE_WORDS[p.shape] ?? 'form'} ${PLACEMENT_WORDS[p.placement] ?? ''}${p.word ? ` carrying the word "${p.word}"` : ''}. `, { value: `${p.shape}/${p.material}/${p.placement}/${p.scale}` }));
+  const propsAreSubstitutes = freeDecisionsFirst && (art.narrative_elements ?? []).length > 0 && (stage.props ?? []).length > 0;
+  if (propsAreSubstitutes) {
+    const wanted = stage.wanted_but_not_available ?? [];
+    (stage.props ?? []).forEach((p, i) => notTransmitted.push({ field: `stage.props[${i}]`, reason: `${p.shape}/${p.material}/${p.placement}/${p.scale} is not sent: the art direction already carries ${art.narrative_elements.length} scene element(s) by zone, so a closed-vocabulary prop would describe the scene a second time${p.shape === 'PLINTH' ? '; a PLINTH is never a second support (the support is stage.support_surface)' : ''}`, stage_reason: p.reason ?? null, ...(wanted.length ? { stage_wanted_but_not_available: wanted } : {}) }));
+  } else (stage.props ?? []).forEach((p, i) => w.put(`stage.props[${i}]`, `A ${LEVEL_WORDS[p.scale]?.replace(' intensity', '') ?? 'medium'}-scale ${MATERIAL_WORDS[p.material] ?? ''} ${SHAPE_WORDS[p.shape] ?? 'form'} ${PLACEMENT_WORDS[p.placement] ?? ''}${p.word ? ` carrying the word "${p.word}"` : ''}. `, { value: `${p.shape}/${p.material}/${p.placement}/${p.scale}` }));
   w.put('art_direction.negative_space_strategy', `${stripDot(SPACE_WORDS[art.negative_space_strategy] ?? '')}. `.replace(/^\. $/, ''), { value: art.negative_space_strategy });
   // 4. MATERIALS AND ATMOSPHERE
   w.text('Atmosphere: '); w.put('art_direction.atmosphere', stripDot(art.atmosphere), { kind: 'VERBATIM' }); w.text('. Materials: '); w.put('art_direction.material_language', stripDot(art.material_language), { kind: 'VERBATIM' }); w.text('. ');
   const tone = profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? String(stage.backdrop_tone ?? '').toLowerCase().replace(/_/g, ' ');
-  w.put('stage.backdrop', `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${tone}, ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'} underfoot. `, { value: `${stage.backdrop}/${stage.backdrop_tone}/${stage.floor_finish}` });
+  const roomWords = freeDecisionsFirst ? roomWordsInFreeText(art) : [];
+  if (roomWords.length) notTransmitted.push({ field: 'stage.backdrop', reason: `the free text already describes the room (words: ${roomWords.join(', ')}): the enumerations backdrop ${stage.backdrop}, tone ${stage.backdrop_tone} and floor finish ${stage.floor_finish} are not sent, they would describe it a second time and differently` });
+  else w.put('stage.backdrop', `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${tone}, ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'} underfoot. `, { value: `${stage.backdrop}/${stage.backdrop_tone}/${stage.floor_finish}` });
   w.put('art_direction.emotional_temperature', `Mood: ${MOOD_WORDS[art.emotional_temperature] ?? 'neutral'}. `, { value: art.emotional_temperature });
   // 5. READABILITY (a requirement on the RESULT, no value or hue of background imposed)
   w.text(`${READABILITY_SENTENCE} `);
@@ -157,7 +185,7 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
     for (const wd of held) if (t.includes(norm(wd))) warnings.push({ code: 'HELD_WORDING_IN_DECISION', field, wording: wd, why: 'cette information du produit est en attente de confirmation (contradictoire ou non visible)' });
     if (field.startsWith('art_direction.narrative_elements') || field.startsWith('art_direction.permitted_secondary')) { const m = PERSON_OR_HAND.exec(String(text)); if (m) warnings.push({ code: 'PERSON_OR_HAND_IN_ELEMENT', field, word: m[0], why: 'le négatif interdit mains et personnes : l\'élément se contredit' }); }
   }
-  const request = { warnings, prompt, negative_prompt, negative_dropped: dropped, sections: 8, transmission: w.entries, not_transmitted: notTransmitted, unconfirmed_invariants, held_wordings: sheet?.promises?.held_wordings ?? [], prompt_sha256: sha(prompt) };
+  const request = { free_decisions_first: Boolean(freeDecisionsFirst), warnings, prompt, negative_prompt, negative_dropped: dropped, sections: 8, transmission: w.entries, not_transmitted: notTransmitted, unconfirmed_invariants, held_wordings: sheet?.promises?.held_wordings ?? [], prompt_sha256: sha(prompt) };
   return Object.freeze(request);
 }
 
