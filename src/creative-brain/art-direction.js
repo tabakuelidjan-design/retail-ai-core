@@ -33,19 +33,21 @@ export const ART_LIMITS = Object.freeze({
 });
 
 /** The art direction as a model states it: the contract the answer is validated against AND the contract the instruction states. */
-const artSpec = (maxText = null) => { const wide = maxText ? { max: maxText } : {}; return obj({
+const artSpec = (maxText = null, allowFigures = null) => { const wide = maxText ? { max: maxText } : {}; return obj({
   atmosphere: text({ ...wide, geometry: true, fit: true }), depth_model: word(DEPTH_MODEL), material_language: text({ ...wide, geometry: true, fit: true }), lighting_intent: text({ ...wide, geometry: true, fit: true }), visual_rhythm: word(VISUAL_RHYTHM),
   product_relationship: word(PRODUCT_RELATIONSHIP), text_image_relationship: word(TEXT_IMAGE_RELATIONSHIP), realism: word(REALISM), emotional_temperature: word(EMOTIONAL_TEMPERATURE),
   visual_tension: word(VISUAL_TENSION), negative_space_strategy: word(NEGATIVE_SPACE_STRATEGY),
   narrative_elements: list(obj({ element: text({ max: ART_LIMITS.element_max, forbid: true, fit: true }), reason: text({ min: ART_LIMITS.reason_min, max: ART_LIMITS.reason_max, fit: true }), zone: word(SCENE_ZONE) }), { min: 0, max: MAX_NARRATIVE_ELEMENTS }),
   permitted_secondary_elements: list(text({ max: ART_LIMITS.secondary_item_max, forbid: true, fit: true }), { min: 0, max: ART_LIMITS.secondary_max_items }),
   forbidden_decorative_noise: list(text({ max: ART_LIMITS.noise_item_max, fit: true }), { min: ART_LIMITS.noise_min_items, max: ART_LIMITS.noise_max_items }),
-  rationale: text({ geometry: true, fit: true }),
+  rationale: text({ ...(allowFigures ? wide : {}), geometry: true, fit: true, ...(allowFigures ? { allowFigures } : {}) }),
 }); };
 export const ART_SPEC = artSpec();
 /** PRODUCT_VISIBLE mode (lot A, 2026-11-07, opt-in): the generator sees the product, so atmosphere, materials and light may be stated at more length (600 characters instead of 300). No field is added: the decisions of light, composition and scale already have their fields. */
 export const ART_LIMITS_VISIBLE = Object.freeze({ ...ART_LIMITS, text_max: 600 });
 export const ART_SPEC_VISIBLE = artSpec(ART_LIMITS_VISIBLE.text_max);
+/** The PRODUCT_VISIBLE contract of ONE run: the rationale (the advertising idea sent to the generator) may carry the product's VERIFIED references (model number, verified characteristics), given as keys; nothing else numeric. */
+export const artSpecVisible = (allowFigures = null) => (allowFigures ? artSpec(ART_LIMITS_VISIBLE.text_max, allowFigures) : ART_SPEC_VISIBLE);
 
 // a digit, a colour code or a unit is geometry or styling that belongs elsewhere
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
@@ -111,6 +113,7 @@ const VISIBLE_PARAGRAPH = [
   'Keep the outline of the product readable against its surroundings, by value, hue or edge light: any palette is open (bright, coloured or dark).',
   'LANGUAGE: atmosphere, material_language, lighting_intent, every narrative element, every permitted secondary element and rationale go to the image generator exactly as you write them: write them in ENGLISH yourself, in photographic language (no translation, no French).',
   'In this mode rationale is the ADVERTISING IDEA of the photograph, in one or two plain English sentences: what the photograph shows, how the product is presented in it and what it makes the viewer feel. Only the "reason" of each narrative element stays in the language of the concept.',
+  'FIGURES: the only digits Nordla accepts in this answer are the product\'s VERIFIED REFERENCES listed in product_facts.verified_references (its model number and its verified characteristics), and only in rationale, written exactly as listed. Any other figure (a size, a percentage, a count, a colour code) is refused; otherwise say "the product" or describe it plainly.',
 ];
 
 export function buildArtDirectionInstruction({ frame, concept, hints = [], mode = 'PRODUCTLESS', productFacts = null }) {
@@ -134,8 +137,8 @@ export function buildArtDirectionInstruction({ frame, concept, hints = [], mode 
 }
 
 /** The ART_DIRECT stage: one model completion, then the closed contract. */
-export function createArtDirector({ complete, mode = 'PRODUCTLESS' }) {
-  const spec = mode === 'PRODUCT_VISIBLE' ? ART_SPEC_VISIBLE : ART_SPEC;
+export function createArtDirector({ complete, mode = 'PRODUCTLESS', verifiedFigures = null }) {
+  const spec = mode === 'PRODUCT_VISIBLE' ? artSpecVisible(verifiedFigures) : ART_SPEC;
   return Object.freeze({
     async direct({ frame, concept, hints = [], productFacts = null }) {
       const { value, meta } = await askAndNormalize({

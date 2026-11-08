@@ -15,7 +15,7 @@ const node = (kind, body) => Object.freeze({ [SPEC]: true, kind, ...body });
 export const isSpec = (v) => v !== null && typeof v === 'object' && v[SPEC] === true;
 
 /** One line of plain text. `geometry`: no digit, colour code or unit (a semantic line). `forbid`: refuses the scene lexicon (a narrative element). */
-export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, fit = false, doc = null } = {}) => node('text', { min, max, geometry, forbid, fit, doc });
+export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, fit = false, doc = null, allowFigures = null } = {}) => node('text', { min, max, geometry, forbid, fit, doc, allowFigures });
 /** A closed vocabulary (an object of NAME: 'NAME'). Matching is exact after trimming; `caseInsensitive` also accepts another casing of the same word (a harmless syntactic variant, journaled). */
 export const word = (vocab, { caseInsensitive = true, doc = null } = {}) => node('word', { vocab, caseInsensitive, doc });
 export const list = (item, { min = 0, max = 12, fit = false, doc = null } = {}) => node('list', { item, min, max, fit, doc });
@@ -25,6 +25,21 @@ export const map = (keyVocab, value, { min = 1, max = 12, doc = null } = {}) => 
 export const obj = (fields, { optional = [], doc = null } = {}) => node('object', { fields, optional, doc });
 
 const GEOMETRY_TEXT = /[0-9]|#[0-9a-f]{3,8}\b|\b(px|pt|em|rem)\b/i;
+
+// ---- VERIFIED FIGURES (PRODUCT_VISIBLE art direction, 2026-11-08). A semantic line holds no digit, EXCEPT a reference that the product itself carries and the verified facts state: its model number ("FC-02") and its verified
+// characteristics ("20 000 mAh", "45W"). `allowFigures` is the list of the KEYS of those references; every other figure (a size, a percentage, a count, a colour code) stays refused. Nothing is rewritten: the answer is checked, never edited.
+const FIGURE_UNIT = '(?:mAh|Ah|Wh|Hz|kg|mm|cm|min|W|V|A|g|h|s|m|%)';
+const FIGURE_SPAN = new RegExp('(?:\\p{L}+-)?\\d+(?:[\\u00a0\\u202f ,.]\\d+)*(?:[\\u00a0\\u202f ]?' + FIGURE_UNIT + ')?(?![\\p{L}\\d])', 'gu');
+/** The figure references written in a text, as written: ["FC-02", "20 000 mAh", "45W"]. */
+export const figureSpansOf = (t) => String(t ?? '').match(FIGURE_SPAN) ?? [];
+/** The comparison key of a figure reference: case, spaces, thin spaces and thousands separators do not matter ("20 000 mAh" = "20000mAh" = "20,000 mah"). */
+export const figureKey = (span) => String(span).toLowerCase().replace(/[\u00a0\u202f ,.]/g, '');
+/** A text without its VERIFIED figure references (spans whose key is in `allowedKeys`), and the figures that are NOT verified. */
+export function splitFigures(t, allowedKeys) {
+  const allowed = new Set(allowedKeys ?? []); const unverified = [];
+  const masked = String(t ?? '').replace(FIGURE_SPAN, (span) => { if (allowed.has(figureKey(span))) return ' '; unverified.push(span); return span; });
+  return { masked, unverified };
+}
 
 // ---- LENGTH FIT. A language model cannot count characters. For DESCRIPTIVE prose (a rationale, an evidence line, a reason, an atmosphere: text that explains and is never shown to the customer as copy), an
 // over-long answer is cut back deterministically, locally and for free, instead of stopping the run: at the last whole sentence, else the last whole clause, else the last whole word. Nothing is added, nothing is
@@ -91,7 +106,12 @@ export function validateSpec(spec, value, where) {
   switch (spec.kind) {
     case 'text': {
       const out = oneLine(value, where, { min: spec.min, max: spec.max });
-      if (spec.geometry && GEOMETRY_TEXT.test(out)) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, `${where} holds a digit, a colour code or a unit`, where);
+      if (spec.geometry) {
+        const { masked, unverified } = spec.allowFigures ? splitFigures(out, spec.allowFigures) : { masked: out, unverified: [] };
+        if (GEOMETRY_TEXT.test(masked)) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, spec.allowFigures
+          ? `${where} holds a figure that is not one of the product's verified references${unverified.length ? ` (${unverified.join(', ')})` : ''}: name the product plainly, or quote a verified reference exactly as listed in product_facts.verified_references; no other digit, size, percentage or colour code`
+          : `${where} holds a digit, a colour code or a unit`, where, spec.allowFigures ? { problem: 'FIGURE_NOT_A_VERIFIED_REFERENCE', figures: unverified } : undefined);
+      }
       if (spec.forbid) assertNoSubstitute(out, where);
       return out;
     }

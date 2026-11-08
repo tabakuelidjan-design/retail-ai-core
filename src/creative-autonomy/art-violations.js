@@ -21,15 +21,16 @@ const ruleOf = (v) => {
   if (problem === 'SCENE_DETAIL_NAMES_THE_PRODUCT') return 'SCENE_VOCABULARY_PRODUCT';
   if (problem === 'SCENE_DETAIL_HAS_A_PERSON') return 'SCENE_VOCABULARY_PERSON';
   if (problem === 'GENERATOR_TEXT_NOT_ENGLISH') return 'GENERATOR_TEXT_NOT_ENGLISH';
+  if (problem === 'FIGURE_NOT_A_VERIFIED_REFERENCE') return 'FIGURE_NOT_A_VERIFIED_REFERENCE';
   return v.code;
 };
 
 /** Every violation of an ART_DIRECT answer, grouped by field: [{ field, issues: [{ rule, message, words?, capabilities? }] }], in document order. [] when the answer is not readable JSON. */
-export function collectArtViolations(answerText, { concept, facts, profile, productless = false, productVisible = false } = {}) {
+export function collectArtViolations(answerText, { concept, facts, profile, productless = false, productVisible = false, spec = ART_SPEC } = {}) {
   let answer; try { answer = JSON.parse(answerText); } catch { return []; }
   if (answer && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, WHERE)) answer = answer[WHERE];
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return [];
-  const raw = collectSpecViolations(ART_SPEC, answer, WHERE);
+  const raw = collectSpecViolations(spec, answer, WHERE);
   if (concept) {
     (Array.isArray(answer.narrative_elements) ? answer.narrative_elements : []).forEach((e, i) => {
       if (typeof e?.reason !== 'string' || !e.reason.trim()) return;

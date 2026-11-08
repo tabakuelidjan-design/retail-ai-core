@@ -22,12 +22,13 @@ import { fileURLToPath } from 'node:url';
 import { assessBrief } from '../creative-brain/brief-assessment.js';
 import { observeBrief, createProblemFramer } from '../creative-brain/problem-frame.js';
 import { createConceptDirector } from '../creative-brain/concept.js';
-import { createArtDirector } from '../creative-brain/art-direction.js';
+import { createArtDirector, artSpecVisible } from '../creative-brain/art-direction.js';
+import { verifiedReferencesOf } from './verified-references.js';
 import { createConceptCritic, creativeQualityState } from '../creative-brain/concept-critic.js';
 import { createConceptSelector } from '../creative-brain/concept-selection.js';
 import { buildAutonomousBrief } from './brief.js';
 import { buildHeadlineInstruction, createStageDirector, headlineProblem, ownerHeadlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
-import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote, benefitSourceOf } from './brand-guard.js';
+import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote, benefitSourceOf, verifiedTextOf } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { sceneVocabularyHint } from './product-free-screen.js';
 import { litSideOfRgba } from './packshot-light.js';
@@ -486,8 +487,11 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     // PRODUCT VISIBLE (lot B, opt-in by the engine): the art director knows the generator will SEE the real product; the product sheet gives it the measured facts and the nouns a scene element may not use
     const pvSheet = engines.productVisible && assetUsable
       ? buildProductSheet({ definition: engines.productVisible.definition, snapshots: engines.productVisible.snapshots, exam: JSON.parse(readFileSync(join(examDir, 'examen.json'), 'utf8')) }) : null;
-    const pvFacts = pvSheet ? productFactsForArtDirector(pvSheet.measured) : null;
-    const artDirector = createArtDirector({ complete: metered, ...(pvSheet ? { mode: 'PRODUCT_VISIBLE' } : {}) });
+    // the product's VERIFIED references (model number, verified characteristics) are the only figures its art direction may carry (explicit treatment, never a silent pass): taken from the verified facts, shown to the art director
+    const pvRefs = pvSheet ? verifiedReferencesOf([observation?.public_facts?.product, verifiedTextOf(facts), ...(Array.isArray(facts?.features) ? facts.features.filter((f) => typeof f === 'string') : [])].filter(Boolean).join(' . ')) : []; // the verified product text the framer was given (title, variant, description, features)
+    const pvFacts = pvSheet ? { ...productFactsForArtDirector(pvSheet.measured), verified_references: pvRefs.map((r) => r.display) } : null;
+    const artSpec = pvSheet ? artSpecVisible(pvRefs.map((r) => r.key)) : undefined;
+    const artDirector = createArtDirector({ complete: metered, ...(pvSheet ? { mode: 'PRODUCT_VISIBLE', verifiedFigures: pvRefs.map((r) => r.key) } : {}) });
     const stageDirector = createStageDirector({ complete: metered, profile });
     const critic = ports.vision ? createConceptCritic({ vlm: ports.vision }) : null;
     const proposals = progress.proposals;
@@ -556,7 +560,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless, productVisible: Boolean(pvSheet) });
         if (pvSheet) assertElementsDoNotNameProduct(a, pvSheet);
         return { outcome: 'DIRECTED', detail: a, value: a };
-      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless, productVisible: Boolean(pvSheet) }), { concept }));
+      }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless, productVisible: Boolean(pvSheet), ...(artSpec ? { spec: artSpec } : {}) }), { concept }));
       progress.art_directions[cid] = art;
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile), packshotCameraHeight: photoCam, packshotLitSide });
