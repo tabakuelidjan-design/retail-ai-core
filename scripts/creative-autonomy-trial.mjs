@@ -172,6 +172,12 @@ const SCENE_TRIAL = Object.freeze({
   max_spend_eur: 0.6, max_text_calls_per_product: 5 + MAX_REPAIR_CALLS + MAX_HEADLINE_CALLS, max_vision_calls_per_product: 1,
   image: Object.freeze({ provider: IMAGE_EDIT_PROVIDER_ID, model: IMAGE_EDIT_MODEL, scope: 'GLOBAL', region: 'eu-central-1', calls: SCENE_DEFAULTS.image_calls, variants: 2, size: '1080*1350', reference_images: 1, productless: true, sent: 'ONE_EMPTY_NEUTRAL_FRAME (ENVIRONMENT FIRST: no product pixel leaves the machine; the real product is composited locally, pixel for pixel, at the position Nordla decided)' }),
 });
+// --max-spend-eur <n> (scene mode): a LOWER ceiling for THIS run (A/B B2, 2026-11-08: two text runs under one dedicated envelope; the settlement guard lives in ONE process and its ledger is not kept between runs,
+// so the cumulative cap is enforced by giving each run its share). The guard reserves every call's worst case BEFORE it is sent and refuses past this ceiling; the ceiling is part of the plan (a new plan id).
+const SPEND_CAP_ARG = arg('max-spend-eur');
+const SPEND_CAP = SPEND_CAP_ARG == null ? null : Number(SPEND_CAP_ARG);
+if (SPEND_CAP !== null && !(scene && Number.isFinite(SPEND_CAP) && SPEND_CAP > 0 && SPEND_CAP <= 0.6)) throw new Error('--max-spend-eur needs --scene and a value in (0, 0.6]');
+const SCENE_CEILING_EUR = SPEND_CAP ?? SCENE_TRIAL.max_spend_eur;
 const SCENE_IMAGE = prepare
   ? Object.freeze({ ...SCENE_TRIAL.image, calls: 0, variants: 0, reference_images: 0, sent: 'NOTHING (preparation, text only: the final request of the decor is built and written, never sent)', prepare_only: true })
   : productVisible
@@ -181,7 +187,7 @@ const products = [`${P.snap.product.id}${P.variant ? ` (variant ${P.variant})` :
 const limits0 = ideation
   ? { ...IDEATION_LIMITS, products, brief: BRIEF_BINDING }
   : scene
-    ? { mode: 'SCENE_AROUND_PRODUCT', attempt: SCENE_ATTEMPT, max_spend_eur: SCENE_TRIAL.max_spend_eur, max_text_calls_per_product: SCENE_TRIAL.max_text_calls_per_product, max_repair_calls: MAX_REPAIR_CALLS, reserved_repairs: RESERVED_REPAIRS, repairs_per_stage: REPAIRS_PER_STAGE, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: SCENE_TRIAL.max_vision_calls_per_product,
+    ? { mode: 'SCENE_AROUND_PRODUCT', attempt: SCENE_ATTEMPT, max_spend_eur: SCENE_CEILING_EUR, max_text_calls_per_product: SCENE_TRIAL.max_text_calls_per_product, max_repair_calls: MAX_REPAIR_CALLS, reserved_repairs: RESERVED_REPAIRS, repairs_per_stage: REPAIRS_PER_STAGE, max_headline_calls: MAX_HEADLINE_CALLS, max_vision_calls_per_product: SCENE_TRIAL.max_vision_calls_per_product,
       max_output_tokens_per_text_call: TRIAL_LIMITS.max_output_tokens_per_text_call, max_output_tokens_per_vision_call: TRIAL_LIMITS.max_output_tokens_per_vision_call,
       image: SCENE_IMAGE, produce: 'SELECTED_CONCEPT_ONLY', refine: 'TEXT_PLACEMENT_ONLY_NO_NEW_IMAGE', attempts: 1, products, photo_sha256: photoSha, brief: BRIEF_BINDING }
     : { ...TRIAL_LIMITS, max_repair_calls: MAX_REPAIR_CALLS, max_headline_calls: MAX_HEADLINE_CALLS, mode: 'FULL', products, photo_sha256: photoSha, brief: BRIEF_BINDING };
@@ -296,7 +302,7 @@ const PNG_1080x1350 = Buffer.alloc(24); PNG_1080x1350.set([0x89, 0x50, 0x4e, 0x4
 // the scene's image call: n variants + the reference image, at the Frankfurt list price (USD); the ledger counts USD = EUR, the estimate converts at 0.92
 const imageUsd = scene && !prepare ? priceImagesEur({ n: SCENE_IMAGE.variants, size: '1080x1350', usdToEur: 1, inputImages: SCENE_IMAGE.reference_images }) : 0;
 const provableMax = Math.round((calls.reduce((n, c) => n + worstCaseCallEur({ texts: ['x'.repeat(c.input_bytes ?? c.input_chars * 2)], images: c.images ? [PNG_1080x1350] : [], maxOutputTokens: c.kind === 'VISION' ? VISION_MAX_TOKENS : (c.max_output_tokens ?? BRAIN_PORT_LIMITS.max_output_tokens), usdToEur: 1 }).eur, 0) + imageUsd) * 10000) / 10000;
-const ceiling = scene ? SCENE_TRIAL.max_spend_eur : ideation ? IDEATION_CEILING_EUR : TRIAL_LIMITS.max_spend_eur;
+const ceiling = scene ? SCENE_CEILING_EUR : ideation ? IDEATION_CEILING_EUR : TRIAL_LIMITS.max_spend_eur;
 const plan = {
   plan_id: planId, code_sha256: CODE.code_sha256, code_files: CODE.files, attempt_registry: registryDir, runtime_injections: limits.runtime_injections.length, objective: P.objective, mode: prepare ? 'PREPARATION DU DECOR (texte seul : décisions de Nordla + requête finale construite et écrite ; AUCUN appel image, AUCUNE photo ne part)' : PREPARED ? 'RENDU DU DECOR (rejeu des réponses texte déjà lues ; appel image refusé si le prompt diffère de celui préparé)' : ideation ? 'IDEATION_ONLY (texte seulement, aucune image, PAS une production visuelle)' : scene ? 'SCENE_AROUND_PRODUCT (concept sélectionné par Nordla, une scène générée autour du vrai produit, pixels authentiques restaurés)' : 'FULL', product: productKey, model, scope, region: 'eu-central-1', photo_sha256: photoSha, photo_rights: rights,
   ...(scene ? { image: { ...SCENE_IMAGE, workspace: env.ALIBABA_MODEL_STUDIO_IMAGE_WORKSPACE_ID ? 'DEDICATED_IMAGE_WORKSPACE' : 'SAME_WORKSPACE_AS_TEXT' } } : {}),
