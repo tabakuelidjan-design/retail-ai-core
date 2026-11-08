@@ -58,7 +58,9 @@ const stageAnswer = (c, over = {}) => ({
   props: [{ shape: 'BLOCK', material: 'CONCRETE', placement: 'BESIDE_RIGHT', scale: 'LOW', reason: c.visual_metaphor }],
   headline: 'Le noir, sans détour', text_placement: 'RIGHT_COLUMN', show_price: 'YES', rationale: 'test double', ...over,
 });
-function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw = CONCEPTS, headline = null, recorded = null } = {}) {
+function textPort({ perConcept = [{ DISTINCTIVENESS: 'PARTIAL' }, {}, { CONCEPT_STRENGTH: 'PARTIAL' }], stageOver = {}, artOver = () => ({}), conceptsRaw: given = CONCEPTS, headline = null, recorded = null, composition = false } = {}) {
+  // the decor-first route (productless) requires every concept to state its composition and its value lever (2026-11-07): the simulated model answers with them (mechanical placeholders, not ideas)
+  const conceptsRaw = composition ? given.map((c, i) => ({ ...c, composition: `Simulated composition ${i + 1}: the weight sits low, the light leads the eye to the empty place of the product, depth recedes in three planes`, value_lever: `Simulated value lever ${i + 1}: the set stages the product and lets the light reveal its matter` })) : given;
   const calls = []; const used = {}; const systems = []; const caps = []; const concepts = normalizeConceptSet(conceptsRaw);
   const complete = async ({ system, user, max_output_tokens: cap }) => {
     systems.push(system); caps.push(cap ?? null);
@@ -118,7 +120,7 @@ function setup({ answer, authorization, perConcept, stageOver, artOver, concepts
     baseEngines, config: loadAlibabaCreativeConfig(ENV), authorization: authorization ?? mediaRecord(sha(photo.bytes)), photoSha256: sha(photo.bytes),
     budget, journal, outputStore: new MemoryOutputStore(), fetchImpl: provider.fetchImpl, variants, python: PY, ...(exec ? { exec } : {}), ...sceneOpts,
   });
-  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw, headline, recorded });
+  const port = textPort({ perConcept, stageOver, artOver, conceptsRaw, headline, recorded, composition: Boolean(sceneOpts?.productless) });
   const input = { product: GOURDE.product, variantTitle: 'Noir', readAt: GOURDE.read_at, objective: 'Donner envie aux habitants de Namur de découvrir la gourde TYESO noire chez HABB', brand: HABB_BRAND, format: 'INSTAGRAM_FEED_4_5', photoPath: photo.path,
     photoMeta: { media_type: 'image/jpeg', width_px: null, height_px: null, origin: 'MERCHANT_UPLOAD', rights_class: 'LICENSED' }, ...inputOver };
   const ports = { text: port.complete, vision: null, state: { text: PROVIDER_STATE.TEST_DOUBLE, vision: PROVIDER_STATE.NOT_CONNECTED } };
