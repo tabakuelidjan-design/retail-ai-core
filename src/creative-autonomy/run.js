@@ -27,7 +27,7 @@ import { createConceptCritic, creativeQualityState } from '../creative-brain/con
 import { createConceptSelector } from '../creative-brain/concept-selection.js';
 import { buildAutonomousBrief } from './brief.js';
 import { buildHeadlineInstruction, createStageDirector, headlineProblem, ownerHeadlineProblem, measureHeadline, normalizeStage, parseHeadlineCandidates, pickHeadline } from './stage-contract.js';
-import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote } from './brand-guard.js';
+import { assertConceptsBrandRules, assertArtDirectionGuard, assertStageGuard, commercialBriefNote, benefitSourceOf } from './brand-guard.js';
 import { resolveBrandProfile, artDirectionHintFor } from './brand-profile.js';
 import { sceneVocabularyHint } from './product-free-screen.js';
 import { litSideOfRgba } from './packshot-light.js';
@@ -461,9 +461,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   try {
     const frame = await repairable({ ...frameRec, provider: textProvider }, async () => {
       const { frame: f } = await createProblemFramer({ complete: metered, hints: route ? [ENVIRONMENT_FIRST_FRAME_HINT] : [] }).frame({ observation });
-      assertFrameLeavesSetOpen(f, route); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
+      assertFrameLeavesSetOpen(f, route, { verifiedText: benefitSourceOf(facts) }); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
       return { outcome: 'FRAMED', detail: f, value: f };
-    }, (text) => collectFrameViolations(text, { route }));
+    }, (text) => collectFrameViolations(text, { route, verifiedText: benefitSourceOf(facts) }));
     progress.frame = frame;
 
     // 5 IDEATE
@@ -538,7 +538,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       try {
         return await step({ step: 'STAGE_HEADLINE_APPLIED', concept_id: cid, component: 'the refused STAGE answer with the headline chosen from the dedicated call; the whole stage is validated again, locally', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE }, async () => {
           const { stage: s } = await local.stage({ frame, concept, artDirection: art, facts, headlineCheck: ctx.headlineCheck });
-          assertStageGuard(s, facts, profile);
+          assertStageGuard(s, facts, profile, { art });
           return { outcome: 'STAGED', detail: { ...s, headline_selection: { chosen_index: picked.chosen_index, from: 'HEADLINE_REPAIR' } }, value: s };
         });
       } catch { return undefined; } finally { lastReplyText = refusedText; }
@@ -561,11 +561,11 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile), packshotCameraHeight: photoCam, packshotLitSide });
         stageCuts = lengthCutsOf(meta, 'stage');
-        assertStageGuard(s, facts, profile);
+        assertStageGuard(s, facts, profile, { art });
         // what NORDLA corrected deterministically before validation (e.g. a BLOCK beneath the product made a PLINTH) is part of the record, never silent
         const normalizations = (meta?.repairs ?? []).filter((x) => x.kind === 'SUPPORT_AS_PLINTH');
         return { outcome: 'STAGED', detail: { ...s, ...(meta?.headline_selection ? { headline_selection: meta.headline_selection } : {}), ...(normalizations.length ? { nordla_normalizations: normalizations } : {}) }, value: s };
-      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile, packshotLitSide }), { concept }), headlineRescue({ concept, art, cid }));
+      }, Object.assign((text) => collectStageViolations(text, { concept, facts: { ...facts, personalisation_offered: Boolean(facts.personalisation_offered) }, profile, packshotLitSide, art }), { concept }), headlineRescue({ concept, art, cid }));
       { const f = cameraFollowsPhoto(stage, photoCam); stage = f.stage; if (f.normalization) trace.push({ n: trace.length + 1, step: 'STAGE_NORMALIZED', concept_id: cid, component: 'cameraFollowsPhoto', module: 'src/creative-autonomy/photo-perspective.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0, outcome: 'CAMERA_FOLLOWS_PHOTO', detail: f.normalization }); }
       progress.stages[cid] = stage;
       } catch (error) {
@@ -659,7 +659,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         } else if (hints.length) {
           stage = await step({ step: 'REFINE', concept_id: cid, round: round + 1, component: 'createStageDirector (re-ask with hints)', module: 'src/creative-autonomy/stage-contract.js', kind: KIND.LLM, provider: textProvider }, async () => {
             const { stage: s } = await stageDirector.stage({ frame, concept, artDirection: art, facts, hints, packshotLitSide });
-            assertStageGuard(s, facts, profile);
+            assertStageGuard(s, facts, profile, { art });
             return { outcome: 'RESTAGED', detail: { hints }, value: s };
           });
         } else break;

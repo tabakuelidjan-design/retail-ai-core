@@ -75,6 +75,7 @@ export const examineConceptSetRoute = (concepts) => (Array.isArray(concepts) ? c
 /** The requirement given to every stage that reads the brief (FRAME, IDEATE, SELECT, ART_DIRECT): the route, in operational terms. Generic: no tenant, no product. */
 export const ENVIRONMENT_FIRST_ROUTE_REQUIREMENT = 'ROUTE OF THIS IMAGE: the set is generated FIRST, empty; the real product is added afterwards, unchanged, in the pose of its photograph, with its cables exactly as photographed. '
   + 'An idea is executable only if its benefit is carried by the light, the architecture or the materials of the set. It is NOT executable if it needs a cable or any part of the product to be moved, laid out, shaped or connected, a device, a screen or a second product to be drawn, or anything that touches, surrounds, covers or reflects the product or follows its shape. '
+  + 'A shadow in the set is cast by an element of the set, never shaped like the product or a part of it. A benefit called verified needs a fact. '
   + 'Naming the product or its benefit in the idea is allowed; showing it in a new pose is not.';
 
 /** The feasibility question of SELECT for this route (the generic one does not know that the product is added afterwards, unchanged). */

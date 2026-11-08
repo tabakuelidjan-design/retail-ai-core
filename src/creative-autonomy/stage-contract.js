@@ -82,7 +82,9 @@ const IDIOMS = /(au|en plein|du|le|de tout|droit au)\s+c(œ|oe)ur(\s+(de|du|des|
 const CLAUSE_BREAK = new RegExp(`[,;:.!?()]|(?<![${L}])(mais|but|only|seulement|yet|however|cependant|pourtant|très|very|and|et|plus|more)(?![${L}])`, 'giu');
 const NEGATION_IN_CLAUSE = new RegExp(`(?<![${L}])(sans|without|no|not|aucun|aucune|pas\\s+de|pas\\s+d['’]|ni|never|jamais|zéro|zero|plutôt\\s+que|instead\\s+of|rather\\s+than|au\\s+lieu\\s+(de|du|des)|loin\\s+(de|du|des)|away\\s+from|avoid|avoiding|éviter|évite|forbid\\w*|interdi\\w*)(?![${L}])`, 'iu');
 const clauseBefore = (t, index) => { const before = t.slice(0, index); let cut = 0; let m; const re = new RegExp(CLAUSE_BREAK.source, 'giu'); while ((m = re.exec(before))) cut = m.index + m[0].length; return before.slice(cut); };
-const NEGATION_BEFORE = { test: (beforeText) => NEGATION_IN_CLAUSE.test(clauseBefore(beforeText, beforeText.length)) };
+// the negation must REACH the term (2026-11-08): a negator in the last 5 words before it, in its clause. "Aucun autre objet ... ne pourrait coïncider avec une veine naturelle de marbre" negates the object, not the marble.
+const NEGATION_REACH_WORDS = 5;
+const NEGATION_BEFORE = { test: (beforeText) => { const clause = clauseBefore(beforeText, beforeText.length); const near = clause.trim().split(/\s+/).slice(-NEGATION_REACH_WORDS).join(' '); return NEGATION_IN_CLAUSE.test(near); } };
 const wordRe = (w) => new RegExp(`(?<![${L}])${w}(s|x|e|es)?(?![${L}])`, 'iu');
 const compiledLists = new WeakMap();
 const wordResOf = (words) => { let r = compiledLists.get(words); if (!r) { r = words.map((w) => [w, wordRe(w)]); compiledLists.set(words, r); } return r; };

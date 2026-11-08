@@ -211,6 +211,7 @@ export function buildEvaluationInstruction({ frame, concepts, feasibility = null
     ...renderRules(SELECTION_RULES),
     'outcome MEETS means the expectation is met, PARTIAL that it is arguable, FAILS that it clearly is not, NOT_ASSESSED that you cannot judge it.',
     'Judge only from what you are given. BRAND_COMPATIBILITY depends on brand rules you do not have, and COMMERCIAL_CLARITY on a layout that does not exist yet (later deterministic gates verify both): judge them only if the concept clearly breaks or clearly protects them, otherwise answer NOT_ASSESSED rather than guess.',
+    'Product properties must be in the facts; set materials and architecture are free, never a reason to reject (a gate applies the brand rules).',
     'Never give a score, a number, a rank or a winner: Nordla derives the decision. Be demanding: a clean idea that any competitor could publish is not distinctive, and a concept that hides the product does not meet the commercial criteria.',
     'The criteria:',
     ...CRITERIA.map((c) => `- ${c}: ${c === CRITERION.FEASIBILITY && feasibility ? feasibility : CRITERION_QUESTIONS[c]}`),

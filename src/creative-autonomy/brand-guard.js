@@ -8,6 +8,7 @@ import { BRAIN_ERROR, BrainError, fail } from '../creative-brain/validation.js';
 import { hasForbidden } from './stage-contract.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { sceneVocabularyProblems } from './product-free-screen.js';
+import { orphanShadowProblems, stageArtProblems, unsourcedBenefitProblems } from './decor-coherence.js';
 import { ROUTE_ENVIRONMENT_FIRST, ENVIRONMENT_FIRST_ROUTE_REQUIREMENT, ENVIRONMENT_FIRST_COMPOSITION_REQUIREMENT } from './route-executability.js';
 
 // JavaScript's \b only knows ASCII letters: "étanche" or "écologique" never matched it. Every \b below is compiled into a Unicode-aware boundary.
@@ -101,15 +102,41 @@ function check(fields, verifiedText, profile) {
 
 /** The verified text a creative decision may rely on: the Shopify title, variant and description, nothing else. */
 export const verifiedTextOf = (facts) => [facts?.product_title, facts?.variant, facts?.description].filter(Boolean).join(' . ');
+/** What may SOURCE a benefit presented as verified: ONE fact with its source (title, variant, a sentence of the description, one feature). */
+export const benefitSourceOf = (facts) => [
+  ...(facts?.product_title ? [{ source: 'product_title', text: facts.product_title }] : []), ...(facts?.variant ? [{ source: 'variant', text: facts.variant }] : []),
+  ...String(facts?.description ?? '').split(/(?<=[.;!?\n])\s+/).filter(Boolean).map((x, i) => ({ source: `description[${i}]`, text: x })),
+  ...(Array.isArray(facts?.features) ? facts.features.map((f, i) => ({ source: `features[${i}]`, text: typeof f === 'string' ? f : JSON.stringify(f) })) : []),
+];
 
 /** IDEATE: every concept, on every field that describes what is shown or told (not the model's own list of risks, which may name what to avoid). */
 const conceptFields = (c, i) => [
   [`concepts[${i}].central_idea`, c?.central_idea], [`concepts[${i}].visual_metaphor`, c?.visual_metaphor], [`concepts[${i}].story`, c?.story],
   [`concepts[${i}].emotional_intent`, c?.emotional_intent], [`concepts[${i}].memory_hook`, c?.memory_hook], [`concepts[${i}].distinctiveness_reason`, c?.distinctiveness_reason],
+  // the set and the value of the concept are what is SEEN and promised: they obey the same brand rules (2026-11-08: a marble plinth sat in `composition` and `value_lever`, unscreened)
+  [`concepts[${i}].composition`, c?.composition], [`concepts[${i}].value_lever`, c?.value_lever],
 ];
+/** The appearance sheet of the product (owner-validated), "" when there is none. */
+const appearanceOf = (facts, profile) => profile?.product_appearance?.[String(facts?.source?.product_id ?? '').split('/').pop()]?.appearance ?? '';
+const decorFirst = (profile) => profile?.route === ROUTE_ENVIRONMENT_FIRST;
+const orphanViolation = (field, p) => ({ field, code: BRAIN_ERROR.RULE_VIOLATION, message: `${field} draws a shadow shaped by a part of the product (${p.part}): ${p.clause}. In this route the set is generated EMPTY and the product is added afterwards, with its own shadow: a shadow drawn in the set must be cast by an element drawn in the set (a wall, a slit, a column, a block)`, detail: { problem: 'ROUTE_ORPHAN_SHADOW', part: p.part, clause: p.clause } });
+const unsourcedViolation = (field, u) => ({ field, code: BRAIN_ERROR.RULE_VIOLATION, message: `${field} presents as verified a benefit the facts do not state ("${u.benefit}"): the verified product text has none of ${u.missing.join(', ')}`, detail: { problem: 'UNSOURCED_VERIFIED_BENEFIT', benefit: u.benefit } });
+/** The coherence checks (orphan shadow in the decor-first route, benefit presented as verified) on a list of [field, text]. */
+function coherenceViolations(fields, facts, profile, { orphan }) {
+  const out = []; const appearance = orphan ? appearanceOf(facts, profile) : '';
+  for (const [field, value] of fields) {
+    if (typeof value !== 'string' || !value) continue;
+    for (const p of orphanShadowProblems(value, appearance)) out.push(orphanViolation(field, p));
+    for (const u of unsourcedBenefitProblems(value, benefitSourceOf(facts))) out.push(unsourcedViolation(field, u));
+  }
+  return out;
+}
+
 export function assertConceptsBrandRules(concepts, facts, profile = resolveBrandProfile({})) {
   const v = verifiedTextOf(facts);
   concepts.forEach((c, i) => check(conceptFields(c, i), v, profile));
+  const [first] = coherenceViolations(concepts.flatMap((c, i) => conceptFields(c, i)), facts, profile, { orphan: decorFirst(profile) });
+  if (first) fail(first.code, first.message, first.field, first.detail);
   return concepts;
 }
 /** The same checks, field by field and concept by concept: EVERY refusal of EVERY concept, not only the first (read-only, for the one repair). A defect stays attached to its own concept. */
@@ -119,6 +146,7 @@ export function collectConceptsGuard(concepts, facts, profile = resolveBrandProf
     for (const f of conceptFields(c, i)) {
       try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
     }
+    out.push(...coherenceViolations(conceptFields(c, i), facts, profile, { orphan: decorFirst(profile) }));
   });
   return out;
 }
@@ -133,6 +161,8 @@ const artFields = (art) => [
 export function assertArtDirectionGuard(art, facts, profile = resolveBrandProfile({}), { productless = false } = {}) {
   check(artFields(art), verifiedTextOf(facts), profile);
   if (productless) assertSceneVocabulary(art);
+  const [first] = coherenceViolations(artFields(art), facts, profile, { orphan: productless });
+  if (first) fail(first.code, first.message, first.field, first.detail);
   return art;
 }
 const sceneProblemMessage = (p) => `${p.field} names ${p.kind === 'PEOPLE' ? 'a person' : 'the product, a part of it, a cable or a device'}: ${p.words.join(', ')}`;
@@ -150,17 +180,22 @@ export function collectArtDirectionGuard(art, facts, profile = resolveBrandProfi
     try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
   }
   if (productless) for (const p of sceneVocabularyProblems(art)) out.push({ field: p.field, code: BRAIN_ERROR.FORBIDDEN_CONTENT, message: sceneProblemMessage(p), detail: sceneProblemDetail(p) });
+  out.push(...coherenceViolations(artFields(art), facts, profile, { orphan: productless }));
   return out;
 }
 
+/** The materials the stage chose that the art direction FORBADE (forbidden_decorative_noise), as violations of the stage field. */
+const stageArtViolations = (stage, art) => (art ? stageArtProblems(stage, art) : []).map((p) => ({ field: p.field, code: BRAIN_ERROR.RULE_VIOLATION, message: `${p.field} is ${p.material}, which the art direction forbids ("${p.term}"): choose another material or keep the art direction's own`, detail: { problem: 'STAGE_CONTRADICTS_ART_DIRECTION', material: p.material, term: p.term } }));
 const stageFields = (stage) => [
   ['stage.headline', stage.headline], ['stage.rationale', stage.rationale], ['stage.key_light.purpose', stage.key_light?.purpose],
   ...(stage.accent_lights ?? []).map((l, i) => [`stage.accent_lights[${i}].purpose`, l.purpose]),
   ...(stage.props ?? []).map((p, i) => [`stage.props[${i}].reason`, p.reason]),
 ];
 /** STAGE: headline, rationale, light purposes and prop reasons (the stage contract already refuses decor words and figures; this adds invented capabilities). */
-export function assertStageGuard(stage, facts, profile = resolveBrandProfile({})) {
+export function assertStageGuard(stage, facts, profile = resolveBrandProfile({}), { art = null } = {}) {
   check(stageFields(stage), verifiedTextOf(facts), profile);
+  const [first] = [...coherenceViolations(stageFields(stage), facts, profile, { orphan: false }), ...stageArtViolations(stage, art)];
+  if (first) fail(first.code, first.message, first.field, first.detail);
   return stage;
 }
 /** The brand guard on ONE candidate headline (invented capabilities, the tenant's forbidden decor): throws the same refusal the stage guard would. */
@@ -175,11 +210,12 @@ export function assertHeadlineGuard(headline, facts, profile = resolveBrandProfi
   if (held) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, `stage.headline states "${held}", which the owner has not confirmed: an uncertain promise is excluded from the announcements`, 'stage.headline', { problem: 'HELD_WORDING_IN_ANNOUNCEMENT', words: [held] });
 }
 /** The same checks, field by field: EVERY refusal, not only the first (read-only, for the one repair). */
-export function collectStageGuard(stage, facts, profile = resolveBrandProfile({})) {
+export function collectStageGuard(stage, facts, profile = resolveBrandProfile({}), { art = null } = {}) {
   const out = []; const verified = verifiedTextOf(facts);
   for (const f of stageFields(stage)) {
     try { check([f], verified, profile); } catch (e) { if (!(e instanceof BrainError)) throw e; out.push({ field: e.field ?? f[0], code: e.code, message: e.message, detail: e.detail ?? null }); }
   }
+  out.push(...coherenceViolations(stageFields(stage), facts, profile, { orphan: false }), ...stageArtViolations(stage, art));
   return out;
 }
 
