@@ -4,10 +4,17 @@
 // negative of the prepared request is NOT sent, so that the two arms differ by the direction only) and the restoration (restore_pair.py, run by the CLI after the call).
 // PURE module, no network, no key, no file written. The plan id is content-addressed: it changes with the prompt, the prepared text run, the frame, the cut-out, the parameters and the sources of both builders.
 import { createHash } from 'node:crypto';
-import { T1, buildT1Plan } from './full-power-tower.js';
+import { T1, buildT1Plan, buildT1Prompt } from './full-power-tower.js';
 import { B0_NEGATIVE } from './full-power-b0.js';
 
 const sha = (v) => createHash('sha256').update(v).digest('hex');
+
+/** The invariants and prohibitions of the comparison: arm A's own sections 5 and 6, taken from arm A's prompt (not copied), so that both requests carry the SAME text for them. */
+export function abInvariantsText() {
+  const p = buildT1Prompt(); const i = p.indexOf('Image 1 is the only reference for the product.');
+  if (i < 0) throw new Error('arm A prompt has no invariants section');
+  return p.slice(i);
+}
 
 /** The request of arm B: the prepared prompt, arm A's negative prompt and arm A's call parameters. */
 export function buildTbRequest({ prompt }) {

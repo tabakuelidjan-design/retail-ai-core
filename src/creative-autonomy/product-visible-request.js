@@ -72,7 +72,8 @@ export function assertElementsDoNotNameProduct(art, sheet) {
  *   frame                          { canvas: [W, H], planned_body_lowest_point_y, placement: { h } }   the geometry of the frame the generator receives
  *   brief                          { format }   profile = the creative brand profile (merchant words, exclusions, tone words)
  */
-export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame' }) {
+// options for the A/B comparison (default behaviour unchanged): ideaFromRationale = the idea sentence is the art director's English `rationale` (PRODUCT_VISIBLE mode) instead of the concept's own words; invariantsText = the sections 7 and 8 (invariants and prohibitions) are this text, so that two requests carry the same invariants
+export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null }) {
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const scene = composeScene({ artDirection: art, productAssetRef }); // validates the art direction as a scene and structures its layers; throws if the art direction is not a valid scene
   // In this mode the director MAY speak of the product's place, light and contact (lighting_intent, relationship...), but a scene ELEMENT may never be, or name, the product or its kind: a second power bank on the wall is a second product.
@@ -88,8 +89,9 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   // 1. IDEA
   const merchant = profile.merchant_display ?? profile.brand_name ?? null;
   w.text(`Premium advertising photograph, ${FORMAT_WORDS[brief.format] ?? 'portrait'}${merchant ? `, for ${merchant}` : ''}. Idea: `);
-  w.put('concept.central_idea', stripDot(concept.central_idea), { kind: 'VERBATIM' }); w.text('. ');
-  if (concept.visual_metaphor) { w.put('concept.visual_metaphor', stripDot(concept.visual_metaphor), { kind: 'VERBATIM' }); w.text('. '); }
+  if (ideaFromRationale) { if (typeof art.rationale !== 'string' || !art.rationale.trim()) throw new TypeError('ideaFromRationale needs the art direction rationale'); w.put('art_direction.rationale', stripDot(art.rationale), { kind: 'VERBATIM' }); w.text('. '); }
+  else { w.put('concept.central_idea', stripDot(concept.central_idea), { kind: 'VERBATIM' }); w.text('. ');
+  if (concept.visual_metaphor) { w.put('concept.visual_metaphor', stripDot(concept.visual_metaphor), { kind: 'VERBATIM' }); w.text('. '); } }
   w.put('art_direction.realism', art.realism === 'EDITORIAL_STYLISED' ? 'An editorial, stylised image.' : 'A photorealistic image, real materials, real optics.', { value: art.realism }); w.text(' ');
   // 2. GEOMETRY (from STAGE and the measured frame; the percentages are derived, never written)
   const share = Math.round((frame.placement.h / H) * 100);
@@ -127,11 +129,12 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   w.put('stage.text_placement', `Keep the ${TEXT_ZONE_WORDS[stage.text_placement] ?? 'upper'} part of the frame calm and uncluttered, for a title added later. `, { value: stage.text_placement });
   // 7. INVARIANTS: only what the owner CONFIRMED is named; what is still pending is never asserted
   const confirmed = (sheet?.invariants?.confirmed ?? []).map((i) => i.item);
+  if (invariantsText) w.text(invariantsText); else {
   w.text('Image 1 is the only reference for the product. Keep the product exactly as in image 1: its shape and proportions, its colours, its angle of view, and every printed mark, port, socket and cable it carries.');
   if (confirmed.length) { w.text(' In particular: '); w.put('sheet.invariants.confirmed', confirmed.join('; '), { value: confirmed.join('; '), kind: 'VERBATIM' }); w.text('.'); }
   w.text(' Do not redraw, recolour, relight, move or retouch the product. ');
   // 8. PROHIBITIONS (the tenant's exclusions go ONLY to the negative prompt)
-  w.text('Add no brand marks, inscriptions, letters, numbers or watermark beyond those already printed on the product. No second product, no hands, no people.');
+  w.text('Add no brand marks, inscriptions, letters, numbers or watermark beyond those already printed on the product. No second product, no hands, no people.'); }
   const prompt = w.value.replace(/\s+/g, (m) => (m.includes('\n') ? ' ' : m));
   const kinds = new Set((sheet?.invariants?.confirmed ?? []).concat(sheet?.invariants?.pending ?? []).map((i) => i.kind));
   // the art director's list always carries the Brain's generic "no text, no logo, no label" (SCENE_FORBIDDEN, written for a scene WITHOUT the product): here it would forbid the product's own marks (REMAX, 45W...).

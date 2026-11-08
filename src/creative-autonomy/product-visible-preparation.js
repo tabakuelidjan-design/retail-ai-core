@@ -9,6 +9,8 @@ import { buildProductSheet } from './product-sheet.js';
 import { buildProductVisibleRequest, verifyTransmission } from './product-visible-request.js';
 import { PREPARED_CODE } from './decor-preparation.js';
 import { B0_NEGATIVE } from './full-power-b0.js';
+import { abInvariantsText } from './full-power-tower-b.js';
+import { nonEnglishProblems, nonEnglishMessage } from './generator-language.js';
 
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 
@@ -20,7 +22,9 @@ export function createProductVisiblePrepareEngines({ local, profile, productVisi
     name: { ...(local.name ?? {}), render: 'product-visible-preparation (request only, nothing sent)' },
     async render({ stage, concept, artDirection, examPath, outPath }) {
       const sheet = buildProductSheet({ definition: productVisible.definition, snapshots: productVisible.snapshots, exam: JSON.parse(readFileSync(examPath, 'utf8')) });
-      const pv = buildProductVisibleRequest({ concept, artDirection, stage, sheet, profile, brief: { format }, frame: { canvas: frameMeta.canvas, planned_body_lowest_point_y: frameMeta.planned_body_lowest_point_y, placement: { h: frameMeta.placement.h } } });
+      const notEnglish = nonEnglishProblems(artDirection); if (notEnglish.length) throw Object.assign(new Error(`GENERATOR_TEXT_NOT_ENGLISH: ${nonEnglishMessage(notEnglish[0])}`), { code: 'GENERATOR_TEXT_NOT_ENGLISH', problems: notEnglish });
+      // the idea sentence is the art director's own English rationale; the invariants and prohibitions are arm A's, so both arms carry the same text for them
+      const pv = buildProductVisibleRequest({ concept, artDirection, stage, sheet, profile, brief: { format }, ideaFromRationale: true, invariantsText: abInvariantsText(), frame: { canvas: frameMeta.canvas, planned_body_lowest_point_y: frameMeta.planned_body_lowest_point_y, placement: { h: frameMeta.placement.h } } });
       const proof = verifyTransmission(pv);
       if (!proof.ok) throw Object.assign(new Error(`PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN: ${proof.failures.length} excerpt(s) not found in the prompt`), { code: 'PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN', failures: proof.failures });
       const held = pv.warnings.filter((x) => x.code === 'HELD_WORDING_IN_DECISION');
