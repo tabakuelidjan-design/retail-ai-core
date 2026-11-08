@@ -109,3 +109,84 @@ export async function runClarification({ complete, concept, artDirection, stage,
   }
   throw Object.assign(new Error(`SCENE_CLARIFICATION_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: 'SCENE_CLARIFICATION_REFUSED', history });
 }
+
+// =====================================================================================================================================================================================================
+// GLOBAL COMPLETION (A/B B2, final attempt): the model decides TOGETHER the place of the product, the structure, the light and a compact text reserve, and restates every section they touch (the idea, the light, the atmosphere,
+// the materials, the setting, the elements as ONE list). Nothing about the position of the product or the place of the text is imposed: the measured placement options are given as facts. FIXED, because they are facts of
+// the product photograph: its perspective (camera height) and the side its light comes from. The frame is then built from the final composition. No lexical rule is added for a scene: the checks below are the generic ones of the
+// first clarification, plus ONE geometric fact (the chosen position and scale must fit in the frame).
+// =====================================================================================================================================================================================================
+const POSITIONS = Object.freeze({ LEFT_THIRD: 'LEFT_THIRD', CENTER: 'CENTER', RIGHT_THIRD: 'RIGHT_THIRD' });
+const FRAMINGS = Object.freeze({ WIDE: 'WIDE', MEDIUM: 'MEDIUM', CLOSE: 'CLOSE' });
+export const TEXT_ZONES = Object.freeze({ TOP_LEFT: 'TOP_LEFT', TOP_RIGHT: 'TOP_RIGHT', LEFT_COLUMN: 'LEFT_COLUMN', RIGHT_COLUMN: 'RIGHT_COLUMN', BOTTOM_LEFT: 'BOTTOM_LEFT', BOTTOM_RIGHT: 'BOTTOM_RIGHT' });
+export const GLOBAL_LIMITS = Object.freeze({ idea: 400, atmosphere: 300, light: 500, setting: 500, structure: 600, materials: 500, reserve: 300, element: 140, resolution: 300, max_elements: 4 });
+const gt = (max) => text({ max, geometry: true, fit: true });
+export const SCENE_GLOBAL_SPEC = obj({
+  idea: gt(GLOBAL_LIMITS.idea), product_position: word(POSITIONS), product_framing: word(FRAMINGS), structure: gt(GLOBAL_LIMITS.structure), setting: gt(GLOBAL_LIMITS.setting), materials: gt(GLOBAL_LIMITS.materials),
+  atmosphere: gt(GLOBAL_LIMITS.atmosphere), light: gt(GLOBAL_LIMITS.light), text_reserve: obj({ zone: word(TEXT_ZONES), description: gt(GLOBAL_LIMITS.reserve) }),
+  elements: list(obj({ zone: word(SCENE_ZONE), element: text({ max: GLOBAL_LIMITS.element, geometry: true, forbid: true, fit: true }) }), { min: 0, max: GLOBAL_LIMITS.max_elements }), resolution: gt(GLOBAL_LIMITS.resolution),
+});
+
+/** Violations of a global answer. The generic checks of the first clarification (English, cable-like objects in the SCENE texts, scale and count of the structure, the reserve described on the side of its own zone)
+ *  plus one geometric fact: the chosen position and scale must fit in the frame (placementOptions.options[].fits_in_frame). */
+export function sceneGlobalViolations(c, { placementOptions = null } = {}) {
+  const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
+  const texts = [['idea', c?.idea], ['atmosphere', c?.atmosphere], ['light', c?.light], ['setting', c?.setting], ['structure', c?.structure], ['materials', c?.materials], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])];
+  for (const [f, t] of texts) if (typeof t === 'string' && frenchEvidence(t).french) add(f, 'NOT_ENGLISH', `${f} is not written in English: these texts go to the image generator as written, write them in English yourself`);
+  const sceneTexts = `${c?.setting ?? ''} . ${c?.structure ?? ''} . ${c?.materials ?? ''} . ${c?.light ?? ''} . ${c?.atmosphere ?? ''}`;
+  const cable = uniq(sceneTexts.match(CABLE_LIKE)); if (cable.length) add('setting/structure/materials/light/atmosphere', 'CABLE_LIKE_OBJECT_IN_SCENE', `the scene texts mention ${cable.join(', ')}: the product carries its own cables and the request forbids any extra cable; describe the scene without a cable-like object`);
+  (c?.elements ?? []).forEach((e, i) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); if (w.length) add(`elements[${i}].element`, 'CABLE_LIKE_OBJECT_IN_SCENE', `elements[${i}] is or contains ${w.join(', ')}, which reads as a second cable next to the product's own: decide another element or none, and say so in resolution`); });
+  if (typeof c?.structure === 'string') {
+    if (!SCALE_WORDS.test(c.structure)) add('structure', 'STRUCTURE_SCALE_MISSING', 'structure must state its SCALE relative to the product in words (for example "about twice as tall as the product"), no digit');
+    if (!COUNT_WORDS.test(c.structure)) add('structure', 'STRUCTURE_COUNT_MISSING', 'structure must state HOW MANY main parts it has (spell the number), and how they are spaced');
+  }
+  const side = SIDE_OF[c?.text_reserve?.zone];
+  if (side && typeof c?.text_reserve?.description === 'string' && !new RegExp(`(?<![\\p{L}])${side}(?![\\p{L}])`, 'iu').test(c.text_reserve.description)) add('text_reserve.description', 'RESERVE_NOT_ON_ITS_OWN_SIDE', `text_reserve.zone is ${c.text_reserve.zone}: its description must say the reserve is on the ${side}`);
+  const opt = placementOptions?.options?.find((o) => o.product_position === c?.product_position && o.product_framing === c?.product_framing);
+  if (placementOptions && opt && !opt.fits_in_frame) add('product_position/product_framing', 'PLACEMENT_DOES_NOT_FIT', `${c.product_position} at ${c.product_framing} scale does not fit in the frame (placement_options says fits_in_frame is false): choose another position or scale`);
+  return out;
+}
+
+export function sceneGlobalInstruction({ concept, artDirection, stage, placementOptions, productFacts, sceneProhibitions = [], contradictions = null, hints = [] }) {
+  const system = [
+    'You are the Nordla art director completing ONE scene. The concept is chosen and its art direction is written; you keep the concept. You now decide TOGETHER, as one composition, the place of the product in the frame, the structure of the scene, the light and a compact reserve for the title, and you restate every section they touch so that the image generator receives ONE complete and CONSISTENT scene.',
+    'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
+    ...renderContract(SCENE_GLOBAL_SPEC, 'answer'),
+    'WHAT IS FIXED (facts of the product photograph, not decisions): its perspective (stage.camera.height) and the side its light comes from (product_facts.lit_side_of_the_photograph). The product itself is placed by the system, never redrawn, never moved after that.',
+    'WHAT YOU DECIDE (nothing else is decided for you; no position of the product and no place of the text is imposed):',
+    '- product_position and product_framing: where the product stands in the frame and at what scale. placement_options gives, for each combination, the MEASURED box of the product (shares of the frame) and the free space on each side; a combination whose fits_in_frame is false is not allowed. A larger product is more present; the space left decides what the scene can hold.',
+    '- structure: the scale of the main structure of the scene relative to the product (in words, for example "about twice as tall as the product"), HOW MANY main parts it has (spell the number), how they are spaced, and where it stands in the frame relative to the product, consistent with the box you chose.',
+    '- text_reserve: the zone for the title (zone) and what it is made of (description). It must be COMPACT (a corner or a short band, not a full column), on the side you name, and the structure must not cross it.',
+    '- light: the light of the scene, restated; it comes from the side the photograph is lit from and must agree with the structure and the reserve (what it rakes, what recedes into shadow). The product must stay readable.',
+    '- idea: the advertising idea of the photograph in one or two plain sentences, restated to agree with the composition you chose (this REPLACES the art direction\'s idea sentence).',
+    '- setting, atmosphere and materials: the room and its back plane, the mood, and the materials, restated so that they describe exactly the elements that are present and nothing absent (these REPLACE the art direction\'s).',
+    '- elements: the COMPLETE list of the scene elements by zone (BACKGROUND, MIDGROUND, FOREGROUND; up to four), each element ONCE. It replaces the art direction\'s elements and its secondary elements. An element never names the product.',
+    '- resolution: contradictions_to_resolve lists elements of the art direction that read as a second cable next to the product\'s own (the request forbids any extra cable and any second product, scene_prohibitions). For each one decide what it becomes: another element that is not cable-like, or nothing. Say what you decided and why (an empty list means there is nothing to resolve: say so).',
+    'Rules Nordla checks: write in English; no digit anywhere (relative words only; spell numbers); no cable-like object in the scene texts; the structure states its scale and its count; the reserve is described on the side of its zone; the position and scale you choose fit in the frame.',
+    ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+  ].join('\n');
+  const user = JSON.stringify({
+    concept: { central_idea: concept.central_idea, visual_metaphor: concept.visual_metaphor, composition: concept.composition, value_lever: concept.value_lever },
+    art_direction: { idea: artDirection.rationale, atmosphere: artDirection.atmosphere, material_language: artDirection.material_language, lighting_intent: artDirection.lighting_intent, depth_model: artDirection.depth_model, narrative_elements: artDirection.narrative_elements.map((e) => ({ zone: e.zone, element: e.element })), permitted_secondary_elements: artDirection.permitted_secondary_elements },
+    stage: { camera: { height: stage.camera.height }, key_light: { kind: stage.key_light.kind, side: stage.key_light.side } },
+    placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions, contradictions_to_resolve: contradictions ?? contradictionsOf(artDirection),
+  });
+  return { system, user, max_output_tokens: 1800 };
+}
+
+export async function runGlobalClarification({ complete, concept, artDirection, stage, placementOptions, productFacts, sceneProhibitions = [], sheet = null, maxRepairs = 1 }) {
+  const history = []; let hints = [];
+  for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
+    const instruction = sceneGlobalInstruction({ concept, artDirection, stage, placementOptions, productFacts, sceneProhibitions, hints });
+    let value = null; let violations = [];
+    try {
+      ({ value } = await askAndNormalize({ complete, instruction, stage: 'SCENE_GLOBAL', spec: SCENE_GLOBAL_SPEC, normalize: (raw) => validateSpec(SCENE_GLOBAL_SPEC, raw, 'scene_global') }));
+      violations = sceneGlobalViolations(value, { placementOptions });
+      if (sheet && !violations.length) { try { assertElementsDoNotNameProduct({ narrative_elements: value.elements, permitted_secondary_elements: [] }, sheet); } catch (e) { violations.push({ field: 'elements', rule: e.code ?? 'ELEMENT_NAMES_THE_PRODUCT', message: e.message }); } }
+    } catch (e) { if (!(e instanceof BrainError)) throw e; violations = [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
+    history.push({ attempt, violations });
+    if (!violations.length) return { clarification: value, history };
+    hints = violations.map((v) => `${v.field}: ${v.message}`);
+  }
+  throw Object.assign(new Error(`SCENE_GLOBAL_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: 'SCENE_GLOBAL_REFUSED', history });
+}

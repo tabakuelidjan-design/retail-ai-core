@@ -92,7 +92,8 @@ export function positionOfFrame(frame) {
   return { third: cx < 0.38 ? 'LEFT_THIRD' : cx > 0.62 ? 'RIGHT_THIRD' : 'CENTER', centre_x_share: Math.round(cx * 1000) / 1000 };
 }
 export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null, freeDecisionsFirst = false, clarification = null }) {
-  const clar = freeDecisionsFirst && clarification ? clarification : null; // the model's own completion of the scene (scene-clarify.js): setting, layout, calm area, the scene elements as ONE consistent list
+  const clar = freeDecisionsFirst && clarification ? clarification : null;
+  const globalClar = Boolean(clar?.idea && clar?.light && clar?.text_reserve); // the GLOBAL completion (scene-clarify.js): idea, light, atmosphere, framing and the text reserve are the model's too // the model's own completion of the scene (scene-clarify.js): setting, layout, calm area, the scene elements as ONE consistent list
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const scene = composeScene({ artDirection: art, productAssetRef }); // validates the art direction as a scene and structures its layers; throws if the art direction is not a valid scene
   // In this mode the director MAY speak of the product's place, light and contact (lighting_intent, relationship...), but a scene ELEMENT may never be, or name, the product or its kind: a second power bank on the wall is a second product.
@@ -108,7 +109,8 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   // 1. IDEA
   const merchant = profile.merchant_display ?? profile.brand_name ?? null;
   w.text(`Premium advertising photograph, ${FORMAT_WORDS[brief.format] ?? 'portrait'}${merchant ? `, for ${merchant}` : ''}. Idea: `);
-  if (ideaFromRationale) { if (typeof art.rationale !== 'string' || !art.rationale.trim()) throw new TypeError('ideaFromRationale needs the art direction rationale'); w.put('art_direction.rationale', stripDot(art.rationale), { kind: 'VERBATIM' }); w.text('. '); }
+  if (globalClar) { w.put('scene_clarification.idea', stripDot(clar.idea), { kind: 'VERBATIM' }); w.text('. '); notTransmitted.push({ field: 'art_direction.rationale', reason: 'superseded by scene_clarification.idea (restated to agree with the final composition)', was: art.rationale }); }
+  else if (ideaFromRationale) { if (typeof art.rationale !== 'string' || !art.rationale.trim()) throw new TypeError('ideaFromRationale needs the art direction rationale'); w.put('art_direction.rationale', stripDot(art.rationale), { kind: 'VERBATIM' }); w.text('. '); }
   else { w.put('concept.central_idea', stripDot(concept.central_idea), { kind: 'VERBATIM' }); w.text('. ');
   if (concept.visual_metaphor) { w.put('concept.visual_metaphor', stripDot(concept.visual_metaphor), { kind: 'VERBATIM' }); w.text('. '); } }
   w.put('art_direction.realism', art.realism === 'EDITORIAL_STYLISED' ? 'An editorial, stylised image.' : 'A photorealistic image, real materials, real optics.', { value: art.realism }); w.text(' ');
@@ -124,14 +126,17 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   w.put('stage.support_surface', kind === 'FLOOR' ? `The product stands on ${SUPPORT_WORDS.FLOOR}, its lowest point at about ${tip}% of the frame height. ` : `The product stands on the flat top of ${SUPPORT_WORDS[kind]}; its straight front edge is at about ${tip + 2}% of the frame height, just in front of the lowest point of the product's base (about ${tip}%), and the plain front face below it stays visible. `, { value: kind });
   const hang = sheet?.measured?.hanging_part_share_of_height;
   if (hang && hang > 0.06) w.text(kind === 'FLOOR' ? 'The product\'s cable hangs down to the floor in front of the product. ' : 'The product\'s cable hangs over that front edge, in front of the plain face. ');
-  w.put('stage.camera.height', `Camera ${HEIGHT_WORDS[stage.camera.height] ?? ''}, ${FRAMING_WORDS[stage.camera.framing] ?? ''}, with the perspective already present in image 1. `.replace(/, ,/g, ','), { value: `${stage.camera.height}/${stage.camera.framing}` });
+  w.put('stage.camera.height', `Camera ${HEIGHT_WORDS[stage.camera.height] ?? ''}, ${FRAMING_WORDS[globalClar ? clar.product_framing : stage.camera.framing] ?? ''}, with the perspective already present in image 1. `.replace(/, ,/g, ','), { value: `${stage.camera.height}/${stage.camera.framing}` });
   w.put('art_direction.product_relationship', `${RELATIONSHIP_WORDS[art.product_relationship] ?? ''}. `.replace(/^\./, ''), { value: art.product_relationship });
   // 3. LIGHT AND DEPTH
   w.text('Light: ');
-  w.put('art_direction.lighting_intent', stripDot(art.lighting_intent), { kind: 'VERBATIM' }); w.text('. ');
+  if (globalClar) { w.put('scene_clarification.light', stripDot(clar.light), { kind: 'VERBATIM' }); notTransmitted.push({ field: 'art_direction.lighting_intent', reason: 'superseded by scene_clarification.light (restated with the final composition)', was: art.lighting_intent }); }
+  else w.put('art_direction.lighting_intent', stripDot(art.lighting_intent), { kind: 'VERBATIM' });
+  w.text('. ');
   const key = stage.key_light;
   w.put('stage.key_light', `The key light comes ${SIDE_WORDS[key.side] ?? 'from the side'}, ${LIGHT_KIND_WORDS[key.kind] ?? 'a soft source'}, ${LEVEL_WORDS[key.intensity] ?? 'medium intensity'}, ${TEMP_WORDS[key.temperature] ?? 'neutral'} in colour${measuredSide && key.side === measuredSide ? ', the same side as the light already on the product in image 1' : ''}. `, { value: `${key.kind}/${key.side}/${key.intensity}/${key.temperature}` });
-  (stage.accent_lights ?? []).forEach((l, i) => w.put(`stage.accent_lights[${i}]`, `An accent: ${LIGHT_KIND_WORDS[l.kind] ?? 'a light'} ${SIDE_WORDS[l.side] ?? 'from the side'}, ${LEVEL_WORDS[l.intensity] ?? 'low intensity'}. `, { value: `${l.kind}/${l.side}/${l.intensity}` }));
+  if (globalClar) (stage.accent_lights ?? []).forEach((l, i) => notTransmitted.push({ field: `stage.accent_lights[${i}]`, reason: `${l.kind}/${l.side}/${l.intensity} is not sent: the model restated the light (scene_clarification.light); a closed accent would describe it a second time` }));
+  else (stage.accent_lights ?? []).forEach((l, i) => w.put(`stage.accent_lights[${i}]`, `An accent: ${LIGHT_KIND_WORDS[l.kind] ?? 'a light'} ${SIDE_WORDS[l.side] ?? 'from the side'}, ${LEVEL_WORDS[l.intensity] ?? 'low intensity'}. `, { value: `${l.kind}/${l.side}/${l.intensity}` }));
   w.text('A soft contact shadow under the product, and a soft shadow of anything that hangs, fall away from the light. ');
   w.put('art_direction.depth_model', `Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}. `, { value: art.depth_model });
   if (clar) {
@@ -141,16 +146,20 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
     const layers = scene.layers.filter((l, i) => i > 0 && l.role === zone && !l.optional);
     layers.forEach((l) => { w.text(`${ZONE_WORDS[zone]}: `); w.put(`art_direction.narrative_elements[${art.narrative_elements.findIndex((e) => e.element === l.content)}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
   }
-  scene.layers.filter((l, i) => i > 0 && l.optional).forEach((l, i) => { w.text('A permitted secondary element: '); w.put(`art_direction.permitted_secondary_elements[${i}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
+  if (globalClar) scene.layers.filter((l, i) => i > 0 && l.optional).forEach((l, i) => notTransmitted.push({ field: `art_direction.permitted_secondary_elements[${i}]`, reason: 'superseded by scene_clarification.elements (the complete list, each element once)', was: l.content }));
+  else scene.layers.filter((l, i) => i > 0 && l.optional).forEach((l, i) => { w.text('A permitted secondary element: '); w.put(`art_direction.permitted_secondary_elements[${i}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
   const propsAreSubstitutes = freeDecisionsFirst && (art.narrative_elements ?? []).length > 0 && (stage.props ?? []).length > 0;
   if (propsAreSubstitutes) {
     const wanted = stage.wanted_but_not_available ?? [];
     (stage.props ?? []).forEach((p, i) => notTransmitted.push({ field: `stage.props[${i}]`, reason: `${p.shape}/${p.material}/${p.placement}/${p.scale} is not sent: the art direction already carries ${art.narrative_elements.length} scene element(s) by zone, so a closed-vocabulary prop would describe the scene a second time${p.shape === 'PLINTH' ? '; a PLINTH is never a second support (the support is stage.support_surface)' : ''}`, stage_reason: p.reason ?? null, ...(wanted.length ? { stage_wanted_but_not_available: wanted } : {}) }));
   } else (stage.props ?? []).forEach((p, i) => w.put(`stage.props[${i}]`, `A ${LEVEL_WORDS[p.scale]?.replace(' intensity', '') ?? 'medium'}-scale ${MATERIAL_WORDS[p.material] ?? ''} ${SHAPE_WORDS[p.shape] ?? 'form'} ${PLACEMENT_WORDS[p.placement] ?? ''}${p.word ? ` carrying the word "${p.word}"` : ''}. `, { value: `${p.shape}/${p.material}/${p.placement}/${p.scale}` }));
-  if (clar) { w.text('Calm area: '); w.put('scene_clarification.calm_area', stripDot(clar.calm_area), { kind: 'VERBATIM' }); w.text('. '); notTransmitted.push({ field: 'art_direction.negative_space_strategy', reason: `superseded by scene_clarification.calm_area (${art.negative_space_strategy} did not say on which side)` }); }
+  if (clar) { w.text('Calm area: '); if (globalClar) w.put('scene_clarification.text_reserve.description', stripDot(clar.text_reserve.description), { kind: 'VERBATIM' }); else w.put('scene_clarification.calm_area', stripDot(clar.calm_area), { kind: 'VERBATIM' }); w.text('. '); notTransmitted.push({ field: 'art_direction.negative_space_strategy', reason: `superseded by scene_clarification.calm_area (${art.negative_space_strategy} did not say on which side)` }); }
   else w.put('art_direction.negative_space_strategy', `${stripDot(SPACE_WORDS[art.negative_space_strategy] ?? '')}. `.replace(/^\. $/, ''), { value: art.negative_space_strategy });
   // 4. MATERIALS AND ATMOSPHERE
-  w.text('Atmosphere: '); w.put('art_direction.atmosphere', stripDot(art.atmosphere), { kind: 'VERBATIM' }); w.text('. Materials: ');
+  w.text('Atmosphere: ');
+  if (globalClar && clar.atmosphere) { w.put('scene_clarification.atmosphere', stripDot(clar.atmosphere), { kind: 'VERBATIM' }); notTransmitted.push({ field: 'art_direction.atmosphere', reason: 'superseded by scene_clarification.atmosphere', was: art.atmosphere }); }
+  else w.put('art_direction.atmosphere', stripDot(art.atmosphere), { kind: 'VERBATIM' });
+  w.text('. Materials: ');
   if (clar?.materials) { w.put('scene_clarification.materials', stripDot(clar.materials), { kind: 'VERBATIM' }); notTransmitted.push({ field: 'art_direction.material_language', reason: 'superseded by scene_clarification.materials: the model restated the materials so that they agree with its other decisions', was: art.material_language }); }
   else w.put('art_direction.material_language', stripDot(art.material_language), { kind: 'VERBATIM' });
   w.text('. ');
@@ -165,7 +174,8 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   // 5. READABILITY (a requirement on the RESULT, no value or hue of background imposed)
   w.text(`${READABILITY_SENTENCE} `);
   // 6. CALM AREA FOR THE TITLE
-  w.put('stage.text_placement', `Keep the ${TEXT_ZONE_WORDS[stage.text_placement] ?? 'upper'} part of the frame calm and uncluttered, for a title added later. `, { value: stage.text_placement });
+  if (globalClar) { const z = clar.text_reserve.zone; w.put('scene_clarification.text_reserve.zone', `Keep the ${TEXT_ZONE_WORDS[z] ?? 'upper'} part of the frame calm and uncluttered, for a title added later. `, { value: z }); notTransmitted.push({ field: 'stage.text_placement', reason: `superseded by scene_clarification.text_reserve.zone (${z}); STAGE had chosen ${stage.text_placement}` }); }
+  else w.put('stage.text_placement', `Keep the ${TEXT_ZONE_WORDS[stage.text_placement] ?? 'upper'} part of the frame calm and uncluttered, for a title added later. `, { value: stage.text_placement });
   // 7. INVARIANTS: only what the owner CONFIRMED is named; what is still pending is never asserted
   const confirmed = (sheet?.invariants?.confirmed ?? []).map((i) => i.item);
   if (invariantsText) w.text(invariantsText); else {
