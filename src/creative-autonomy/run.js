@@ -607,7 +607,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
             request_id: info.request_id ?? null, image_sha256: info.image_sha256 ?? null,
             image_cost_eur: info.image_cost_eur ?? null, source_photo_transmitted: info.source_photo_transmitted ?? null,
             ...(info.product_visible ? { product_visible: info.product_visible } : {}),
-            ...(info.variants ? { chosen_variant: info.chosen_variant, reused_scene: info.reused_scene, variants: info.variants.map((v) => ({ variant: v.variant, pass: v.pass, rejections: v.rejections, warnings: v.warnings })) } : {}) },
+            ...(info.variants ? { chosen_variant: info.chosen_variant, reused_scene: info.reused_scene, variants: info.variants.map((v) => ({ variant: v.variant, pass: v.pass, rejections: v.rejections, warnings: v.warnings, ...(v.support_check ? { support_check: v.support_check } : {}) })) } : {}) },
             value: info };
         });
         report = await step({ step: 'COMPOSE+CHECK', concept_id: cid, round, component: engines.name?.compose ?? 'compose', module: 'scripts/creative-autonomy/compose_stage.py', kind: KIND.LOCAL_ENGINE, provider: PROVIDER_STATE.REAL }, async () => {
@@ -675,7 +675,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           // readability of the product outline on the finished composite (lot B): measured locally, only in PRODUCT_VISIBLE mode; it flags "to check by the owner", it never rejects
           let readability = null;
           if (pvSheet && engines.readability) { try { readability = await engines.readability({ noTitlePath, rgbaPath: join(examDir, 'produit_rgba.png'), examPath: join(examDir, 'examen.json'), box: report.placement.box }); } catch { readability = null; } }
-          review = buildReviewPack({ outDir: join(dir, 'revue'), finalPath: imagePath, noTitlePath, decorPath, plate, box: report.placement.box, canvas: report.placement.canvas, stage, concept, facts: report.text_used, readability });
+          review = buildReviewPack({ outDir: join(dir, 'revue'), finalPath: imagePath, noTitlePath, decorPath, plate, box: report.placement.box, canvas: report.placement.canvas, stage, concept, facts: report.text_used, readability, supportCheck: renderInfo?.variants?.find((v) => v.variant === renderInfo.chosen_variant)?.support_check ?? null });
         }
       } catch (error) { review = { state: 'REVIEW_PACK_NOT_BUILT', reason: String(error.message).slice(0, 160) }; }
       proposals.push({

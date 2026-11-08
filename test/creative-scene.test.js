@@ -1098,3 +1098,37 @@ test('lot B: a decision that depicts a HELD claim of the product sheet stops the
   const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED' });
   assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, 'HELD_CLAIM_DEPICTED', JSON.stringify(r.error)); assert.equal(s.provider.posts.length, 0, 'nothing was sent'); assert.equal(s.budget.snapshot().images, 0);
 });
+
+// ---- SUPPORT CHECK wired into the engine (2026-11-08): the surface the decor DREW must lie under the planned point of the base
+const supportExec = (outcome, extra = {}) => (bin, args, opts) => (String(args[0]).endsWith('support_check.py') ? Promise.resolve({ stdout: `${JSON.stringify({ outcome, reason: outcome === 'INCOMPATIBLE' ? 'BASE_BELOW_THE_FRONT_EDGE' : 'DIAGONAL_EDGE', detail: 'test double', ...extra })}\n`, stderr: '' }) : __run(bin, args, opts));
+const supportScene = async (exec) => {
+  const s = setup({ variants: 2, answer: ['clean', 'clean'], exec, sceneOpts: { productless: true } });
+  const r = await runAutonomous({ input: s.input, ports: s.ports, engines: s.engines, workdir: s.workdir, produce: 'SELECTED', maxRepairCalls: 2 });
+  return { s, r };
+};
+
+test('SUPPORT CHECK: a variant measured SUPPORT_INCOMPATIBLE is refused by the engine BEFORE composition; the run stops with the evidence, nothing is proposed as ready', SLOW, async () => {
+  const { s, r } = await supportScene(supportExec('INCOMPATIBLE', { gap_px: 202 }));
+  assert.equal(r.status, RUN_STATUS.STOPPED_ERROR); assert.equal(r.error.code, SCENE_ERROR.NO_VARIANT_PASSED);
+  const render = r.trace.find((t) => t.step === 'RENDER');
+  assert.ok(render.detail.evidence.variants.every((v) => v.rejections.includes('SUPPORT_INCOMPATIBLE') && v.support_check.gap_px === 202), 'the refusal and its measure are in the evidence');
+  assert.equal(r.trace.some((t) => t.step === 'COMPOSE+CHECK'), false, 'nothing was composed on a refused decor');
+  assert.equal(r.proposals.length, 0); assert.equal(s.provider.posts.length, 1);
+});
+
+test('SUPPORT CHECK: an UNCERTAIN measure keeps the variant but reaches the owner review (json and html), flagged', SLOW, async () => {
+  const { r } = await supportScene(supportExec('UNCERTAIN'));
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER);
+  const p = r.proposals[0];
+  assert.ok(p.scene.variants.some((v) => v.warnings.includes('SUPPORT_UNCERTAIN')));
+  assert.equal(p.review.support_dessine.outcome, 'UNCERTAIN'); assert.equal(p.review.support_dessine.flagged, true);
+  const html = readFileSync(join(dirname(p.image), 'revue', 'revue.html'), 'utf8');
+  assert.match(html, /Appui dessiné par le décor/); assert.match(html, /À vérifier par le propriétaire/);
+});
+
+test('SUPPORT CHECK: a COMPATIBLE measure is shown as compatible, not as a warning', SLOW, async () => {
+  const { r } = await supportScene(supportExec('COMPATIBLE', { reason: 'BASE_ON_THE_EDGE' }));
+  assert.equal(r.status, RUN_STATUS.PROPOSALS_READY_FOR_OWNER);
+  assert.equal(r.proposals[0].review.support_dessine.flagged, false);
+  assert.ok(!r.proposals[0].scene.variants.some((v) => v.warnings.includes('SUPPORT_UNCERTAIN')));
+});

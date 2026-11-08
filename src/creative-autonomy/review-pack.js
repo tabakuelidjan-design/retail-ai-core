@@ -46,6 +46,15 @@ export function readabilityFlag(measure) {
   return { status: flagged ? OWNER_REVIEW_LABEL : 'Contour lisible (signal automatique)', flagged, rejects: false, reasons, sections: measure, action: flagged ? 'Regardez où le contour se fond dans le décor (la section « haut » de la mesure dit si c\'est le sommet) : reprenez STAGE (décor, valeur ou teinte du fond, lumière de bord) ; une lumière ou une couleur de fond peut convenir, ce qui compte est que le produit se détache.' : null };
 }
 
+/** SUPPORT DRAWN BY THE DECOR (support_check.py): COMPATIBLE passes silently, INCOMPATIBLE is shown loudly (a pack should not reach the owner with it: the engine refuses the variant), UNCERTAIN goes to the owner's review. */
+export function supportDrawnFlag(check) {
+  if (!check) return { status: 'Non mesuré', flagged: true, outcome: 'NOT_MEASURED', reasons: ["la surface dessinée sous le point d'appui n'est pas mesurée pour ce rendu"], action: "Regardez à l'œil si le pied du boîtier repose sur le dessus de la surface, pas devant sa face." };
+  const flagged = check.outcome !== 'COMPATIBLE';
+  const status = check.outcome === 'COMPATIBLE' ? 'Appui dessiné compatible (mesure automatique)' : check.outcome === 'INCOMPATIBLE' ? 'APPUI INCOMPATIBLE : le produit serait posé devant la face, pas sur le dessus' : OWNER_REVIEW_LABEL;
+  return { status, flagged, outcome: check.outcome, reason: check.reason, reasons: check.detail ? [check.detail] : [], gap_px: check.gap_px ?? null,
+    action: flagged ? "Regardez le recadrage de l'appui : le bas du boîtier repose-t-il sur le dessus de la surface dessinée ? Sinon, reprenez STAGE (hauteur de la surface) et régénérez le décor." : null };
+}
+
 /** What the owner can DO when the contact with the decor stays ambiguous (one line per missing code, in the order of usefulness). */
 const OWNER_ACTIONS = Object.freeze({
   NO_SUPPORT_EDGE_AT_CONTACT: 'Regardez le recadrage à 300 % : si le pied du boîtier repose visiblement sur un rebord ou un plan, vous pouvez valider l\'appui. Sinon, demandez un nouveau rendu avec un rebord franc à la ligne de contact (étape à reprendre : STAGE, support), ou choisissez une autre variante.',
@@ -70,7 +79,7 @@ export function ownerActionsForContact(contact) {
  * @param {{ outDir: string, finalPath: string, noTitlePath: string, decorPath: string, plate: object, box: number[], canvas: number[], stage: object, concept?: object, facts?: object }} input
  *   plate = the decor's meta (contact_front, body_anchor, bottom_front), box = [x0, y0, w, h] from the compositor report.
  */
-export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, plate, box, canvas, stage, concept = null, facts = null, readability = null }) {
+export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, plate, box, canvas, stage, concept = null, facts = null, readability = null, supportCheck = null }) {
   mkdirSync(outDir, { recursive: true });
   const [bx, by, bw, bh] = box; const boxObj = { x0: bx, y0: by, w: bw, h: bh }; const [W, H] = canvas;
   // the whole body_anchor travels with the point (anchored, drop_px, source): without it a hanging cable would be ignored and a floor contact falsely CONFIRMED
@@ -105,7 +114,7 @@ export function buildReviewPack({ outDir, finalPath, noTitlePath, decorPath, pla
   const pack = {
     kind: 'REVIEW_PACK_C4', automatic_ranking: false, canvas: [W, H],
     pieces: { sans_titre: '1-sans-titre.png', appui_100: crop100 ? '2-appui-100.png' : null, appui_300: crop300 ? '3-appui-300.png' : null, avec_titre: '4-avec-titre.png' },
-    steps: REVIEW_STEPS, ancrage_boitier: anchoring, contact_decor: contactBlock, lisibilite_contour: readabilityFlag(readability), defect_to_step: DEFECT_STEPS,
+    steps: REVIEW_STEPS, ancrage_boitier: anchoring, contact_decor: contactBlock, lisibilite_contour: readabilityFlag(readability), support_dessine: supportDrawnFlag(supportCheck), defect_to_step: DEFECT_STEPS,
     promise: { headline: stage.headline ?? null, facts_lines: facts?.facts_lines ?? null, central_idea: concept?.central_idea ?? null },
     // two SEPARATE manual verdicts, left empty: nothing in the pipeline fills them
     verdicts: { impact_visuel: { jugement: null, par: null, le: null, defauts: [] }, decision_publication: { decision: null, par: null, le: null }, rule: 'jugement manuel ; l\'impact visuel et la décision de publication sont deux décisions séparées' },
@@ -138,6 +147,7 @@ ${a.contact_line_y ? `<p>Ligne de contact : <b>y = ${a.contact_line_y} px</b> ·
 <div class="fact"><span class="badge ${ok ? 'ok' : 'warn'}">${esc(c.label)}</span><h2 style="margin-top:8px">Contact avec le décor</h2><p class="muted">${esc(c.FACT)}</p>
 ${c.support_requested ? `<p>Support demandé : <b>${esc(c.support_requested)}</b> · vérifié dans l'image : <b>${c.verified_in_image ? 'oui' : 'non'}</b></p>` : ''}${(c.missing_fr ?? []).length ? li(c.missing_fr) : ''}<p class="muted">${esc(c.note ?? '')}</p></div></div>
 ${ok ? '' : `<p style="margin-top:12px"><b>Ce que vous pouvez faire :</b></p>${li(c.owner_actions)}`}</section>
+${p.support_dessine ? `<section><h2>Appui dessiné par le décor</h2><p><span class="badge ${p.support_dessine.flagged ? 'warn' : 'ok'}">${esc(p.support_dessine.status)}</span></p>${(p.support_dessine.reasons ?? []).length ? li(p.support_dessine.reasons) : ''}${p.support_dessine.action ? `<p>${esc(p.support_dessine.action)}</p>` : ''}<p class="muted">Mesure automatique sur le décor seul (profils de luminance) ; une mesure incertaine se juge à l'œil.</p></section>` : ''}
 ${p.lisibilite_contour ? `<section><h2>Lisibilité du contour du produit</h2><p><span class="badge ${p.lisibilite_contour.flagged ? 'warn' : 'ok'}">${esc(p.lisibilite_contour.status)}</span></p>${(p.lisibilite_contour.reasons ?? []).length ? li(p.lisibilite_contour.reasons) : ''}${p.lisibilite_contour.action ? `<p>${esc(p.lisibilite_contour.action)}</p>` : ''}<p class="muted">Signal automatique provisoire : il ne rejette jamais, le jugement est le vôtre.</p></section>` : ''}
 <section><h2>${esc(step(0).title)}</h2>${li(step(0).questions)}<div class="row">${img(p.pieces.sans_titre, 'Composite sans titre (produit authentique, décor, ombre ; aucun texte)')}</div></section>
 <section><h2>${esc(step(1).title)}</h2>${li(step(1).questions)}<div class="pair">${img(p.pieces.appui_100, 'Point d\'appui et câble, taille réelle (100 %) ; trait cyan = ligne de contact prévue', 'crop')}${img(p.pieces.appui_300, 'Même zone à 300 % (pixels durs) ; trait cyan = ligne de contact prévue', 'crop')}</div><p class="muted">La lumière et les contours se jugent aussi sur la pièce 1 affichée à 100 %.</p></section>

@@ -147,7 +147,7 @@ def _ink_bbox(report_path):
     return [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())] if len(xs) else None
 
 
-def place_copy(img, plate, exam, rgba, report_path, out_path):
+def place_copy(img, plate, exam, rgba, report_path, out_path, ignore_title=False):
     """A COPY (never the compositor's result) with the product moved so that its base lies on the detected edge, when that stays coherent. Returns the verdict of every coherence check."""
     m = measure(img, plate)
     res = {'measure': m}
@@ -177,7 +177,8 @@ def place_copy(img, plate, exam, rgba, report_path, out_path):
         checks['text_overlaps_product_box'] = False
         checks['title_check'] = 'NOT_MEASURED (no composite to measure the title on)'
     checks['product_height_share_after'] = round(h / H, 3)
-    ok = checks['product_inside_frame'] and checks['edge_horizontal'] and checks['cable_tip_inside_frame'] and not checks['text_overlaps_product_box']
+    # ignore_title: the placement is judged on the SUPPORT first (frame, edge, cable); the conflict with the title is reported and treated afterwards
+    ok = checks['product_inside_frame'] and checks['edge_horizontal'] and checks['cable_tip_inside_frame'] and (ignore_title or not checks['text_overlaps_product_box'])
     res['checks'] = checks
     if not ok:
         failing = [k for k in ('product_inside_frame', 'edge_horizontal', 'cable_tip_inside_frame') if not checks[k]] + (['text_overlaps_product_box'] if checks['text_overlaps_product_box'] else [])
@@ -190,7 +191,6 @@ def place_copy(img, plate, exam, rgba, report_path, out_path):
     base = Image.alpha_composite(base, shadow.filter(ImageFilter.GaussianBlur(9)))
     layer = Image.new('RGBA', base.size, (0, 0, 0, 0)); layer.paste(prod, (x0, y0), prod)
     out = Image.alpha_composite(base, layer).convert('RGB')
-    ImageDraw.Draw(out).line([(0, int(edge)), (W, int(edge))], fill=(0, 230, 120), width=2)
     out.save(out_path)
     return {**res, 'placed': True, 'new_contact': [int(cx), int(new_cy)], 'copy': out_path, 'note': 'a demonstration copy: the product is pasted with its authentic pixels, a plain shadow and no scrim; the real compositor would redo the light, the shadow and the title'}
 
@@ -200,7 +200,8 @@ if __name__ == '__main__':
     if cmd == 'measure':
         print(json.dumps(measure(Image.open(sys.argv[2]), json.load(open(sys.argv[3], encoding='utf-8'))), ensure_ascii=False))
     elif cmd == 'place':
-        rep = sys.argv[7] if len(sys.argv) > 7 else None
-        print(json.dumps(place_copy(Image.open(sys.argv[2]).convert('RGB'), json.load(open(sys.argv[3], encoding='utf-8')), json.load(open(sys.argv[4], encoding='utf-8')), sys.argv[5], rep, sys.argv[6]), ensure_ascii=False))
+        rep = sys.argv[7] if len(sys.argv) > 7 and sys.argv[7] != '--ignore-title' else None
+        ignore_title = '--ignore-title' in sys.argv[7:]
+        print(json.dumps(place_copy(Image.open(sys.argv[2]).convert('RGB'), json.load(open(sys.argv[3], encoding='utf-8')), json.load(open(sys.argv[4], encoding='utf-8')), sys.argv[5], rep, sys.argv[6], ignore_title), ensure_ascii=False))
     else:
         raise SystemExit('measure | place')

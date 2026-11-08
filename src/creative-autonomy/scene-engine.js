@@ -369,10 +369,21 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
           }
         } catch { rep.pass = false; rep.rejections.push('SCENE_NOT_MEASURABLE'); }
       }
+      if (productless && rep.pass && plate.contact_front && plate.box) {
+        // SUPPORT CHECK (2026-11-08): does the surface the decor DREW lie under the planned point of the base? INCOMPATIBLE refuses the variant (the decor stays on disk, nothing is composed on it);
+        // UNCERTAIN keeps it but is carried to the owner's review; a measure that cannot run is UNCERTAIN, never COMPATIBLE.
+        try {
+          const dx = (() => { try { return JSON.parse(readFileSync(`${normPath}.json`, 'utf8')).repositioned_dx_px ?? 0; } catch { return 0; } })();
+          const supportPlatePath = join(dir, `${tag}support_plate_v${i + 1}.json`);
+          writeFileSync(supportPlatePath, JSON.stringify({ canvas: plate.canvas, box: { ...plate.box, x0: plate.box.x0 + dx }, contact_front: [plate.contact_front[0] + dx, plate.contact_front[1]] }));
+          rep.support_check = await py('support_check.py', ['measure', normPath, supportPlatePath]);
+        } catch (error) { rep.support_check = { outcome: 'UNCERTAIN', reason: 'NOT_MEASURED', detail: String(error.message ?? error).slice(0, 160) }; }
+        if (rep.support_check.outcome === 'INCOMPATIBLE') { rep.pass = false; rep.rejections.push('SUPPORT_INCOMPATIBLE'); } else if (rep.support_check.outcome !== 'COMPATIBLE') rep.warnings.push('SUPPORT_UNCERTAIN');
+      }
       reports.push({ variant: i + 1, provider_sha256: providerSha[i], path: normPath, ...rep });
     }
-    const summary = reports.map(({ variant, pass, rejections, warnings, alignment, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone, zone_suitability: zoneSuit, provider_sha256: psha }) => ({
-      variant, pass, rejections, warnings, provider_sha256: psha, ...(zoneSuit ? { zone_suitability: zoneSuit } : {}),
+    const summary = reports.map(({ variant, pass, rejections, warnings, alignment, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone, zone_suitability: zoneSuit, support_check: supportCheck, provider_sha256: psha }) => ({
+      variant, pass, rejections, warnings, provider_sha256: psha, ...(zoneSuit ? { zone_suitability: zoneSuit } : {}), ...(supportCheck ? { support_check: supportCheck } : {}),
       alignment: alignment && { dx: alignment.dx, dy: alignment.dy, scale: alignment.scale, edge_ncc: alignment.edge_ncc }, ghost, duplicate, contact_shadow: shadow, reflection, light, product_level: level, integration_zone: zone,
     }));
     writeFileSync(join(dir, `${tag}scene_variants.json`), JSON.stringify({ request: { ...request, prompt_note: 'the provider prompt is built from this request by qwen-image-edit.js#buildProductEditPrompt' }, plate: { ...plate, sha256: plateSha }, model: result.model, negative_dropped: result.negative_dropped ?? [], request_id: result.request_id, cost_eur: result.cost_eur_estimated, variants: summary }, null, 1));

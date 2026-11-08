@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { supportDrawnFlag } from '../src/creative-autonomy/review-pack.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -42,4 +43,13 @@ test('a diagonal front edge (a perspective) is UNCERTAIN, never a verdict from a
 test('a set without any drawn edge is UNCERTAIN: the measure says it cannot see', { skip: SKIP }, () => {
   const m = measure('flat');
   assert.equal(m.outcome, 'UNCERTAIN'); assert.equal(m.reason, 'NO_USABLE_EDGE');
+});
+
+test('the owner review shows an incompatible or uncertain support, and says nothing alarming for a compatible one', () => {
+  assert.equal(supportDrawnFlag({ outcome: 'COMPATIBLE', reason: 'BASE_ON_THE_EDGE' }).flagged, false);
+  const uncertain = supportDrawnFlag({ outcome: 'UNCERTAIN', reason: 'DIAGONAL_EDGE', detail: 'diagonal' });
+  assert.equal(uncertain.flagged, true); assert.match(uncertain.status, /propriétaire/); assert.ok(uncertain.action);
+  const bad = supportDrawnFlag({ outcome: 'INCOMPATIBLE', reason: 'BASE_BELOW_THE_FRONT_EDGE', gap_px: 202 });
+  assert.equal(bad.flagged, true); assert.match(bad.status, /INCOMPATIBLE/); assert.equal(bad.gap_px, 202);
+  assert.equal(supportDrawnFlag(null).flagged, true, 'a missing measure is never shown as compatible');
 });
