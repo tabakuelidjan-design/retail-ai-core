@@ -6,7 +6,7 @@ import { obj, text, word, list, renderContract, renderRules } from '../creative-
 import { SCENE_ZONE } from '../creative-brain/art-direction.js';
 import { frenchEvidence } from './generator-language.js';
 
-export const CLARIFY_LIMITS = Object.freeze({ setting: 500, structure: 600, materials: 500, calm_area: 300, element: 140, cord_resolution: 300, rationale: 300, max_elements: 4 });
+export const CLARIFY_LIMITS = Object.freeze({ setting: 500, structure: 600, materials: 500, calm_area: 300, element: 140, resolution: 300, rationale: 300, max_elements: 4 });
 export const CLARIFY_MAX_OUTPUT_TOKENS = 1500;
 
 /** What the model answers: free text in English (no digit: relative words only), the elements by zone, the reason of the cord decision. */
@@ -16,7 +16,7 @@ export const SCENE_CLARIFICATION_SPEC = obj({
   materials: text({ max: CLARIFY_LIMITS.materials, geometry: true, fit: true }),
   calm_area: text({ max: CLARIFY_LIMITS.calm_area, geometry: true, fit: true }),
   elements: list(obj({ zone: word(SCENE_ZONE), element: text({ max: CLARIFY_LIMITS.element, geometry: true, forbid: true, fit: true }) }), { min: 0, max: CLARIFY_LIMITS.max_elements }),
-  cord_resolution: text({ max: CLARIFY_LIMITS.cord_resolution, geometry: true, fit: true }),
+  resolution: text({ max: CLARIFY_LIMITS.resolution, geometry: true, fit: true }),
   rationale: text({ max: CLARIFY_LIMITS.rationale, geometry: true, fit: true }),
 });
 
@@ -31,11 +31,11 @@ const uniq = (m) => [...new Set((m ?? []).map((x) => x.toLowerCase()))];
 /** Every plain defect of an answer: [{ field, rule, message }]. `titleZone` is STAGE's text_placement (the calm area must be where the title goes). */
 export function sceneClarificationViolations(c, { titleZone = null } = {}) {
   const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
-  const texts = [['setting', c?.setting], ['structure', c?.structure], ['materials', c?.materials], ['calm_area', c?.calm_area], ['cord_resolution', c?.cord_resolution], ['rationale', c?.rationale], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])];
+  const texts = [['setting', c?.setting], ['structure', c?.structure], ['materials', c?.materials], ['calm_area', c?.calm_area], ['resolution', c?.resolution], ['rationale', c?.rationale], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])];
   for (const [f, t] of texts) if (typeof t === 'string' && frenchEvidence(t).french) add(f, 'NOT_ENGLISH', `${f} is not written in English: these texts go to the image generator as written, write them in English yourself`);
   const cableScene = uniq(`${c?.setting ?? ''} . ${c?.structure ?? ''} . ${c?.materials ?? ''}`.match(CABLE_LIKE));
   if (cableScene.length) add('setting/structure/materials', 'CABLE_LIKE_OBJECT_IN_SCENE', `the setting, structure or materials mention ${cableScene.join(', ')}: the product carries its own cables and the request forbids any extra cable; describe the scene without a cable-like object`);
-  (c?.elements ?? []).forEach((e, i) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); if (w.length) add(`elements[${i}].element`, 'CABLE_LIKE_OBJECT_IN_SCENE', `elements[${i}] is or contains ${w.join(', ')}, which reads as a second cable next to the product's own: decide another element or none, and say so in cord_resolution`); });
+  (c?.elements ?? []).forEach((e, i) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); if (w.length) add(`elements[${i}].element`, 'CABLE_LIKE_OBJECT_IN_SCENE', `elements[${i}] is or contains ${w.join(', ')}, which reads as a second cable next to the product's own: decide another element or none, and say so in resolution`); });
   if (typeof c?.structure === 'string') {
     if (!SCALE_WORDS.test(c.structure)) add('structure', 'STRUCTURE_SCALE_MISSING', 'structure must state its SCALE relative to the product in words (for example "about twice as tall as the product"), no digit');
     if (!COUNT_WORDS.test(c.structure)) add('structure', 'STRUCTURE_COUNT_MISSING', 'structure must state HOW MANY main parts it has (spell the number: "four", "five"), and how they are spaced');
@@ -53,10 +53,10 @@ export function sceneClarificationInstruction({ concept, artDirection, stage, fr
     'WHAT YOU DECIDE (all of it is yours, from the facts below; nothing is decided for you):',
     '- setting: the room and its back plane (a wall, open air, depth), the floor, and the quality of the space behind the product, in the materials of the art direction. Do not describe the product.',
     '- structure: the SCALE of the main structure of the scene relative to the product (in words, for example "about twice as tall as the product"), HOW MANY main parts it has (spell the number) and how they are spaced, and WHERE it stands in the frame relative to the product. Use frame_facts: the product occupies only part of the frame; the rest is the scene.',
-    '- materials: the materials of the scene, restated so that they agree with your other decisions (this REPLACES the art direction\'s material_language: its materials may mention an object you have dropped, such as the cord).',
+    '- materials: the materials of the scene, restated so that they agree with your other decisions (this REPLACES the art direction\'s material_language: its materials may mention an element you have dropped or changed).',
     '- calm_area: where the calm area is and what is in it. It must be where the title goes (stage.text_placement) and must not be crossed by the structure.',
     '- elements: the COMPLETE list of the scene elements by zone (BACKGROUND, MIDGROUND, FOREGROUND; up to four), restated so that the whole scene is consistent. The art direction\'s elements are given for reference: keep, change or drop them. An element never names the product.',
-    '- cord_resolution: the art direction put a length of woven cord in the foreground. The product already carries its own braided cables, and the request forbids any extra cable and any second product (scene_prohibitions), so a cord next to it reads as a second cable. Decide what that foreground becomes: another element that is not cable-like, or nothing. Say what you decided and why.',
+    '- resolution: contradictions_to_resolve lists the elements of the art direction that contradict the request: the product already carries its own cables and the request forbids any extra cable and any second product (scene_prohibitions), so a cable-like element next to the product reads as a second cable. For each one decide what it becomes: another element that is not cable-like, or nothing. Say what you decided and why (an empty list means there is nothing to resolve: say so).',
     'Rules Nordla checks: write in English; no digit anywhere (relative words only; spell numbers); no cable-like object (cable, cord, wire, rope, string, lead, thread) in the scene; the structure states its scale and its count; the calm area is on the side of the title.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
@@ -64,9 +64,14 @@ export function sceneClarificationInstruction({ concept, artDirection, stage, fr
     concept: { central_idea: concept.central_idea, visual_metaphor: concept.visual_metaphor, composition: concept.composition, value_lever: concept.value_lever },
     art_direction: { atmosphere: artDirection.atmosphere, material_language: artDirection.material_language, lighting_intent: artDirection.lighting_intent, depth_model: artDirection.depth_model, negative_space_strategy: artDirection.negative_space_strategy, narrative_elements: artDirection.narrative_elements.map((e) => ({ zone: e.zone, element: e.element })), permitted_secondary_elements: artDirection.permitted_secondary_elements, rationale: artDirection.rationale },
     stage: { camera: stage.camera, key_light: { kind: stage.key_light.kind, side: stage.key_light.side }, text_placement: stage.text_placement, support_surface: stage.support_surface },
-    frame_facts: frameFacts, product_facts: productFacts, scene_prohibitions: sceneProhibitions,
+    contradictions_to_resolve: contradictionsOf(artDirection), frame_facts: frameFacts, product_facts: productFacts, scene_prohibitions: sceneProhibitions,
   });
   return { system, user, max_output_tokens: CLARIFY_MAX_OUTPUT_TOKENS };
+}
+
+/** The elements of the art direction that read as a second cable next to the product's own (lexical detection, no decision): [{ zone, element, words }]. */
+export function contradictionsOf(art) {
+  return (art?.narrative_elements ?? []).flatMap((e) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); return w.length ? [{ zone: e.zone, element: e.element, reads_as: `a second cable (${w.join(', ')})` }] : []; });
 }
 
 /** The facts of the frame the generator will receive, MEASURED from its planned box (shares of the canvas). */

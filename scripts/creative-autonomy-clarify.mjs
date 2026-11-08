@@ -69,7 +69,7 @@ const identity = {
 };
 const planId = `cl-${sha(JSON.stringify(identity)).slice(0, 16)}`;
 const plan = {
-  plan_id: planId, what: 'ONE text call (plus at most one repair) in which Nordla\'s model completes the scene of the chosen concept: setting, scale and layout of the structure, calm area, scene elements, cord resolution. NO image, NO photo is sent.',
+  plan_id: planId, what: 'ONE text call (plus at most one repair) in which Nordla\'s model completes the scene of the chosen concept: setting, scale and layout of the structure, calm area, scene elements, the resolution of the contradictions found. NO image, NO photo is sent.',
   model, scope, region: 'eu-central-1', concept_kept: { concept_id: cid, central_idea: concept.central_idea }, identity,
   money: { ESTIMATE_expected_eur_one_call: one.expected_eur, ESTIMATE_worst_case_eur_with_one_repair: two.worst_case_eur, SPENDGUARD_reserved_one_call_eur: Math.round(reserve * 10000) / 10000, SPENDGUARD_reserved_two_calls_eur: two.spendguard_reserved_eur, CEILING_application_eur: cap, tokens_in_per_call: two.tokens_in / 2 },
   frame_facts: frameFacts, product_facts: productFacts, instruction_chars: inChars,
