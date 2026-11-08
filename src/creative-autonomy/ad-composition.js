@@ -12,14 +12,19 @@ import { headlineProblem } from './stage-contract.js';
 import { PALETTE_ROLES, DECISIONS, paletteVocabulary, ask } from './reference-direction.js';
 
 export const STARTING_POINTS = Object.freeze({ BENEFIT: 'BENEFIT', PRODUCT_NATURE: 'PRODUCT_NATURE', ABSTRACT_INTENTION: 'ABSTRACT_INTENTION' });
+export const RELATIONS = Object.freeze({ FUNCTIONAL: 'FUNCTIONAL', VISUAL: 'VISUAL', EMOTIONAL: 'EMOTIONAL' });
 export const HEADLINE_LINES = Object.freeze({ ONE: 'ONE', TWO: 'TWO', THREE: 'THREE' });
 export const AD_MAX_OUTPUT_TOKENS = 5200;
 const free = (max) => text({ max, fit: true });
 
 /** The advertisement: the scene sections of the global completion + the nature of the product, the intention, the placement and the headline with the room it needs. */
 export const adSpec = (kit, factIds = []) => obj({
+  ideas_considered: list(free(220), { min: 3, max: 3 }),
   starting_point: word(STARTING_POINTS),
+  relation: word(RELATIONS),
   intention: free(400),
+  visible_link: free(400),
+  reason_to_care: free(300),
   supported_by: list(word(Object.fromEntries(factIds.map((i) => [i, i]))), { min: 0, max: 4 }),
   product_nature: free(500),
   ...SCENE_GLOBAL_SPEC.fields,
@@ -36,8 +41,9 @@ export function adInstruction({ kit, objective, productFacts, verifiedFacts, pla
   const spec = adSpec(kit, verifiedFacts.map((f) => f.id));
   const system = [
     'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT). You compose ONE advertisement for it, as ONE decision: the idea, the setting, the light, the place of the product in the frame, and the headline with the room it needs.',
-    'Look at the product itself before anything else: its form and proportions, its colours, its materials and finish, its details and its verified characteristics (product_facts). The setting, the light and the composition must set THESE off, and the product must look as if it belongs to the place.',
-    'You choose where the idea starts (starting_point): BENEFIT (a real, supported benefit of the product), PRODUCT_NATURE (the appearance, form, colours or materials of the product), or ABSTRACT_INTENTION (an abstract scene). No benefit is required. An abstract scene is allowed: say in intention what in the product it answers. Adding accessories of a theme is not an idea.',
+    'Look at the product itself before anything else: its nature (what it is, what it does, the technology it carries), its appearance (form and proportions, colours, materials and finish, details) and its verified characteristics (product_facts). The setting, the light and the composition must set THESE off, and the product must look as if it belongs to the place.',
+    'Your advertisement has ONE visual intention: the universe, the composition and the headline are the same idea seen three ways. It must make the product desirable, give it a clear place and give a reason to look at it or to buy it, for the public it attracts. A beautiful setting is not enough, and neither is a wall, a support and a colour: the viewer must SEE something in the scene that comes from THIS product (its function, its technology, its appearance, its use or the feeling it gives). The relation can be FUNCTIONAL, VISUAL or EMOTIONAL. An abstract scene is allowed when it expresses something real of the product. Adding accessories of a theme is not an idea, and this advertisement has its own proposal: do not fall back on a generic studio.',
+    'First write in ideas_considered three intentions that are genuinely different in kind (not in colour), then choose one and say in intention why. You choose where it starts (starting_point): BENEFIT (a real, supported benefit), PRODUCT_NATURE (what the product is or looks like) or ABSTRACT_INTENTION. No benefit is required. visible_link says what the viewer sees in the scene that comes from the product, and reason_to_care why this gives a reason to be interested in it or to buy it (a promise only if the verified facts support it).',
     'Any promise you express (in the idea, the intention or the headline) must rest on the verified facts: list their ids in supported_by (it may stay empty when you promise nothing). Never invent a capability, a duration, a number of charges or a price.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
     ...renderContract(spec, 'answer'),
@@ -48,7 +54,7 @@ export function adInstruction({ kit, objective, productFacts, verifiedFacts, pla
     'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers. Use only colours of the kit. Beige, cream and sand are never used.',
     'EXPLAIN every decision: product_nature says what you saw in the product and what it asks of the scene; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY. Be concise: every explanatory field at most about 350 characters; an answer that is cut off is refused.',
     'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once.',
-    'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN cables exactly as photographed (say "its integrated cable"); never add a cable, never change how it lies, and never promise charging without cable or wireless: the verified benefit is that it carries its own cables. If you have nothing to resolve, say so in resolution.',
+    'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN parts (its cables, straps, lids) exactly as photographed (say "its integrated cable"); never add one, never change how it lies, and never promise a capability that the verified facts do not give. If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
   const user = JSON.stringify({ objective, brand, product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
