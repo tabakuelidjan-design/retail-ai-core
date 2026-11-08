@@ -72,3 +72,29 @@ test('ARM B: another plan id, another prompt, another prepared run or another fr
   }
 });
 
+// ---- the TEXT preparation of arm B: the request is built from Nordla's decisions on the FIXED frame of arm A; nothing is sent
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createProductVisiblePrepareEngines } from '../src/creative-autonomy/product-visible-preparation.js';
+import { PREPARED_CODE } from '../src/creative-autonomy/decor-preparation.js';
+import { loadMerchantCreativeBrand, resolveBrandProfile } from '../src/creative-autonomy/brand-profile.js';
+import { D3 } from './fixtures/creator-c1/remax-directions.js';
+
+const FXD = new URL('./fixtures/creative-autonomy/', import.meta.url);
+const J = (f) => JSON.parse(readFileSync(new URL(f, FXD), 'utf8'));
+test('ARM B TEXT PREPARATION: decisions + the fixed frame of arm A -> the final request, written, nothing sent; negative prompt is arm A\'s; 38% and 62% come from the frame', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tb-prep-')); const examPath = join(dir, 'examen.json');
+  writeFileSync(examPath, JSON.stringify({ tonal_class: 'CLAIR', luminance: { mean: 0.73 }, lit_side: { lr: 0.104, side: 'LEFT' }, ground_contact: { drop: 0.1655 } }));
+  const eng = createProductVisiblePrepareEngines({ local: { name: {} }, profile: resolveBrandProfile(loadMerchantCreativeBrand('habb')), frameMeta: META,
+    productVisible: { definition: J('product-sheets/remax-fc02.json'), snapshots: { 'shopify-remax-fc02-20261107.json': J('shopify-remax-fc02-20261107.json') } } });
+  assert.equal(eng.productless, false); assert.ok(eng.productVisible?.definition);
+  const e = await eng.render({ stage: D3.stage, concept: D3.concept, artDirection: D3.art, examPath, outPath: join(dir, 'x.png') }).then(() => null, (x) => x);
+  assert.equal(e?.code, PREPARED_CODE);
+  const req = JSON.parse(readFileSync(join(dir, 'decor_request.json'), 'utf8'));
+  assert.equal(req.final_negative_prompt, B0_NEGATIVE); assert.equal(req.negative_sha256, sha256(B0_NEGATIVE)); assert.equal(req.prompt_sha256, sha256(req.final_prompt));
+  assert.match(req.final_prompt, /about 38% of the frame height/); assert.match(req.final_prompt, /about 62%/); assert.equal(req.proof_of_transmission.ok, true);
+  assert.ok(req.proof_of_transmission.checked >= 12); assert.notEqual(req.negative_prompt_of_the_decisions_not_sent, undefined);
+  // and it is a valid arm B request: the plan accepts it
+  assert.match(buildTbPlan({ frameBytes: FRAME, frameMeta: META, prompt: req.final_prompt, preparedSha256: PREPARED, ...H }).plan_id, /^tb-/);
+});

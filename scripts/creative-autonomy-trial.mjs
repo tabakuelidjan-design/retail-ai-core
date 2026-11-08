@@ -17,7 +17,7 @@
 //              qwen3.8-max rate with USD = EUR, so its ledger runs HIGHER than the real cost: it is a safety ledger, not a bill
 //   USAGE      after the run: the tokens Alibaba reports in each response, priced at the qwen3-vl-plus list price. The INVOICE itself is only in the Alibaba
 //              console (Billing), which this script cannot read: it is the one figure to check by hand
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, statSync, existsSync, copyFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir, homedir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -33,6 +33,7 @@ import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { takeLiveCallLock } from '../src/marketing-creative/alibaba/live-call-lock.js';
 import { buildConceptCriticInstruction } from '../src/creative-brain/concept-critic.js';
 import { createSceneEngine, SCENE_PURPOSE, SCENE_DEFAULTS } from '../src/creative-autonomy/scene-engine.js';
+import { createProductVisiblePrepareEngines } from '../src/creative-autonomy/product-visible-preparation.js';
 import { createPrepareEngines, writePrepared, findDecorRequest, createReplayTextPort, createResumeTextPort, guardEditAgainstPrepared, PREPARED_CODE } from '../src/creative-autonomy/decor-preparation.js';
 import { fileURLToPath as toPath } from 'node:url';
 import { assessScopedExternalMediaUse } from '../src/marketing-creative/alibaba/scoped-media-authorization.js';
@@ -60,7 +61,10 @@ if (productVisible && !scene) throw new Error('--product-visible needs --scene')
 const arg = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 // --prepare (with --scene): the TEXT step alone. Nordla decides (concept, art direction, stage), the final request of the decor is BUILT and written, and the run STOPS: nothing is sent to the image model, no photograph leaves the machine.
 const prepare = argv.includes('--prepare');
-if (prepare && (!scene || productVisible)) throw new Error('--prepare needs --scene (productless) and excludes --product-visible');
+// A/B comparison, ARM B: --prepare --product-visible --frame-meta <frame_t1.json> prepares the text of the PRODUCT_VISIBLE request on the FIXED frame of arm A (no plate, nothing sent)
+const frameMetaPath = arg('frame-meta');
+if (prepare && (!scene || (productVisible && !frameMetaPath))) throw new Error('--prepare needs --scene (productless), or --product-visible together with --frame-meta <frame json> (A/B arm B)');
+if (frameMetaPath && !(prepare && productVisible)) throw new Error('--frame-meta only belongs to --prepare --product-visible');
 // --replay <folder of a prepared run>: the render run serves the SAME text answers (no text call) and refuses the image call unless its prompt is the one that was prepared and read.
 const replayDir = arg('replay');
 if (replayDir && (!scene || productVisible)) throw new Error('--replay needs --scene and excludes --product-visible'); // with --prepare: the SAME answers are replayed (no text call) and the request is rebuilt by the current code: a new code fingerprint never buys the same decisions again
@@ -188,7 +192,7 @@ const registryOverride = process.env.NORDLA_ATTEMPT_REGISTRY || null;
 const userHome = (() => { try { return userInfo().homedir || homedir(); } catch { return homedir(); } })();
 const registryDir = resolve(registryOverride || join(userHome, '.nordla', 'attempt-locks'));
 const limits = {
-  ...limits0, ...(prepare ? { prepare_only: true } : {}), ...(RESUME_PLAN ? { resume_from: { archived_calls: RESUME_PLAN.archived_calls, answers_sha256: RESUME_PLAN.digest, restarts_after: RESUME_PLAN.archived_tags.at(-1) ?? null, ...(Number(arg('attempt', 1)) > 1 ? { attempt: Number(arg('attempt', 1)) } : {}) } } : {}), ...(RESUME_ADVICE.length ? { resume_advice_sha256: createHash('sha256').update(JSON.stringify(RESUME_ADVICE)).digest('hex') } : {}), ...(HELD_WORDINGS.length ? { held_wordings: HELD_WORDINGS } : {}), ...(PREPARED ? { replay: { prepared_plan_id: PREPARED.prepared_plan_id, final_prompt_sha256: PREPARED.final_prompt_sha256, negative_sha256: PREPARED.negative_sha256, answers_sha256: PREPARED.answers_sha256, text_calls: PREPARED.text_calls.length } } : {}), code_sha256: CODE.code_sha256,
+  ...limits0, ...(prepare ? { prepare_only: true } : {}), ...(prepare && productVisible ? { ab_arm_b: { frame_meta_sha256: createHash('sha256').update(readFileSync(resolve(frameMetaPath))).digest('hex'), mode: 'PRODUCT_VISIBLE_ON_FIXED_FRAME' } } : {}), ...(RESUME_PLAN ? { resume_from: { archived_calls: RESUME_PLAN.archived_calls, answers_sha256: RESUME_PLAN.digest, restarts_after: RESUME_PLAN.archived_tags.at(-1) ?? null, ...(Number(arg('attempt', 1)) > 1 ? { attempt: Number(arg('attempt', 1)) } : {}) } } : {}), ...(RESUME_ADVICE.length ? { resume_advice_sha256: createHash('sha256').update(JSON.stringify(RESUME_ADVICE)).digest('hex') } : {}), ...(HELD_WORDINGS.length ? { held_wordings: HELD_WORDINGS } : {}), ...(PREPARED ? { replay: { prepared_plan_id: PREPARED.prepared_plan_id, final_prompt_sha256: PREPARED.final_prompt_sha256, negative_sha256: PREPARED.negative_sha256, answers_sha256: PREPARED.answers_sha256, text_calls: PREPARED.text_calls.length } } : {}), code_sha256: CODE.code_sha256,
   attempt_registry: registryOverride ? `OVERRIDE:${createHash('sha256').update(registryDir).digest('hex').slice(0, 16)}` : 'DEFAULT_USER_HOME',
   runtime_injections: runtimeInjections(), // --import / --require / NODE_OPTIONS: none in a real run
 };
@@ -386,7 +390,10 @@ const ports0 = (ideation || prepare)
   : connectProviders({ env, journal, budget, sourcePhotoBytes: photoBytes, trialAuthorized: true, maxTextCalls: limits.max_text_calls_per_product, maxVisionCalls: limits.max_vision_calls_per_product });
 const ports = RESUME_PLAN ? { ...ports0, text: createResumeTextPort(join(resolve(resumeDir), productKey), ports0.text).text } : PREPARED ? { ...ports0, text: createReplayTextPort(resolve(replayDir)).text, state: { ...(ports0.state ?? {}), text: 'TEST_DOUBLE' } } : ports0; // REPLAY: archived REAL answers served by a port (labelled TEST_DOUBLE in the trace: no provider is called for text)
 const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TRIAL_LIMITS.render.samples });
-const engines = prepare
+const PV_SNAPSHOTS = () => Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/${f}`, import.meta.url), 'utf8'))]));
+const engines = prepare && productVisible
+  ? createProductVisiblePrepareEngines({ local, profile: HABB, frameMeta: JSON.parse(readFileSync(resolve(frameMetaPath), 'utf8')), productVisible: { definition: JSON.parse(readFileSync(new URL(`../test/fixtures/creative-autonomy/product-sheets/${productKey}.json`, import.meta.url), 'utf8')), snapshots: PV_SNAPSHOTS() } })
+  : prepare
   ? createPrepareEngines({ local, profile: HABB, variants: SCENE_TRIAL.image.variants, python: defaultPython(env), scriptsDir: toPath(new URL('./creative-autonomy', import.meta.url)) })
   : scene
   ? createSceneEngine({ baseEngines: local, config: imageCfg, authorization: sceneMediaRecord().record, photoSha256: photoSha, budget, journal, outputStore: new FileOutputStore(join(outDir, 'provider-outputs')), profile: HABB, variants: SCENE_IMAGE.variants, maxImageCalls: SCENE_IMAGE.calls, ...(PREPARED ? { edit: guardEditAgainstPrepared(realEditProductImage, PREPARED) } : {}), productless: SCENE_IMAGE.productless === true,
@@ -421,6 +428,7 @@ if (prepare) {
   if (r.error?.code !== PREPARED_CODE) { console.error(JSON.stringify({ prepare_failed: { status: r.status, error: r.error ?? null, stopped_at: r.stopped_at ?? null } }, null, 1)); process.exit(4); }
   const workdir = join(outDir, productKey);
   const record = writePrepared({ brainCallsDir: join(workdir, 'brain-calls'), decorRequestPath: findDecorRequest(workdir), outDir, preparedPlanId: planId, product: productKey });
+  if (productVisible) copyFileSync(findDecorRequest(workdir), join(outDir, 'b_request.json')); // A/B arm B: the executor reads prepared.json + b_request.json
   console.log(JSON.stringify({ prepared: { folder: outDir, prepared_json: join(outDir, 'prepared.json'), decor_request: join(workdir, 'decor_request.json'), final_prompt_sha256: record.final_prompt_sha256, text_calls: record.text_calls.length, nothing_sent_to_the_image_model: true } }, null, 1));
   process.exit(0);
 }
