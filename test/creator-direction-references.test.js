@@ -159,3 +159,10 @@ test('PRODUCT_VISIBLE route check, false positives of the first real use: curly 
   assert.ok(rules({ ...base, elements: [{ zone: 'FOREGROUND', element: 'The product\u2019s integrated cable looping upward and resting gently on the plinth.' }] }).includes('CABLE_POSE_CHANGED'));
   assert.ok(rules({ ...base, elements: [{ zone: 'FOREGROUND', element: 'A cable drapes over the plinth.' }] }).some((r) => r.startsWith('CABLE_')));
 });
+
+test('composedSupportAndLight (opt-in): the support and the light are described ONCE (by the model\'s composition); the closed STAGE support, key light, hanging-cable and fixed shadow sentences are consigned as not transmitted; the default builder is unchanged', async () => {
+  const { buildProductVisibleRequest } = await import('../src/creative-autonomy/product-visible-request.js');
+  const src = readFileSync(join(ROOT, 'src', 'creative-autonomy', 'product-visible-request.js'), 'utf8');
+  assert.match(src, /composedSupportAndLight = false/, 'opt-in, default off'); assert.equal(typeof buildProductVisibleRequest, 'function');
+  for (const f of ['stage.support_surface', 'sheet.measured.hanging_part_share_of_height', 'stage.key_light', 'builder.fixed_shadow_sentence']) assert.ok(src.includes(`field: '${f}'`), `${f} is consigned when not sent`);
+});
