@@ -1,0 +1,42 @@
+// PRODUCT_VISIBLE route (the generator SEES the real product, which is restored afterwards): what a composition may say about the product that is in the picture, and what stays a defect.
+// ACCEPTED: an element that refers to the product by what it does to the scene (a plinth that carries it, a shadow it casts) and a description of the product's OWN cable as it is photographed (it is protected merchant pixels).
+// FLAGGED: a substitute for the product or a second one; a cable that is not the product's own or an added one; a change of how the cable lies; a promise of charging without cable or wireless (a fact the product sheet
+// does not give); a title to draw (an inscription or a typeface in the reserve: the title is added later, the reserve describes a zone). Digits and units stay refused by the contract itself.
+// Lexical and conservative like every detection of Nordla: it flags, it never writes a decision. Reuses the substitute lexicon (without the bare word "product") and the cable vocabulary of the scene checks.
+import { substituteWordsIn } from '../creative-brain/substitutes.js';
+
+const CABLE_WORDS = /(?<![\p{L}])(cables?|cords?|wires?|ropes?|strings?|leads?|threads?|yarns?|strands?|cordons?|c[âa]bles?|fils?)(?![\p{L}])/iu;
+const OWN = /(?<![\p{L}])(its|his|her|the product'?s|integrated|built-in|built in|attached|own|existing|photographed|visible|hanging|pendant|the cable of)(?![\p{L}])/iu;
+const ADDED_CABLE = /(?<![\p{L}])(second|another|extra|additional|spare|separate|loose|new|added|other|further)\s+(\p{L}+\s+){0,2}(cables?|cords?|wires?|leads?|c[âa]bles?)(?![\p{L}])/iu;
+const ADDED_PRODUCT = /(?<![\p{L}])(second|another|extra|additional|spare|duplicate|other|further|added)\s+(\p{L}+\s+){0,2}(products?|power ?banks?|batter(?:y|ies)|chargers?|devices?)(?![\p{L}])/iu;
+// the cable's LAY is changed by an action on it (draped, coiled, laid, placed, trailing, leaving the frame...); "looped" or "hanging" describe what the photograph already shows and are accepted
+const POSE_CHANGE = /(?<![\p{L}])(drap\p{L}*|coil\p{L}*|wrap\p{L}*|wound|laid|lays?|laying|plac\p{L}*|arrang\p{L}*|tuck\p{L}*|tangl\p{L}*|trail\p{L}*|spill\p{L}*|sprawl\p{L}*|knot\p{L}*|tied|stretch\p{L}*\s+across|resting on|lying|curled (?:on|around)|out of (?:the )?frame|off (?:the )?frame|leaving the frame|descending out)(?![\p{L}])/iu;
+const WIRELESS = /(wireless|cordless|cable-?free|cableless|without\s+(?:a\s+|any\s+)?c[âa]bles?|no\s+c[âa]bles?|sans\s+(?:fil|c[âa]ble))/i;
+const TITLE_TO_DRAW = /["“”«»]|(?<![\p{L}])'[^']{2,}'(?![\p{L}])|(sans-serif|serif|typeface|typography|font|lettering)/iu; // "a title" or "a bold title" in the reserve sizes a zone and is accepted; a quoted text or a typeface is an inscription
+
+const clauses = (t) => String(t ?? '').split(/[.;:!?]|\s[—–-]\s|—|–/).map((s) => s.trim()).filter(Boolean);
+
+/** The transmitted (generator-facing) texts of a composition: [[field, text]]. */
+export const transmittedTexts = (c) => [['idea', c?.idea], ['setting', c?.setting], ['atmosphere', c?.atmosphere], ['materials', c?.materials], ['light', c?.light], ['structure', c?.structure], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])]
+  .filter(([, t]) => typeof t === 'string');
+
+export function visibleSceneViolations(c) {
+  const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
+  (c?.elements ?? []).forEach((e, i) => {
+    const words = substituteWordsIn(e?.element).filter((w) => w !== 'product');
+    if (words.length) add(`elements[${i}].element`, 'ELEMENT_SUBSTITUTES_THE_PRODUCT', `elements[${i}] holds ${words.join(', ')}: a scene element never names the product's kind or stands in for it (it may say what the product rests on or the shadow it casts)`);
+  });
+  for (const [field, t] of transmittedTexts(c)) {
+    if (ADDED_PRODUCT.test(t)) add(field, 'ADDED_PRODUCT', `${field} adds a second product: the request has one product, the real one`);
+    for (const cl of clauses(t)) {
+      if (!CABLE_WORDS.test(cl) || WIRELESS.test(cl)) continue; // a wireless / cable-free promise is flagged once, below
+      if (ADDED_CABLE.test(cl)) add(field, 'CABLE_ADDED', `${field} adds a cable (${cl.slice(0, 80)}): the product carries its own, and no cable may be added`);
+      else if (!OWN.test(cl)) add(field, 'CABLE_NOT_THE_PRODUCTS_OWN', `${field} speaks of a cable that is not marked as the product's own (${cl.slice(0, 80)}): say "its integrated cable" as photographed, or leave it out`);
+      if (POSE_CHANGE.test(cl)) add(field, 'CABLE_POSE_CHANGED', `${field} changes how the product's cable lies (${cl.slice(0, 80)}): the cable stays as photographed; describe it only as it is, never arranged, draped, coiled, laid or leaving the frame`);
+    }
+    if (field === 'text_reserve.description' ? TITLE_TO_DRAW.test(t) : /(sans-serif|serif|typeface|font|lettering)/i.test(t)) add(field, 'TITLE_TO_DRAW', `${field} describes an inscription (a quoted text or a typeface): the reserve describes a ZONE; the title is added later and never drawn`);
+  }
+  // a promise the product sheet does not give, anywhere in the composition (also in the reading of the product)
+  for (const [field, t] of [...transmittedTexts(c), ['product_reading', c?.product_reading]]) if (typeof t === 'string' && WIRELESS.test(t)) add(field, 'WIRELESS_PROMISE', `${field} promises charging without cable or wireless (${(t.match(WIRELESS) ?? [''])[0]}): the product charges with its own integrated cables, which is the verified benefit; no such promise`);
+  return out;
+}

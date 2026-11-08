@@ -130,3 +130,20 @@ test('FAMILY mode: a family is a STARTING POINT (no reference image, no reading)
   assert.ok(compositionViolations({ ...FC, family_used: { ...FC.family_used, family_id: 'X' } }, { placementOptions: OPTIONS, familyId: 'LUMINEUSE' }).some((v) => v.rule === 'UNKNOWN_FAMILY'));
   assert.ok(Object.keys(JSON.parse(readFileSync(join(ROOT, 'config', 'creator', 'style-families.json'), 'utf8')).families).includes('COLOREE'));
 });
+
+test('PRODUCT_VISIBLE route check: a plinth that carries the product and the description of its own cable are accepted; an added cable, a changed lay, a wireless promise, a title to draw and a second product are flagged', async () => {
+  const { visibleSceneViolations } = await import('../src/creative-autonomy/visible-scene-check.js');
+  const base = { idea: 'A bright studio where the power bank stands on a plinth.', setting: 'A seamless cool-white studio.', atmosphere: 'Quiet and precise.', materials: 'Matte plaster.', light: 'Bright light from the left.', structure: 'A low plinth.', resolution: 'Nothing to resolve.', text_reserve: { zone: 'TOP_RIGHT', description: 'A compact corner at the top right, large enough for a bold title.' }, elements: [{ zone: 'MIDGROUND', element: 'A low matte plinth, slightly wider than the product, that carries it.' }], product_reading: 'A compact power bank with its own integrated cable.' };
+  const withEl = (el) => ({ ...base, elements: [...base.elements, { zone: 'FOREGROUND', element: el }] });
+  const rules = (c) => visibleSceneViolations(c).map((v) => v.rule);
+  assert.deepEqual(rules(base), [], 'a plinth that carries the product, and "a bold title" sizing the reserve, are accepted');
+  assert.deepEqual(rules(withEl('The product\'s own integrated cable hanging below its body, as photographed.')), []);
+  assert.ok(rules(withEl('A second cable lying beside the plinth.')).includes('CABLE_ADDED'));
+  assert.ok(rules(withEl('The product\'s own cable draped over the plinth edge and coiled on the floor.')).includes('CABLE_POSE_CHANGED'));
+  assert.ok(rules({ ...base, atmosphere: 'Built on the promise of cable-free charging.' }).includes('WIRELESS_PROMISE'));
+  assert.ok(rules({ ...base, product_reading: 'It offers wireless charging.' }).includes('WIRELESS_PROMISE'));
+  assert.ok(rules({ ...base, text_reserve: { zone: 'TOP_RIGHT', description: "A corner for the title 'Fast power' in clean sans-serif." } }).includes('TITLE_TO_DRAW'));
+  assert.ok(rules(withEl('A second power bank leaning on the plinth.')).includes('ADDED_PRODUCT'));
+  assert.ok(rules(withEl('A phone resting on the plinth.')).includes('ELEMENT_SUBSTITUTES_THE_PRODUCT'), 'a real substitute of the lexicon stays refused');
+  assert.ok(rules(withEl('A loose charging cable on the floor.')).some((r) => r.startsWith('CABLE_')), 'a cable that is not marked as the product\'s own is flagged');
+});

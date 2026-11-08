@@ -9,6 +9,8 @@ import { askAndNormalize } from '../creative-brain/model-port.js';
 import { validateSpec } from '../creative-brain/contract.js';
 import { BrainError } from '../creative-brain/validation.js';
 import { SCENE_GLOBAL_SPEC, sceneGlobalViolations, GLOBAL_LIMITS } from './scene-clarify.js';
+import { visibleSceneViolations } from './visible-scene-check.js';
+import { SCENE_ZONE } from '../creative-brain/art-direction.js';
 import { assertElementsDoNotNameProduct } from './product-visible-request.js';
 import { collectArtDirectionGuard } from './brand-guard.js';
 
@@ -33,6 +35,8 @@ export const REFERENCE_READING_SPEC = obj({
 /** The composition: the scene sections of the global completion (idea, product position and scale, structure, setting, materials, atmosphere, light, text reserve, elements, resolution) + the provenance of every decision. */
 export const compositionSpec = (kit, { family = null } = {}) => obj({
   ...SCENE_GLOBAL_SPEC.fields,
+  // PRODUCT_VISIBLE route: the generic substitute lexicon would refuse the bare word "product" (a plinth that carries it); visible-scene-check.js flags what really is a substitute, a second product or an added cable
+  elements: list(obj({ zone: word(SCENE_ZONE), element: text({ max: GLOBAL_LIMITS.element, geometry: true, fit: true }) }), { min: 0, max: GLOBAL_LIMITS.max_elements }),
   product_reading: free(400),
   ...(family
     ? { family_used: obj({ family_id: text({ max: 40 }), kept: free(400), departed: free(400), why_not_the_same_scene_for_another_product: free(300) }) }
@@ -86,7 +90,8 @@ export function compositionInstruction({ kit, reading, referencesShown, productI
     'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers, and justify the choice. Use only colours of the kit. Beige, cream and sand are never used.',
     'EXPLAIN every decision: product_reading says what this product is (form, finish, colour, scale, character) and what that asks of the scene; ' + (family ? 'family_used says which family you started from (its family_id), what you kept, in what you departed, and what in this scene would not suit another product' : 'reference_used says which reference you drew from, what you borrowed, what you adapted to this product, what you rejected') + '; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY.',
     'Be concise: every explanatory field at most about 350 characters; an answer that is cut off is refused.',
-    'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once. A scene element never names the product. No cable-like object in the scene: the product carries its own, and the request forbids an extra cable and a second product (scene_prohibitions). If you have nothing to resolve, say so in resolution.',
+    'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once.',
+    'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN cable exactly as photographed (say "its integrated cable"); never add a cable, never change how it lies (no arranging, draping, coiling or leaving the frame), and never promise charging without cable or wireless: the verified benefit is that it carries its own cables. The text_reserve describes a ZONE only, never a title to draw (no quoted text, no typeface). If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
   const user = JSON.stringify({ objective, ...(family ? { family: { family_id: family.id, ...family.principles } } : { reading, references_shown: referencesShown.map((r) => ({ ref_id: r.ref_id, owner_note: r.owner_note })) }), palette_kit: kit, placement_options: placementOptions, product_facts: productFacts, scene_prohibitions: sceneProhibitions });
@@ -102,7 +107,7 @@ export function readingViolations(reading, { references }) {
 }
 
 export function compositionViolations(c, { placementOptions, shownIds = [], facts = null, profile = null, sheet = null, familyId = null }) {
-  const out = sceneGlobalViolations(c, { placementOptions, structureRules: false });
+  const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false }), ...visibleSceneViolations(c)];
   if (familyId) { if (c?.family_used?.family_id !== familyId) out.push({ field: 'family_used.family_id', rule: 'UNKNOWN_FAMILY', message: `family_used.family_id must be ${familyId}` }); }
   else if (!shownIds.includes(c?.reference_used?.ref_id)) out.push({ field: 'reference_used.ref_id', rule: 'UNKNOWN_REFERENCE', message: `reference_used.ref_id must be one of the references shown (${shownIds.join(', ')})` });
   const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });

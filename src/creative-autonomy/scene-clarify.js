@@ -129,13 +129,13 @@ export const SCENE_GLOBAL_SPEC = obj({
 
 /** Violations of a global answer. The generic checks of the first clarification (English, cable-like objects in the SCENE texts, scale and count of the structure, the reserve described on the side of its own zone)
  *  plus one geometric fact: the chosen position and scale must fit in the frame (placementOptions.options[].fits_in_frame). */
-export function sceneGlobalViolations(c, { placementOptions = null, structureRules = true } = {}) {
+export function sceneGlobalViolations(c, { placementOptions = null, structureRules = true, cableRule = true } = {}) { // cableRule false = the PRODUCT_VISIBLE route (visible-scene-check.js tells the product's own cable from an added one)
   const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
   const texts = [['idea', c?.idea], ['atmosphere', c?.atmosphere], ['light', c?.light], ['setting', c?.setting], ['structure', c?.structure], ['materials', c?.materials], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])];
   for (const [f, t] of texts) if (typeof t === 'string' && frenchEvidence(t).french) add(f, 'NOT_ENGLISH', `${f} is not written in English: these texts go to the image generator as written, write them in English yourself`);
   const sceneTexts = `${c?.setting ?? ''} . ${c?.structure ?? ''} . ${c?.materials ?? ''} . ${c?.light ?? ''} . ${c?.atmosphere ?? ''}`;
-  const cable = uniq(sceneTexts.match(CABLE_LIKE)); if (cable.length) add('setting/structure/materials/light/atmosphere', 'CABLE_LIKE_OBJECT_IN_SCENE', `the scene texts mention ${cable.join(', ')}: the product carries its own cables and the request forbids any extra cable; describe the scene without a cable-like object`);
-  (c?.elements ?? []).forEach((e, i) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); if (w.length) add(`elements[${i}].element`, 'CABLE_LIKE_OBJECT_IN_SCENE', `elements[${i}] is or contains ${w.join(', ')}, which reads as a second cable next to the product's own: decide another element or none, and say so in resolution`); });
+  const cable = cableRule ? uniq(sceneTexts.match(CABLE_LIKE)) : []; if (cable.length) add('setting/structure/materials/light/atmosphere', 'CABLE_LIKE_OBJECT_IN_SCENE', `the scene texts mention ${cable.join(', ')}: the product carries its own cables and the request forbids any extra cable; describe the scene without a cable-like object`);
+  if (cableRule) (c?.elements ?? []).forEach((e, i) => { const w = uniq(String(e?.element ?? '').match(CABLE_LIKE_IN_ELEMENTS)); if (w.length) add(`elements[${i}].element`, 'CABLE_LIKE_OBJECT_IN_SCENE', `elements[${i}] is or contains ${w.join(', ')}, which reads as a second cable next to the product's own: decide another element or none, and say so in resolution`); });
   if (structureRules && typeof c?.structure === 'string') {
     if (!SCALE_WORDS.test(c.structure)) add('structure', 'STRUCTURE_SCALE_MISSING', 'structure must state its SCALE relative to the product in words (for example "about twice as tall as the product"), no digit');
     if (!COUNT_WORDS.test(c.structure)) add('structure', 'STRUCTURE_COUNT_MISSING', 'structure must state HOW MANY main parts it has (spell the number), and how they are spaced');
