@@ -1,6 +1,8 @@
 // "Qwen full power" T1: the EXECUTOR (command line).
 //   node scripts/creative-autonomy-t1-run.mjs --simulate --frame F --meta M --cutout C --exam E --authorized-plan <id> --simulated-output <png> --out <dir>      (NO network, NO key, NO cost)
 //   node scripts/creative-autonomy-t1-run.mjs --execute  --frame F --meta M --cutout C --exam E --authorized-plan <id> --authorization <json> --out <dir>      (REAL: refused unless every gate passes)
+//   ARM B of the A/B comparison (same call, same frame, same parameters, same negative, same restoration; ONLY the direction differs): add  --arm B --prepared <prepared.json> --request <b_request.json>
+//   (b_request.json = decor_request.json of the text preparation; the plan id then starts with tb-).
 // Gates for --execute, all checked BEFORE the one-attempt lock and before any byte leaves:
 //   1 the plan id recomputed from the real files equals --authorized-plan AND NORDLA_TRIAL_AUTHORIZATION (the owner's authorisation names this exact plan);
 //   2 NORDLA_PHOTO_RIGHTS=OWNER_CONFIRMED;  3 the media authorisation is ACTIVE (not a draft), names THIS frame's SHA-256, the Frankfurt lane and IMAGE_EDIT;
@@ -15,6 +17,8 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runT1, T1_FRAME_ASSET_REF } from '../src/creative-autonomy/full-power-tower-run.js';
 import { T1 } from '../src/creative-autonomy/full-power-tower.js';
+import { runTb } from '../src/creative-autonomy/full-power-tower-b-run.js';
+import { buildTbPlan } from '../src/creative-autonomy/full-power-tower-b.js';
 import { loadAlibabaCreativeConfig } from '../src/marketing-creative/alibaba/config.js';
 import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { FileOutputStore, MemoryOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
@@ -33,11 +37,24 @@ const refuse = (code, detail = {}) => { console.error(JSON.stringify({ refused: 
 const simulate = flag('simulate'); const execute = flag('execute');
 if (simulate === execute) refuse('CHOOSE_EXACTLY_ONE_MODE', { usage: '--simulate or --execute' });
 const need = (k) => arg(k) ?? refuse('MISSING_ARGUMENT', { argument: `--${k}` });
+const ARM = arg('arm') ?? 'A'; if (!['A', 'B'].includes(ARM)) refuse('ARM_MUST_BE_A_OR_B');
 const framePath = need('frame'); const metaPath = need('meta'); const cutoutPath = need('cutout'); const examPath = need('exam'); const outDir = resolve(need('out')); const authorizedPlanId = need('authorized-plan');
 if (outDir === REPO || outDir.startsWith(REPO + sep)) refuse('OUTPUT_FOLDER_INSIDE_THE_REPOSITORY');
 const frameBytes = readFileSync(framePath); const frameMeta = JSON.parse(readFileSync(metaPath, 'utf8'));
 if (frameMeta.product_cutout_sha256 !== fileSha(cutoutPath)) refuse('CUTOUT_DOES_NOT_MATCH_THE_FRAME', { frame_says: frameMeta.product_cutout_sha256, cutout_is: fileSha(cutoutPath) });
 const hashes = { builderSha256: fileSha(join(REPO, 'src/creative-autonomy/full-power-tower.js')), adapterSha256: fileSha(join(REPO, 'src/marketing-creative/alibaba/qwen-image-edit.js')), runnerSha256: fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-run.js')) };
+// ARM B: the builder id binds BOTH builders (arm A's and arm B's), the runner id both runners; the plan also binds the bytes of prepared.json (the text run that produced the direction) and the prepared prompt itself
+let tbInput = null;
+if (ARM === 'B') {
+  const preparedPath = need('prepared'); const requestPath = need('request');
+  const preparedBytes = readFileSync(preparedPath); const req = JSON.parse(readFileSync(requestPath, 'utf8'));
+  if (typeof req.final_prompt !== 'string') refuse('REQUEST_FILE_HAS_NO_FINAL_PROMPT');
+  const prepared = JSON.parse(preparedBytes.toString('utf8'));
+  if (prepared.final_prompt_sha256 !== sha(req.final_prompt)) refuse('PREPARED_AND_REQUEST_DISAGREE', { prepared: prepared.final_prompt_sha256, request: sha(req.final_prompt) });
+  tbInput = { prompt: req.final_prompt, preparedSha256: sha(preparedBytes) };
+  hashes.tbBuilderSha256 = fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-b.js'));
+  hashes.runnerSha256 = sha(`${hashes.runnerSha256}:${fileSha(join(REPO, 'src/creative-autonomy/full-power-tower-b-run.js'))}`);
+}
 mkdirSync(outDir, { recursive: true });
 const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
@@ -66,10 +83,10 @@ if (simulate) {
   outputStore = new FileOutputStore(join(outDir, 'provider-outputs')); fetchImpl = globalThis.fetch; journal = new JsonlCallJournal(join(outDir, `${authorizedPlanId}.calls.jsonl`));
 }
 
-const common = { frameBytes, frameMeta, authorizedPlanId, ...hashes, config, authorization, journal, outputStore, fetchImpl };
+const common = { frameBytes, frameMeta, authorizedPlanId, ...hashes, ...(tbInput ?? {}), config, authorization, journal, outputStore, fetchImpl };
 // gate 1 for BOTH modes, BEFORE the probe and the lock: the recomputed plan id must be the authorised one
 const { buildT1Plan } = await import('../src/creative-autonomy/full-power-tower.js');
-const recomputed = buildT1Plan({ frameBytes, frameMeta, ...hashes }).plan_id;
+const recomputed = ARM === 'B' ? buildTbPlan({ frameBytes, frameMeta, ...hashes, ...tbInput }).plan_id : buildT1Plan({ frameBytes, frameMeta, ...hashes }).plan_id;
 if (recomputed !== authorizedPlanId) refuse('PLAN_ID_MISMATCH', { recomputed, authorised: authorizedPlanId, sent: 'nothing' });
 
 if (execute) {
@@ -79,8 +96,8 @@ if (execute) {
   try { await takeLiveCallLock(join(userHome, '.nordla', 'attempt-locks', `${authorizedPlanId}.lock`)); } catch (e) { refuse(e.code ?? 'LOCK_FAILED', { detail: 'a live attempt of this plan already exists on this machine' }); }
 }
 
-const out = await runT1(common);
-const report = { mode: simulate ? 'SIMULATION (nothing left the machine)' : 'REAL', plan_id: out.plan.plan_id, money: { cost_eur_estimated: out.result.cost_eur_estimated, basis: out.result.cost_basis, max_authorised: out.plan.money.MAX_authorised_eur_ledger_basis, ceiling: out.plan.money.CEILING_application_eur }, request_id: out.result.request_id, usage: out.result.usage, variants: [] };
+const out = ARM === 'B' ? await runTb(common) : await runT1(common);
+const report = { arm: ARM, mode: simulate ? 'SIMULATION (nothing left the machine)' : 'REAL', plan_id: out.plan.plan_id, money: { cost_eur_estimated: out.result.cost_eur_estimated, basis: out.result.cost_basis, max_authorised: out.plan.money.MAX_authorised_eur_ledger_basis, ceiling: out.plan.money.CEILING_application_eur }, request_id: out.result.request_id, usage: out.result.usage, variants: [] };
 if (simulate) {
   const post = fetchImpl.sent.find((c) => c.method === 'POST'); const body = JSON.parse(post.body); const content = body.input.messages[0].content;
   report.what_would_have_been_sent = { host: new URL(post.url).host, model: body.model, parameters: body.parameters, image_is_the_frame_byte_for_byte: content[0].image === `data:image/png;base64,${frameBytes.toString('base64')}`, text_is_the_planned_prompt: content[1].text === out.plan.request.prompt, provider_calls: fetchImpl.sent.filter((c) => c.method === 'POST').length };
@@ -90,5 +107,5 @@ out.outputs.forEach((bytes, i) => {
   const r = execFileSync(PY, [join(HERE, 'creative-autonomy', 'restore_pair.py'), rawPath, metaPath, cutoutPath, examPath, outDir, tag], { encoding: 'utf8' });
   report.variants.push({ tag, raw_sha256: sha(bytes), restore: JSON.parse(r.trim().split('\n').pop()) });
 });
-writeFileSync(join(outDir, `t1_report_${simulate ? 'SIMULATION' : 'REAL'}.json`), JSON.stringify(report, null, 1));
+writeFileSync(join(outDir, `t1_report_arm${ARM}_${simulate ? 'SIMULATION' : 'REAL'}.json`), JSON.stringify(report, null, 1));
 console.log(JSON.stringify(report, null, 1));
