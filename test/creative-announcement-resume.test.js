@@ -48,7 +48,10 @@ test('a run that stopped is resumed where it stopped: the completed chains are s
   assert.equal(await port.text({ system: 'CHANGED', user: 'U1' }).catch((e) => e.code), REPLAY_DIVERGED, 'an instruction that changed is never answered with an old answer');
   assert.equal((await port.text({ system: 'S-frame-repair', user: 'U1' })).cost_eur, 0);
   for (const [s, u] of [['S-ideate', 'U2'], ['S-ideate-repair', 'U2'], ['S-select', 'U3']]) await port.text({ system: s, user: u });
-  assert.equal((await port.text({ system: 'S-art', user: 'U4' })).text, 'LIVE', 'the failed step goes live');
-  assert.deepEqual(port.counts(), { served: 5, live: 1 }); assert.equal(liveSeen.length, 1);
+  // the first call of the failed chain is the archived one: it is served again (free); the next call is no longer the archived repair (a fix since made accepts the first answer): the run goes live there
+  assert.equal((await port.text({ system: 'S-art', user: 'U4' })).text, '{"art":1}');
+  assert.equal((await port.text({ system: 'S-stage', user: 'U5' })).text, 'LIVE', 'where the instruction is no longer the archived one, the run goes live');
+  assert.equal((await port.text({ system: 'S-art-repair', user: 'U4' })).text, 'LIVE', 'and stays live: the archived tail no longer applies');
+  assert.deepEqual(port.counts(), { served: 6, live: 2 }); assert.equal(liveSeen.length, 2);
   assert.match(port.digest, /^[0-9a-f]{64}$/);
 });

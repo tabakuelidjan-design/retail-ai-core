@@ -22,7 +22,7 @@ import { zoneObjectStructure, assessEnvironment, SUITABILITY } from '../creative
 import { chooseFootprint, loadMask } from './footprint-zone.js';
 import { resolveBrandProfile } from './brand-profile.js';
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
-import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords, reformulateProductMentions } from './product-free-screen.js';
+import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords, reformulateProductMentions, resolveGenericMentions } from './product-free-screen.js';
 import { buildProductVisibleRequest, verifyTransmission } from './product-visible-request.js';
 import { buildProductSheet } from './product-sheet.js';
 
@@ -136,8 +136,9 @@ export function buildSceneRequest({ concept, artDirection: art, stage, width, he
   // a free sentence of the art director, as it reaches the generator: generic product nouns said as the reserved area, clauses naming a part of the product or a person dropped (reported), room enlarged, anything cut reported
   const free = (field, text, max) => {
     if (!productless) return clip(text, max);
-    const re = reformulateProductMentions(text);
+    const resolved = resolveGenericMentions(text); const re = resolved.text; // generic mentions in context: reformulated as the reserved area, or the clause dropped when it only says what is NOT there
     if (re !== String(text ?? '')) report.reformulated.push({ field, from: clip(text, 200), to: clip(re, 200) });
+    if (resolved.dropped.length) report.dropped.push({ field, clauses: resolved.dropped.map((c) => `(negated mention) ${c}`) });
     const lost = productFreeWords(re); if (lost.length) report.dropped.push({ field, clauses: lost });
     const full = productFree(re, 100000); const sent = clip(full, max);
     if (full.length > sent.length) report.truncated.push({ field, lost: full.slice(sent.length).trim().slice(0, 200) });

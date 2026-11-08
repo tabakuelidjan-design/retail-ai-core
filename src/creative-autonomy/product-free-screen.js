@@ -39,6 +39,27 @@ const GENERIC_NOUN = '(?:products?|produits?|objects?|objets?|devices?|appareils
 const GENERIC_MENTION_RE = new RegExp(`(?<![${L}])(?:(?:the|a|an|this|that|its|le|la|un|une|ce|cet|cette|son|sa)\\s+|l['’])?${GENERIC_NOUN}(?![${L}])`, 'giu');
 export const reformulateProductMentions = (text) => String(text ?? '').replace(GENERIC_MENTION_RE, 'the reserved area');
 
+// CONTEXTUAL RULE for the GENERIC nouns ("objet", "produit", "object", "product", "gadget") in the free sentences of the scene (atmosphere, materials, light), real run 2026-11-08 (TYESO gourde): the director wrote "sans altérer la texture réelle du produit" and
+// "sans montrer aucun acteur ni objet" in the LIGHT, and was refused twice. In context, such a noun is either a NEGATED mention (the clause says what is NOT there: it is dropped, so the image model is never told about it, the lesson of 2026-10-10)
+// or the product spoken of in general (it is said as the reserved area). Parts of the product (battery, cable, screen, device, phone...) stay refused. Nothing is silent: the caller gets what was reformulated and what was dropped.
+const NEGATION_BEFORE = whole(['sans', 'pas', 'jamais', 'aucune?', 'ni', 'without', 'never', 'no', 'not', 'non']);
+const GENERIC_ONLY = new RegExp(GENERIC_MENTION_RE.source, 'iu');
+/** { text, reformulated: [{ from, to }], dropped: [clause] }: the generic mentions of `text` resolved in their context. */
+export function resolveGenericMentions(text) {
+  const reformulated = []; const dropped = [];
+  const sentences = String(text ?? '').split(/(?<=[.;!?])\s+|\s[—–]\s|;\s|:\s/).map((sentence) => {
+    const clauses = sentence.trim().replace(/[.;!?]+$/, '').split(/,\s/).map((c) => c.trim()).filter(Boolean);
+    const kept = [];
+    for (const clause of clauses) {
+      if (!GENERIC_ONLY.test(clause)) { kept.push(clause); continue; }
+      if (NEGATION_BEFORE.test(clause)) { dropped.push(clip(clause, 160)); continue; }
+      const to = reformulateProductMentions(clause); reformulated.push({ from: clip(clause, 160), to: clip(to, 160) }); kept.push(to);
+    }
+    return kept.join(', ');
+  }).filter(Boolean);
+  return { text: sentences.join('. '), reformulated, dropped };
+}
+
 /** The words of `text` that the screen refuses: { product: [...], people: [...] } (lower case, in order of appearance). */
 export function screenedWordsIn(text) {
   const grab = (re) => [...String(text ?? '').matchAll(new RegExp(re.source, 'giu'))].map((m) => m[0].toLowerCase());
@@ -58,7 +79,8 @@ export function sceneVocabularyProblems(art) {
   const out = [];
   for (const [field, value] of fields) {
     if (typeof value !== 'string') continue;
-    const w = screenedWordsIn(value);
+    // the free sentences (atmosphere, materials, light) are screened AFTER their generic mentions are resolved in context; a narrative element keeps the strict screen (an element that names an object may stand in for the product)
+    const w = screenedWordsIn(field.includes('narrative_elements') ? value : resolveGenericMentions(value).text);
     if (w.product.length) out.push({ field, words: w.product, kind: 'PRODUCT' });
     if (w.people.length) out.push({ field, words: w.people, kind: 'PEOPLE' });
   }
@@ -67,5 +89,5 @@ export function sceneVocabularyProblems(art) {
 
 /** The line given to ART_DIRECT from its first call (every tenant): what is refused, and how to say the idea instead. */
 export function sceneVocabularyHint() {
-  return `These fields go to an image model NOT shown the product: besides the words above, Nordla refuses ${PRODUCT_SCREEN_WORDS_ADDED.join(', ')}, object, a person or a hand (one repair).`;
+  return `These fields go to an image model NOT shown the product: besides the words above, Nordla refuses ${PRODUCT_SCREEN_WORDS_ADDED.join(', ')}, a person or a hand (one repair). A generic "object" or "product" in the atmosphere, the materials or the light is not refused: Nordla says it as the reserved area, or drops the clause when it only says what is NOT there; a narrative element may not name an object.`;
 }

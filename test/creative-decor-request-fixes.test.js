@@ -93,3 +93,31 @@ test('a length overrun no longer costs the concept: the archived repaired answer
   assert.ok((r.meta?.repairs ?? []).some((x) => x.kind === 'LENGTH_FIT' && /narrative_elements\[0\]\.element/.test(x.path)), 'the cut is recorded');
   assert.doesNotThrow(() => assertArtDirectionGuard(r.art_direction, { product_title: 'Batterie externe', variant: 'Bleu', description: 'x', price: '49' }, HABB, { productless: true }));
 });
+
+// ---- 2026-11-08: the generic nouns ("objet", "produit") in the light, in their context (real run, TYESO gourde, refused twice)
+import { resolveGenericMentions, sceneVocabularyProblems, sceneVocabularyHint } from '../src/creative-autonomy/product-free-screen.js';
+const ARCHIVED_LIGHT = 'Une lumière directionnelle unique, venant d’une fente haute et étroite, crée une ombre portée précise en forme de poignée relevée, sans éclats ni reflets sur les surfaces mates, pour renforcer la lisibilité du geste sans altérer la texture réelle du produit.';
+const ARCHIVED_REPAIRED_LIGHT = 'Une lumière oblique unique, filtrée par une fente haute, sculpte une ombre nette en forme de poignée relevée sur une surface brute, évoquant le geste fluide sans montrer aucun acteur ni objet.';
+
+test('a generic noun in its context: a NEGATED mention is dropped (the image model is never told about it), a positive one is said as the reserved area, a part of the product stays refused', () => {
+  const a = resolveGenericMentions(ARCHIVED_LIGHT);
+  assert.deepEqual(a.dropped, ['pour renforcer la lisibilité du geste sans altérer la texture réelle du produit']); assert.doesNotMatch(a.text, /produit/);
+  const b = resolveGenericMentions(ARCHIVED_REPAIRED_LIGHT);
+  assert.deepEqual(b.dropped, ['évoquant le geste fluide sans montrer aucun acteur ni objet']); assert.match(b.text, /^Une lumière oblique unique/);
+  const c = resolveGenericMentions('Light falls softly on the product and the floor');
+  assert.equal(c.text, 'Light falls softly on the reserved area and the floor'); assert.equal(c.reformulated.length, 1); assert.equal(c.dropped.length, 0);
+  const art = (lighting_intent, element = 'a calm wall') => ({ atmosphere: 'calm', material_language: 'raw stone', lighting_intent, narrative_elements: [{ element, zone: 'BACKGROUND' }] });
+  assert.deepEqual(sceneVocabularyProblems(art(ARCHIVED_LIGHT)), [], 'the archived first answer');
+  assert.deepEqual(sceneVocabularyProblems(art(ARCHIVED_REPAIRED_LIGHT)), [], 'the archived repaired answer');
+  assert.deepEqual(sceneVocabularyProblems(art('La lumière frappe la batterie')).map((p) => p.words), [['batterie']], 'a part of the product is still refused');
+  assert.deepEqual(sceneVocabularyProblems(art('calm light', 'un objet posé au sol')).map((p) => p.field), ['art_direction.narrative_elements[0].element'], 'a narrative element that names an object keeps the strict screen');
+  assert.match(sceneVocabularyHint(), /generic "object" or "product" in the atmosphere, the materials or the light is not refused/);
+});
+
+test('in the request: the dropped negated clause and the reformulation are REPORTED, nothing is silent', () => {
+  const art = { ...D.art_direction, lighting_intent: ARCHIVED_LIGHT };
+  const r = buildSceneRequest({ concept: D.concept, artDirection: art, stage: D.stage, width: 1080, height: 1350, n: 2, profile: HABB, productless: true, zone: D.zone });
+  assert.doesNotMatch(r.scene, /produit|objet/i);
+  const rep = r.execution.transmission_report;
+  assert.ok(rep.dropped.some((x) => x.field === 'art_direction.lighting_intent' && x.clauses.some((c) => /negated mention/.test(c))));
+});
