@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { understandInstruction, developInstruction, compareInstruction, understandSpec, developSpec, compareSpec, blindList, shownProposal, runCompare, runUnderstand, CRITERIA, SHOWN } from '../src/creative-autonomy/concept-route.js';
+import { interpretationsOnly, understandInstruction, developInstruction, compareInstruction, understandSpec, developSpec, compareSpec, blindList, shownProposal, runCompare, runUnderstand, CRITERIA, SHOWN } from '../src/creative-autonomy/concept-route.js';
 import { adInstruction, adSpec, runAdComposition } from '../src/creative-autonomy/ad-composition.js';
 import { validateSpec } from '../src/creative-brain/contract.js';
 
@@ -67,4 +67,14 @@ test('CR-4 a GIVEN concept reaches the composition word for word; the compositio
   assert.ok(Object.keys(adSpec(kit, ['capacity'], { concept: true }).fields).includes('concept_conserve') && !Object.keys(adSpec(kit, ['capacity'], { concept: true }).fields).includes('ideas_considered'));
   assert.ok(without.system.includes('First write in ideas_considered three intentions') && !('concept' in JSON.parse(without.user)) && Object.keys(adSpec(kit, ['capacity']).fields).includes('ideas_considered'), 'the route without a concept is unchanged');
   assert.ok(withC.system.includes('for the public defined in the brief') && withC.system.includes('Do NOT deduce tastes from an age alone'));
+});
+
+test('CR-5 only the interpretations of an earlier understanding are passed on, word for word and labelled; the characteristics and the claims they carried are not', () => {
+  const stored = { ...UNDERSTAND, characteristics: [{ characteristic: 'Sortie compatible avec certains ordinateurs portables', basis: 'VERIFIED_FACT', why_it_can_interest: 'Autonomie pour une journée entière' }, ...UNDERSTAND.characteristics], standing: 'Se distingue par plusieurs recharges complètes.' };
+  const given = interpretationsOnly(stored);
+  assert.deepEqual(Object.keys(given), ['status', 'rule', 'public_needs', 'rapprochements']);
+  assert.deepEqual(given.public_needs, stored.public_needs); assert.deepEqual(given.rapprochements, stored.rapprochements);
+  const d = developInstruction({ brief: BRIEF, productFacts: {}, verifiedFacts: FACTS, sceneProhibitions: [], understanding: given });
+  assert.doesNotMatch(d.user, /ordinateurs|journée entière|plusieurs recharges|why_it_can_interest|characteristics/, 'the unsupported claims are not transmitted');
+  assert.match(d.user, /INTERPRETATIONS_OF_AN_EARLIER_STEP_NOT_FACTS/); assert.match(d.user, /not facts and not promises/);
 });

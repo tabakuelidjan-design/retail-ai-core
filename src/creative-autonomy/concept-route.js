@@ -82,6 +82,15 @@ export function compareInstruction({ brief, productFacts, sceneProhibitions = []
   return { system, user: JSON.stringify({ brief, product_facts: productFacts, scene_prohibitions: sceneProhibitions, proposals }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.compare };
 }
 
+/** What the DEVELOP call receives of an earlier understanding when that understanding contained claims that no verified fact supports: only what is an INTERPRETATION by Nordla (the needs of the public and the rapprochements), word for word and labelled.
+ *  Facts stay in verified_facts, observations in the photograph and product_facts.visible_on_the_photograph. The characteristics, their "why it interests" and the "standing" are NOT passed on (they carried claims such as several charges, a day of autonomy, laptop compatibility). Nothing is rewritten. */
+export const interpretationsOnly = (understanding) => ({
+  status: 'INTERPRETATIONS_OF_AN_EARLIER_STEP_NOT_FACTS',
+  rule: 'These are interpretations by Nordla, not facts and not promises. The facts are verified_facts. The observations are the photograph and product_facts.visible_on_the_photograph (not confirmed by the owner).',
+  public_needs: understanding.public_needs,
+  rapprochements: understanding.rapprochements,
+});
+
 /** The fields every proposal shows in the comparison: the same shape for the new proposals and for the archived concepts (taken word for word). */
 export const SHOWN = Object.freeze(['name', 'starting_point', 'idea', 'link_to_product', 'speaks_to_the_public', 'headline', 'supported_by']);
 export const shownProposal = (id, p) => ({ id, ...Object.fromEntries(SHOWN.map((k) => [k, p[k]])) });

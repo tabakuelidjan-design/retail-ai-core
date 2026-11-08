@@ -19,7 +19,7 @@ export const FRANKFURT_CATALOGUE = Object.freeze({
     'https://www.alibabacloud.com/help/en/model-studio/data-retention-policy',
   ],
   models: {
-    'qwen3.8-max': { scopes: ['GLOBAL'], input: ['text'], usd_in: 1.65, usd_out: 4.951, note: 'flagship; Frankfurt GLOBAL only: inference may run outside the EU' },
+    'qwen3.8-max': { scopes: ['GLOBAL'], input: ['text', 'image', 'video'], usd_in: 1.65, usd_out: 4.951, note: 'flagship; Frankfurt GLOBAL only: inference may run outside the EU. The provider model list of 2026-11-08 gives request_modality Image, Text, Video (the catalogue said text only on 2026-11-01). Hybrid thinking: enable_thinking=false is documented (Alibaba Cloud, Deep thinking).' },
     'qwen3.7-plus': { scopes: ['GLOBAL'], input: ['text', 'image', 'video'], usd_in: 0.276, usd_out: 1.101, note: 'multimodal; GLOBAL only' },
     'qwen-plus': { scopes: ['EU', 'GLOBAL'], input: ['text'], usd_in: 0.4, usd_out: 1.2, note: 'EU price; text only: cannot be the visual critic' },
     'qwen3-vl-plus': { scopes: ['EU', 'GLOBAL'], input: ['text', 'image', 'video'], usd_in: 0.2, usd_out: 1.6, note: 'EU price; structured output; thinking switchable; 262k context' },
