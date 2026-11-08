@@ -48,6 +48,9 @@ function sanitizeEvent(event) {
     'input_sha256',
     'prompt_sha256',
     'clearance_id',
+    'reference_sha256s',
+    'reference_clearance_ids',
+    'input_images',
     'response_format',
   ];
   const output = {};

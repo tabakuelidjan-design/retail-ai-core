@@ -18,6 +18,7 @@ import { assertScopedExternalMediaUse } from './scoped-media-authorization.js';
 
 export const IMAGE_EDIT_MODEL = 'qwen-image-3.0-pro';
 export const IMAGE_EDIT_PROVIDER_ID = 'alibaba-cloud-model-studio';
+export const MAX_REFERENCES = 2; // option C: the product photograph + up to two references (the provider takes 1 to 3 input images)
 const MIN_PIXELS = 512 * 512;
 const MAX_PIXELS = 2048 * 2048;
 
@@ -140,9 +141,11 @@ function parseEditResponse(payload, expected = 1) {
  *  request       { request_id, capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose, scene, product_role, preserve, forbid, size, n? }
  *                n = variants of the SAME edit in ONE call (1 to 6, default 1): one request, one clearance, n output images billed, all reserved before sending
  *  budget        a SpendGuard      journal  a call journal      outputStore  a private output store
+ *  references    OPTIONAL (option C, 2026-11-08): up to two reference images sent AFTER the product photograph, in this order: [{ asset: { ref, bytes, media_type }, authorization }]. Each reference has its OWN scoped clearance
+ *                checked from its real bytes before anything is reserved or sent, its own SHA-256 in the journal, and is billed as an input image. The provider takes 1 to 3 images and one text object; the array order is the image order.
  */
 export async function editProductImage({
-  config, authorization, asset, request, budget, journal = null, outputStore, operationId = randomUUID(), fetchImpl = globalThis.fetch, now = () => performance.now(),
+  config, authorization, asset, request, budget, journal = null, outputStore, operationId = randomUUID(), fetchImpl = globalThis.fetch, now = () => performance.now(), references = [],
 }) {
   requireAlibabaCreativeConfig(config);
   if (!isHeaderSafeApiKey(config.apiKey)) {
@@ -158,12 +161,20 @@ export async function editProductImage({
   if (typeof fetchImpl !== 'function') throw new TypeError('fetch implementation is required');
   if (!asset?.bytes || !asset?.bytes.length || !['image/jpeg', 'image/png'].includes(asset.media_type)) throw new TypeError('asset needs bytes and an image/jpeg or image/png media_type');
 
+  if (!Array.isArray(references) || references.length > MAX_REFERENCES) throw new RangeError(`references must be a list of at most ${MAX_REFERENCES} images (the provider takes 1 to 3 images in all)`);
+  for (const r of references) if (!r?.asset?.bytes?.length || !['image/jpeg', 'image/png'].includes(r.asset.media_type) || !r.asset.ref || !r.authorization) throw new TypeError('each reference needs asset { ref, bytes, media_type: image/png or image/jpeg } and its own authorization');
   // the clearance is computed from the REAL bytes, before anything else can happen
   const inputSha = sha256(asset.bytes);
   const clearance = assertScopedExternalMediaUse({
     authorization, asset: { ref: asset.ref, sha256: inputSha }, provider_id: IMAGE_EDIT_PROVIDER_ID, region: config.region, purpose: request.purpose, operation: 'IMAGE_EDIT',
   });
 
+  // each reference is cleared on ITS OWN bytes and record (a record that names another image does not clear it); nothing is reserved or sent before all clearances pass
+  const referenceClearances = references.map((r) => assertScopedExternalMediaUse({
+    authorization: r.authorization, asset: { ref: r.asset.ref, sha256: sha256(r.asset.bytes) }, provider_id: IMAGE_EDIT_PROVIDER_ID, region: config.region, purpose: request.purpose, operation: 'IMAGE_EDIT',
+  }));
+  const referenceShas = references.map((r) => sha256(r.asset.bytes));
+  const inputImages = 1 + references.length;
   const size = String(request.size ?? '').replace('x', '*');
   const [w, h] = size.split('*').map(Number);
   if (!Number.isInteger(w) || !Number.isInteger(h) || w * h < MIN_PIXELS || w * h > MAX_PIXELS) throw new RangeError('request.size must be W*H between 512*512 and 2048*2048 pixels');
@@ -171,11 +182,12 @@ export async function editProductImage({
   if (!Number.isInteger(n) || n < 1 || n > 6) throw new RangeError('request.n must be an integer from 1 to 6');
   const { prompt, negative_prompt: negativePrompt, negative_dropped: negativeDropped } = buildProductEditPrompt(request);
   const promptSha = sha256(prompt);
-  // the reference image is billed too (one input image), so the reservation covers it
-  const reservation = budget.reserveImages({ id: operationId, n, size: `${w}x${h}`, inputImages: 1 });
+  // every input image is billed (the product photograph and each reference), so the reservation covers all of them
+  const reservation = budget.reserveImages({ id: operationId, n, size: `${w}x${h}`, inputImages });
   const base = {
     operation_id: operationId, provider: IMAGE_EDIT_PROVIDER_ID, model: config.imageModel, region: config.region, data_class: 'SCOPED_PRIVATE_MEDIA', operation: 'IMAGE_EDIT',
     clearance_id: clearance.authorization_id, input_sha256: inputSha, prompt_sha256: promptSha,
+    ...(references.length ? { reference_sha256s: referenceShas, reference_clearance_ids: referenceClearances.map((c) => c.authorization_id), input_images: inputImages } : {}),
   };
   await journal?.append({ ...base, event: 'RESERVED', estimated_cost_eur: reservation.reserved_eur });
 
@@ -188,7 +200,7 @@ export async function editProductImage({
       fetchImpl,
       body: {
         model: config.imageModel,
-        input: { messages: [{ role: 'user', content: [{ image: `data:${asset.media_type};base64,${Buffer.from(asset.bytes).toString('base64')}` }, { text: prompt }] }] },
+        input: { messages: [{ role: 'user', content: [{ image: `data:${asset.media_type};base64,${Buffer.from(asset.bytes).toString('base64')}` }, ...references.map((r) => ({ image: `data:${r.asset.media_type};base64,${Buffer.from(r.asset.bytes).toString('base64')}` })), { text: prompt }] }] },
         // prompt_extend off: the provider must not rewrite or embellish the instruction; exactly n output images
         parameters: { n, size, negative_prompt: negativePrompt, watermark: false, prompt_extend: false, ...(request.seed == null ? {} : { seed: request.seed }) },
       },
@@ -203,7 +215,7 @@ export async function editProductImage({
       outputs.push(one); infos.push(oneInfo);
     }
     const [stored] = outputs; const [info] = infos;
-    const actualEur = priceImagesEur({ n, size: `${w}x${h}`, usdToEur: budget.usdToEur, inputImages: 1 });
+    const actualEur = priceImagesEur({ n, size: `${w}x${h}`, usdToEur: budget.usdToEur, inputImages });
     budget.settle(reservation, actualEur);
     const usage = parsed.usage ? Object.freeze({ ...parsed.usage }) : null;
     await journal?.append({
@@ -226,6 +238,9 @@ export async function editProductImage({
       input_sha256: inputSha,
       prompt_sha256: promptSha,
       clearance_id: clearance.authorization_id,
+      input_images: inputImages,
+      reference_sha256s: Object.freeze(referenceShas),
+      reference_clearance_ids: Object.freeze(referenceClearances.map((c) => c.authorization_id)),
       output: stored,
       output_info: info,
       outputs: Object.freeze(outputs),
