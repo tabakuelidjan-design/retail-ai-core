@@ -147,3 +147,15 @@ test('PRODUCT_VISIBLE route check: a plinth that carries the product and the des
   assert.ok(rules(withEl('A phone resting on the plinth.')).includes('ELEMENT_SUBSTITUTES_THE_PRODUCT'), 'a real substitute of the lexicon stays refused');
   assert.ok(rules(withEl('A loose charging cable on the floor.')).some((r) => r.startsWith('CABLE_')), 'a cable that is not marked as the product\'s own is flagged');
 });
+
+test('PRODUCT_VISIBLE route check, false positives of the first real use: curly apostrophes, "placement" in the reserve, "the cable\'s path"; and the real defects of the COLOREE answers stay flagged', async () => {
+  const { visibleSceneViolations } = await import('../src/creative-autonomy/visible-scene-check.js');
+  const base = { idea: 'A graphic still life.', setting: 'A studio.', atmosphere: 'Calm.', materials: 'Matte.', light: 'Hard light from the left.', structure: 'A navy plane and a grey block.', resolution: 'Nothing to resolve.', text_reserve: { zone: 'TOP_LEFT', description: 'A compact corner, clear of the product\u2019s shadow and its integrated cable, reserved for title placement.' }, elements: [{ zone: 'MIDGROUND', element: 'A grey block that carries the product.' }], product_reading: 'A power bank.' };
+  const rules = (c) => visibleSceneViolations(c).map((v) => v.rule);
+  assert.deepEqual(rules(base), [], 'a curly apostrophe and the word "placement" are not a change of the cable\'s lay');
+  assert.deepEqual(rules({ ...base, resolution: 'The cable\u2019s path is legible without competing elements.' }), []);
+  assert.ok(rules({ ...base, structure: 'The product rests on the block, its integrated cable draping toward the lower left.' }).includes('CABLE_POSE_CHANGED'));
+  assert.ok(rules({ ...base, elements: [{ zone: 'FOREGROUND', element: 'The product\u2019s integrated cable lying loosely on the white ground.' }] }).includes('CABLE_POSE_CHANGED'));
+  assert.ok(rules({ ...base, elements: [{ zone: 'FOREGROUND', element: 'The product\u2019s integrated cable looping upward and resting gently on the plinth.' }] }).includes('CABLE_POSE_CHANGED'));
+  assert.ok(rules({ ...base, elements: [{ zone: 'FOREGROUND', element: 'A cable drapes over the plinth.' }] }).some((r) => r.startsWith('CABLE_')));
+});

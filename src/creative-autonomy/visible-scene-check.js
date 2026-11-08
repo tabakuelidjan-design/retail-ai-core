@@ -6,19 +6,20 @@
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
 
 const CABLE_WORDS = /(?<![\p{L}])(cables?|cords?|wires?|ropes?|strings?|leads?|threads?|yarns?|strands?|cordons?|c[âa]bles?|fils?)(?![\p{L}])/iu;
-const OWN = /(?<![\p{L}])(its|his|her|the product'?s|integrated|built-in|built in|attached|own|existing|photographed|visible|hanging|pendant|the cable of)(?![\p{L}])/iu;
+const OWN = /(?<![\p{L}])(its|his|her|the product'?s|integrated|built-in|built in|attached|own|existing|photographed|visible|hanging|pendant|the cable of)(?![\p{L}])|(?<![\p{L}])the\s+(\p{L}+\s+){0,2}(cables?|c[âa]bles?)(?![\p{L}])/iu; // "the cable" (definite) is the product's one: the request has a single product and it carries its own cable
 const ADDED_CABLE = /(?<![\p{L}])(second|another|extra|additional|spare|separate|loose|new|added|other|further)\s+(\p{L}+\s+){0,2}(cables?|cords?|wires?|leads?|c[âa]bles?)(?![\p{L}])/iu;
 const ADDED_PRODUCT = /(?<![\p{L}])(second|another|extra|additional|spare|duplicate|other|further|added)\s+(\p{L}+\s+){0,2}(products?|power ?banks?|batter(?:y|ies)|chargers?|devices?)(?![\p{L}])/iu;
 // the cable's LAY is changed by an action on it (draped, coiled, laid, placed, trailing, leaving the frame...); "looped" or "hanging" describe what the photograph already shows and are accepted
-const POSE_CHANGE = /(?<![\p{L}])(drap\p{L}*|coil\p{L}*|wrap\p{L}*|wound|laid|lays?|laying|plac\p{L}*|arrang\p{L}*|tuck\p{L}*|tangl\p{L}*|trail\p{L}*|spill\p{L}*|sprawl\p{L}*|knot\p{L}*|tied|stretch\p{L}*\s+across|resting on|lying|curled (?:on|around)|out of (?:the )?frame|off (?:the )?frame|leaving the frame|descending out)(?![\p{L}])/iu;
+const POSE_CHANGE = /(?<![\p{L}])(drap(?:e|es|ed|ing)|coil(?:s|ed|ing)?|wrap(?:s|ped|ping)?|wound|laid|lays?|laying|placed|places|placing|arranged|arranging|tuck(?:s|ed|ing)?|tangl(?:e|es|ed|ing)|trail(?:s|ed|ing)?|spill(?:s|ed|ing)?|sprawl(?:s|ed|ing)?|knot(?:s|ted)?|tied|stretch\p{L}*\s+across|rest(?:s|ing)?\s+(?:\p{L}+\s+)?(?:on|against)|lies|lying|curled (?:on|around)|out of (?:the )?frame|off (?:the )?frame|leaving the frame|descending out)(?![\p{L}])/iu;
 const WIRELESS = /(wireless|cordless|cable-?free|cableless|without\s+(?:a\s+|any\s+)?c[âa]bles?|no\s+c[âa]bles?|sans\s+(?:fil|c[âa]ble))/i;
 const TITLE_TO_DRAW = /["“”«»]|(?<![\p{L}])'[^']{2,}'(?![\p{L}])|(sans-serif|serif|typeface|typography|font|lettering)/iu; // "a title" or "a bold title" in the reserve sizes a zone and is accepted; a quoted text or a typeface is an inscription
 
-const clauses = (t) => String(t ?? '').split(/[.;:!?]|\s[—–-]\s|—|–/).map((s) => s.trim()).filter(Boolean);
+const plain = (t) => String(t ?? '').replace(/[‘’ʼ]/g, "'"); // the model writes curly apostrophes
+const clauses = (t) => plain(t).split(/[.;:!?,]|\s[—–-]\s|—|–/).map((s) => s.trim()).filter(Boolean);
 
 /** The transmitted (generator-facing) texts of a composition: [[field, text]]. */
 export const transmittedTexts = (c) => [['idea', c?.idea], ['setting', c?.setting], ['atmosphere', c?.atmosphere], ['materials', c?.materials], ['light', c?.light], ['structure', c?.structure], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])]
-  .filter(([, t]) => typeof t === 'string');
+  .filter(([, t]) => typeof t === 'string').map(([f, t]) => [f, plain(t)]);
 
 export function visibleSceneViolations(c) {
   const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
@@ -37,6 +38,6 @@ export function visibleSceneViolations(c) {
     if (field === 'text_reserve.description' ? TITLE_TO_DRAW.test(t) : /(sans-serif|serif|typeface|font|lettering)/i.test(t)) add(field, 'TITLE_TO_DRAW', `${field} describes an inscription (a quoted text or a typeface): the reserve describes a ZONE; the title is added later and never drawn`);
   }
   // a promise the product sheet does not give, anywhere in the composition (also in the reading of the product)
-  for (const [field, t] of [...transmittedTexts(c), ['product_reading', c?.product_reading]]) if (typeof t === 'string' && WIRELESS.test(t)) add(field, 'WIRELESS_PROMISE', `${field} promises charging without cable or wireless (${(t.match(WIRELESS) ?? [''])[0]}): the product charges with its own integrated cables, which is the verified benefit; no such promise`);
+  for (const [field, t] of [...transmittedTexts(c), ['product_reading', c?.product_reading]]) if (typeof t === 'string' && WIRELESS.test(plain(t))) add(field, 'WIRELESS_PROMISE', `${field} promises charging without cable or wireless (${(t.match(WIRELESS) ?? [''])[0]}): the product charges with its own integrated cables, which is the verified benefit; no such promise`);
   return out;
 }
