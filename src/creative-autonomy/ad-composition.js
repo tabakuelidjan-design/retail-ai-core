@@ -1,0 +1,79 @@
+// ADVERTISEMENT COMPOSITION (2026-11-08): ONE decision for the whole advertisement of ONE product, taken by Nordla's own model from the photograph and the verified facts:
+// what the scene answers in the product (its benefit, its nature, or an abstract intention), the idea, the setting and the light, the place of the product (among the measured placements), the headline and the room it needs.
+// It replaces, for this route, the sequence ART_DIRECT -> STAGE -> global completion, whose decisions overwrote each other (the builder lists what it supersedes). The code writes no artistic content and adds no lexical guard:
+// it reuses the generic checks that exist (scene texts in English, the placement that fits, the cable of the photograph, the brand guard) and the rules of a headline (stage-contract.js: 60 characters, 8 words, no figure, no invented claim).
+import { obj, text, word, list, renderContract } from '../creative-brain/contract.js';
+import { SCENE_ZONE } from '../creative-brain/art-direction.js';
+import { SCENE_GLOBAL_SPEC, sceneGlobalViolations, GLOBAL_LIMITS } from './scene-clarify.js';
+import { visibleSceneViolations } from './visible-scene-check.js';
+import { assertElementsDoNotNameProduct } from './product-visible-request.js';
+import { collectArtDirectionGuard, assertHeadlineGuard } from './brand-guard.js';
+import { headlineProblem } from './stage-contract.js';
+import { PALETTE_ROLES, DECISIONS, paletteVocabulary, ask } from './reference-direction.js';
+
+export const STARTING_POINTS = Object.freeze({ BENEFIT: 'BENEFIT', PRODUCT_NATURE: 'PRODUCT_NATURE', ABSTRACT_INTENTION: 'ABSTRACT_INTENTION' });
+export const HEADLINE_LINES = Object.freeze({ ONE: 'ONE', TWO: 'TWO', THREE: 'THREE' });
+export const AD_MAX_OUTPUT_TOKENS = 5200;
+const free = (max) => text({ max, fit: true });
+
+/** The advertisement: the scene sections of the global completion + the nature of the product, the intention, the placement and the headline with the room it needs. */
+export const adSpec = (kit, factIds = []) => obj({
+  starting_point: word(STARTING_POINTS),
+  intention: free(400),
+  supported_by: list(word(Object.fromEntries(factIds.map((i) => [i, i]))), { min: 0, max: 4 }),
+  product_nature: free(500),
+  ...SCENE_GLOBAL_SPEC.fields,
+  elements: list(obj({ zone: word(SCENE_ZONE), element: text({ max: GLOBAL_LIMITS.element, geometry: true, fit: true }) }), { min: 0, max: GLOBAL_LIMITS.max_elements }),
+  placement_why: free(300),
+  headline: text({ max: 60 }),
+  headline_role: free(300),
+  headline_lines: word(HEADLINE_LINES),
+  palette_roles: list(obj({ colour: word(paletteVocabulary(kit)), role: word(PALETTE_ROLES), surfaces: free(200) }), { min: 2, max: 6 }),
+  choices: list(obj({ decision: word(DECISIONS), why: free(400) }), { min: 5, max: 5 }),
+});
+
+export function adInstruction({ kit, objective, productFacts, verifiedFacts, placementOptions, sceneProhibitions = [], brand = {}, hints = [] }) {
+  const spec = adSpec(kit, verifiedFacts.map((f) => f.id));
+  const system = [
+    'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT). You compose ONE advertisement for it, as ONE decision: the idea, the setting, the light, the place of the product in the frame, and the headline with the room it needs.',
+    'Look at the product itself before anything else: its form and proportions, its colours, its materials and finish, its details and its verified characteristics (product_facts). The setting, the light and the composition must set THESE off, and the product must look as if it belongs to the place.',
+    'You choose where the idea starts (starting_point): BENEFIT (a real, supported benefit of the product), PRODUCT_NATURE (the appearance, form, colours or materials of the product), or ABSTRACT_INTENTION (an abstract scene). No benefit is required. An abstract scene is allowed: say in intention what in the product it answers. Adding accessories of a theme is not an idea.',
+    'Any promise you express (in the idea, the intention or the headline) must rest on the verified facts: list their ids in supported_by (it may stay empty when you promise nothing). Never invent a capability, a duration, a number of charges or a price.',
+    'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
+    ...renderContract(spec, 'answer'),
+    'WHAT IS GIVEN (facts of the photograph, not decisions): its perspective (the camera sees it slightly from above), the soft and even light it was photographed in (the side it comes from is product_facts.lit_side_of_the_photograph), and how its cables are (the real pose is never changed). The light of your scene must be compatible with that light.',
+    'THE PLACE OF THE PRODUCT: choose product_position and product_framing among placement_options (each gives the MEASURED box of the product and the free space on each side; one that does not fit is not allowed). The support, the contact with it and the light are part of the same composition: say in placement_why why the product stands where it stands.',
+    'THE HEADLINE: written in French (fr-BE), at most 8 words and 60 characters, no figure, in your own words, exact on the facts, so that it prolongs the idea of the image (headline_role says how). It is NOT a technical sheet. The image generator never draws it: Nordla adds it after the render, in the reserve you describe. headline_lines (ONE, TWO or THREE) is how many lines it needs.',
+    'THE RESERVE: text_reserve is the zone where the headline goes and a description of the SURFACE there (its tone and its calm), never of any text: no title, no words, no letters. It must be just large enough for the headline you wrote and have a surface that gives it contrast; it must not take a large part of the image for nothing, and it must not touch the product.',
+    'PALETTE: the brand kit is given with palette_kit. You are FREE inside it: any colour may take any role (DOMINANT, SECONDARY, ACCENT, LIGHT_TINT, SHADOW_TINT) in any scene; give each colour you use a role and the SURFACES it covers. Use only colours of the kit. Beige, cream and sand are never used.',
+    'EXPLAIN every decision: product_nature says what you saw in the product and what it asks of the scene; choices explains, for each of COMPOSITION, PRODUCT_PLACEMENT, LIGHT, PALETTE and TEXT_RESERVE, WHY. Be concise: every explanatory field at most about 350 characters; an answer that is cut off is refused.',
+    'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once.',
+    'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN cables exactly as photographed (say "its integrated cable"); never add a cable, never change how it lies, and never promise charging without cable or wireless: the verified benefit is that it carries its own cables. If you have nothing to resolve, say so in resolution.',
+    ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+  ].join('\n');
+  const user = JSON.stringify({ objective, brand, product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
+  return { system, user, max_output_tokens: AD_MAX_OUTPUT_TOKENS };
+}
+
+/** What is DETECTED: the generic checks that exist + the rules of a headline that exist. No rule specific to a scene. */
+export function adViolations(c, { placementOptions, facts = null, profile = null, sheet = null }) {
+  const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false }), ...visibleSceneViolations(c)];
+  const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });
+  if (!(c?.palette_roles ?? []).some((p) => p.role === PALETTE_ROLES.DOMINANT)) out.push({ field: 'palette_roles', rule: 'NO_DOMINANT_COLOUR', message: 'palette_roles must give one colour the DOMINANT role' });
+  if (c?.starting_point === STARTING_POINTS.BENEFIT && !(c.supported_by ?? []).length) out.push({ field: 'supported_by', rule: 'BENEFIT_WITHOUT_FACT', message: 'a composition that starts from a benefit must cite, in supported_by, the verified fact(s) it rests on' });
+  const hp = headlineProblem(c?.headline, { personalisation_offered: Boolean(facts?.personalisation_offered), profile, headlineCheck: facts && profile ? (h) => assertHeadlineGuard(h, facts, profile) : null });
+  if (hp) out.push({ field: 'headline', rule: hp, message: `the headline is refused (${hp}): at most 8 words and 60 characters, no figure, no invented claim, only what the verified facts allow` });
+  if (profile && facts) {
+    const art = { atmosphere: c.atmosphere, material_language: c.materials, lighting_intent: c.light, rationale: c.idea, narrative_elements: (c.elements ?? []).map((e) => ({ element: e.element, reason: 'direction', zone: e.zone })), permitted_secondary_elements: [], forbidden_decorative_noise: ['hands'] };
+    for (const v of collectArtDirectionGuard(art, facts, profile, { productVisible: false })) if (v.detail?.problem !== 'GENERATOR_TEXT_NOT_ENGLISH') out.push({ field: v.field, rule: v.detail?.problem ?? v.code, message: v.message });
+  }
+  if (sheet && !out.length) { try { assertElementsDoNotNameProduct({ narrative_elements: c.elements, permitted_secondary_elements: [] }, sheet); } catch (e) { out.push({ field: 'elements', rule: e.code ?? 'ELEMENT_NAMES_THE_PRODUCT', message: e.message }); } }
+  return out;
+}
+
+/** One ask, at most one repair that names the refusals (the same loop as the other direction calls). */
+export const runAdComposition = ({ complete, kit, objective, productFacts, verifiedFacts, placementOptions, sceneProhibitions, brand, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
+  complete, stage: 'DIRECTION_AD', spec: adSpec(kit, verifiedFacts.map((f) => f.id)), maxRepairs,
+  build: (hints) => adInstruction({ kit, objective, productFacts, verifiedFacts, placementOptions, sceneProhibitions, brand, hints }),
+  violationsOf: (v) => adViolations(v, { placementOptions, facts, profile, sheet }),
+});

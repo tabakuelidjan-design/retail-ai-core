@@ -121,7 +121,7 @@ export function compositionViolations(c, { placementOptions, shownIds = [], fact
   return out;
 }
 
-async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
+export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
   const history = []; let hints = [];
   for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
     const instruction = build(hints); let value = null; let violations = [];

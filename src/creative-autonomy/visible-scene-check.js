@@ -15,6 +15,9 @@ const WIRELESS = /(wireless|cordless|cable-?free|cableless|without\s+(?:a\s+|any
 const TITLE_TO_DRAW = /["“”«»]|(?<![\p{L}])'[^']{2,}'(?![\p{L}])|(sans-serif|serif|typeface|typography|font|lettering)/iu; // "a title" or "a bold title" in the reserve sizes a zone and is accepted; a quoted text or a typeface is an inscription
 
 const plain = (t) => String(t ?? '').replace(/[‘’ʼ]/g, "'"); // the model writes curly apostrophes
+// a pose word that follows a negation ("without coiling or leaving the frame") excludes the pose: it is not a change of the cable's lay
+const NEGATION = /(?<![\p{L}])(without|never|no|not|nor|neither|avoiding)(?![\p{L}])/iu;
+const poseChanged = (cl) => { for (const m of cl.matchAll(new RegExp(POSE_CHANGE.source, 'giu'))) { if (!NEGATION.test(cl.slice(Math.max(0, m.index - 60), m.index))) return true; } return false; };
 const clauses = (t) => plain(t).split(/[.;:!?,]|\s[—–-]\s|—|–/).map((s) => s.trim()).filter(Boolean);
 
 /** The transmitted (generator-facing) texts of a composition: [[field, text]]. */
@@ -27,13 +30,14 @@ export function visibleSceneViolations(c) {
     const words = substituteWordsIn(e?.element).filter((w) => w !== 'product');
     if (words.length) add(`elements[${i}].element`, 'ELEMENT_SUBSTITUTES_THE_PRODUCT', `elements[${i}] holds ${words.join(', ')}: a scene element never names the product's kind or stands in for it (it may say what the product rests on or the shadow it casts)`);
   });
-  for (const [field, t] of transmittedTexts(c)) {
+  // `resolution` is the model's own reasoning: it is never sent to the generator, so the scene rules (second product, cable, inscription) are not applied to it
+  for (const [field, t] of transmittedTexts(c).filter(([f]) => f !== 'resolution')) {
     if (ADDED_PRODUCT.test(t)) add(field, 'ADDED_PRODUCT', `${field} adds a second product: the request has one product, the real one`);
     for (const cl of clauses(t)) {
       if (!CABLE_WORDS.test(cl) || WIRELESS.test(cl)) continue; // a wireless / cable-free promise is flagged once, below
       if (ADDED_CABLE.test(cl)) add(field, 'CABLE_ADDED', `${field} adds a cable (${cl.slice(0, 80)}): the product carries its own, and no cable may be added`);
       else if (!OWN.test(cl)) add(field, 'CABLE_NOT_THE_PRODUCTS_OWN', `${field} speaks of a cable that is not marked as the product's own (${cl.slice(0, 80)}): say "its integrated cable" as photographed, or leave it out`);
-      if (POSE_CHANGE.test(cl)) add(field, 'CABLE_POSE_CHANGED', `${field} changes how the product's cable lies (${cl.slice(0, 80)}): the cable stays as photographed; describe it only as it is, never arranged, draped, coiled, laid or leaving the frame`);
+      if (poseChanged(cl)) add(field, 'CABLE_POSE_CHANGED', `${field} changes how the product's cable lies (${cl.slice(0, 80)}): the cable stays as photographed; describe it only as it is, never arranged, draped, coiled, laid or leaving the frame`);
     }
     if (field === 'text_reserve.description' ? TITLE_TO_DRAW.test(t) : /(sans-serif|serif|typeface|font|lettering)/i.test(t)) add(field, 'TITLE_TO_DRAW', `${field} describes an inscription (a quoted text or a typeface): the reserve describes a ZONE; the title is added later and never drawn`);
   }

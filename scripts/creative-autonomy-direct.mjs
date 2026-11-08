@@ -3,6 +3,7 @@
 //   node scripts/creative-autonomy-direct.mjs --execute (same arguments) --consent-dir <dir of ACTIVE consent records>                                                      (REAL: refused unless every gate passes)
 //   node scripts/creative-autonomy-direct.mjs --rehearse <nominal|repair|worst> (same arguments; no consent record is read or written)                                              (OFFLINE: the REAL port and the REAL SpendGuard against a SIMULATED provider; nothing leaves the machine)
 //   FAMILY TEST (no reference image, no reading): add  --families <style-families.json> --family-ids A,B --product-key <key>   (one composition call per family, the product photograph only)
+//   AD (one advertisement, one decision): add  --ad --product-key <key>  : ONE composition call (the photograph only) in which Nordla decides the idea, the setting, the light, the place of the product (any measured placement) and the headline with its reserve
 //   SERIES (option C batch): add  --series <N> --avoid <json list of contents to avoid> --fix-placement <POSITION:FRAMING>  with ONE free family id: N sequential composition calls on the same photograph, each seeing the earlier scenes
 //   node scripts/creative-autonomy-direct.mjs --answers <dir holding reading.json and composition_<key>.json> (same arguments)                                              (OFFLINE: given answers instead of the model, for tests)
 // Gates for --execute: NORDLA_TRIAL_AUTHORIZATION equal to the plan id; the vision model served in the EU scope; the key and workspace in the environment (never printed); the output folder outside any git work tree; one ACTIVE consent record
@@ -25,6 +26,7 @@ import { worstCaseCallEur } from '../src/creative-autonomy/providers.js';
 import { createQwenVisionPort } from '../src/marketing-creative/alibaba/qwen-vision.js';
 import { loadAlibabaCreativeConfig } from '../src/marketing-creative/alibaba/config.js';
 import { SpendGuard } from '../src/marketing-creative/alibaba/budget.js';
+import { adInstruction, runAdComposition, AD_MAX_OUTPUT_TOKENS } from '../src/creative-autonomy/ad-composition.js';
 import { JsonlCallJournal } from '../src/marketing-creative/alibaba/journal.js';
 import { takeLiveCallLock } from '../src/marketing-creative/alibaba/live-call-lock.js';
 
@@ -43,6 +45,7 @@ const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python'
 const preparedPath = resolve(need('prepared')); const kit = JSON.parse(readFileSync(resolve(need('kit')), 'utf8')); const productsPath = resolve(need('products'));
 const prepared = JSON.parse(readFileSync(preparedPath, 'utf8')).images; const byId = new Map(prepared.map((i) => [i.id, { ...i, bytes_buffer: readFileSync(i.file) }]));
 for (const i of byId.values()) if (sha(i.bytes_buffer) !== i.sha256) refuse('PREPARED_IMAGE_CHANGED', { id: i.id });
+const adMode = flag('ad');
 const famMode = Boolean(arg('families')); const famLib = famMode ? JSON.parse(readFileSync(resolve(arg('families')), 'utf8')).families : null;
 const families = famMode ? need('family-ids').split(',').map((id) => { const f = famLib[id]; if (!f) refuse('UNKNOWN_FAMILY', { id }); const { name, ...principles } = f; return { id, name, principles }; }) : [];
 const seriesN = famMode && arg('series') ? Number(arg('series')) : 0; if (seriesN && (!Number.isInteger(seriesN) || seriesN < 2 || seriesN > 5)) refuse('SERIES_OUT_OF_RANGE');
@@ -50,9 +53,9 @@ if (seriesN && families.length !== 1) refuse('SERIES_NEEDS_ONE_FAMILY_ID');
 const seriesFamilies = seriesN ? Array.from({ length: seriesN }, (_, i) => ({ ...families[0], slot: `${families[0].id}_${i + 1}`, series: { index: i + 1, of: seriesN } })) : families;
 const avoid = arg('avoid') ? JSON.parse(readFileSync(resolve(arg('avoid')), 'utf8')) : [];
 const slotOf = (f) => f.slot ?? f.id;
-const references = (famMode ? [] : prepared).filter((i) => i.kind !== 'PRODUCT').map((i) => ({ ref_id: i.id, kind: i.kind, owner_note: i.owner_note, measured_colours: i.measured_colours }));
+const references = (famMode || adMode ? [] : prepared).filter((i) => i.kind !== 'PRODUCT').map((i) => ({ ref_id: i.id, kind: i.kind, owner_note: i.owner_note, measured_colours: i.measured_colours }));
 const positives = references.filter((r) => r.kind === 'POSITIVE');
-const products = JSON.parse(readFileSync(productsPath, 'utf8')).products.filter((p) => !famMode || p.key === need('product-key'));
+const products = JSON.parse(readFileSync(productsPath, 'utf8')).products.filter((p) => !(famMode || adMode) || p.key === need('product-key'));
 const FX = join(REPO, 'test/fixtures/creative-autonomy/'); const J = (f) => JSON.parse(readFileSync(FX + f, 'utf8'));
 const snaps = Object.fromEntries(['shopify-remax-fc02-20261107.json', 'shopify-batterie-mini-noir-20261105.json', 'shopify-batterie-mini-noir.json', 'shopify-gourde-tyeso.json'].map((f) => [f, J(f)]));
 const brand = loadMerchantCreativeBrand('habb'); const profile = resolveBrandProfile(brand);
@@ -68,14 +71,24 @@ const perProduct = products.map((p) => {
   const refs = verifiedReferencesOf(`${snap.product.title ?? ''} . ${verifiedTextOf(facts)} . ${(facts.features ?? []).filter((f) => typeof f === 'string').join(' . ')}`);
   const ownCables = [...(sheet.invariants?.confirmed ?? []), ...(sheet.invariants?.pending ?? [])].some((i) => i.kind === 'CABLE');
   const productFacts = { product: sheet.title ?? snap.product.title, variant: p.variant, verified_references: refs.map((r) => r.display), lit_side_of_the_photograph: sheet.measured?.lit_side?.side ?? null, tonal_class: sheet.measured?.tonal_class ?? null, hanging_part_share_of_height: sheet.measured?.hanging_part_share_of_height ?? null, product_carries_its_own_cables: ownCables };
-  return { ...p, sheet, facts, placementOptions, productFacts, image: byId.get(p.image_id) };
+  // what Nordla is given about the NATURE of the product (AD mode): the verified facts with their ids, the measured appearance, what the photograph shows
+  const hex = (rgb) => `#${rgb.map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+  const ad = adMode ? {
+    verifiedFacts: (sheet.facts ?? []).filter((f) => ['SHOPIFY_READ', 'OWNER_CONFIRMED'].includes(f.status)).map((f) => ({ id: f.id, claim: f.claim })),
+    productFacts: { ...productFacts, hanging_part_share_of_height: undefined, pendant_cable_below_the_body_share_of_height: sheet.measured?.hanging_part_share_of_height ?? null, appearance: { dominant_colours: (examen.dominant_colours ?? []).map((c) => ({ hex: hex(c.rgb), share: c.share })), aspect_width_over_height: examen.aspect_w_over_h ?? null, tonal_class: examen.tonal_class ?? null },
+      visible_on_the_photograph: [...(sheet.invariants?.confirmed ?? []).map((i) => ({ item: i.item, kind: i.kind, owner_confirmed: true })), ...(sheet.invariants?.pending ?? []).map((i) => ({ item: i.item, kind: i.kind, owner_confirmed: false }))], held_wordings: sheet.promises?.held_wordings ?? [] },
+  } : null;
+  return { ...p, sheet, facts, placementOptions, productFacts, ad, image: byId.get(p.image_id) };
 });
 
 // ---- the instructions (the READ one is exact; the COMPOSE system and facts are exact, the stored reading is added at run time)
 const readInstr = readingInstruction({ references });
 const composeInstrFor = (pp, reading = '<<THE STORED READING GOES HERE>>', family = null, previous = []) => compositionInstruction({ kit, reading, referencesShown: positives, productImageLabel: 'PRODUCT', objective: pp.objective, productFacts: pp.productFacts, placementOptions: pp.placementOptions, sceneProhibitions, family, previous, avoid });
 const imgTokens = (i) => Math.ceil(i.sent_size[0] / 28) * Math.ceil(i.sent_size[1] / 28) + 64;
-const calls = famMode ? perProduct.flatMap((pp) => seriesFamilies.map((f) => ({ name: `COMPOSE ${pp.key}__${slotOf(f)}`, instr: composeInstrFor(pp, null, f), images: [pp.image], out_cap: DIRECTION_MAX_OUTPUT_TOKENS.compose, expected_out: 2000, reading_assumed_chars: f.series ? 900 * (f.series.index - 1) : 0, product: pp.key, family: f })))
+const AD_BRAND = { name: profile.merchant_display ?? 'HABB, Namur', language: 'fr-BE' };
+const adObjective = (pp) => pp.ad_objective ?? 'Concevoir une annonce désirable pour ce produit, pour HABB à Namur : une image et une accroche qui mettent le produit en valeur.';
+const adInstrFor = (pp) => adInstruction({ kit, objective: adObjective(pp), productFacts: pp.ad.productFacts, verifiedFacts: pp.ad.verifiedFacts, placementOptions: pp.placementOptions, sceneProhibitions, brand: AD_BRAND });
+const calls = adMode ? perProduct.map((pp) => ({ name: `AD ${pp.key}`, instr: adInstrFor(pp), images: [pp.image], out_cap: AD_MAX_OUTPUT_TOKENS, expected_out: 3000, reading_assumed_chars: 0, product: pp.key })) : famMode ? perProduct.flatMap((pp) => seriesFamilies.map((f) => ({ name: `COMPOSE ${pp.key}__${slotOf(f)}`, instr: composeInstrFor(pp, null, f), images: [pp.image], out_cap: DIRECTION_MAX_OUTPUT_TOKENS.compose, expected_out: 2000, reading_assumed_chars: f.series ? 900 * (f.series.index - 1) : 0, product: pp.key, family: f })))
   : [{ name: 'READ', instr: readInstr, images: references.map((r) => byId.get(r.ref_id)), out_cap: DIRECTION_MAX_OUTPUT_TOKENS.read, expected_out: 1900, reading_assumed_chars: 0 },
   ...perProduct.map((pp) => ({ name: `COMPOSE ${pp.key}`, instr: composeInstrFor(pp), images: [pp.image, ...positives.map((r) => byId.get(r.ref_id))], out_cap: DIRECTION_MAX_OUTPUT_TOKENS.compose, expected_out: 2300, reading_assumed_chars: 6000, product: pp.key }))];
 const PRICE = FRANKFURT_CATALOGUE.models[MODEL]; const EUR = 0.92;
@@ -87,8 +100,8 @@ const costRows = calls.map((c) => {
 });
 const r4 = (v) => Math.round(v * 10000) / 10000; const sum = (k) => r4(costRows.reduce((n, r) => n + r[k], 0));
 const distinctImages = [...new Map(calls.flatMap((c) => c.images).map((i) => [i.id, i])).values()];
-const codeFiles = ['src/creative-autonomy/reference-direction.js', 'src/creative-autonomy/scene-clarify.js', 'src/creative-autonomy/visible-scene-check.js', 'src/marketing-creative/alibaba/qwen-vision.js', 'scripts/creative-autonomy-direct.mjs'];
-const identity = { kind: seriesN ? 'DIRECTION_SERIES' : famMode ? 'DIRECTION_BY_FAMILIES' : 'DIRECTION_BY_REFERENCES', ...(famMode ? { families: families.map((f) => [f.id, sha(JSON.stringify(f.principles))]) } : {}), ...(seriesN ? { series: seriesN, sequential_each_sees_the_earlier_scenes: true, avoid_sha256: sha(JSON.stringify(avoid)), fixed_placement: arg('fix-placement') ?? null } : {}), model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE, ceiling_eur: cap, max_calls: calls.length * 4, kit_sha256: sha(JSON.stringify(kit)), images: distinctImages.map((i) => [i.id, i.sha256]), read_system_sha256: sha(readInstr.system), read_user_sha256: sha(readInstr.user),
+const codeFiles = ['src/creative-autonomy/reference-direction.js', 'src/creative-autonomy/scene-clarify.js', 'src/creative-autonomy/visible-scene-check.js', 'src/creative-autonomy/ad-composition.js', 'src/marketing-creative/alibaba/qwen-vision.js', 'scripts/creative-autonomy-direct.mjs'];
+const identity = { kind: adMode ? 'DIRECTION_AD' : seriesN ? 'DIRECTION_SERIES' : famMode ? 'DIRECTION_BY_FAMILIES' : 'DIRECTION_BY_REFERENCES', ...(famMode ? { families: families.map((f) => [f.id, sha(JSON.stringify(f.principles))]) } : {}), ...(seriesN ? { series: seriesN, sequential_each_sees_the_earlier_scenes: true, avoid_sha256: sha(JSON.stringify(avoid)), fixed_placement: arg('fix-placement') ?? null } : {}), model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE, ceiling_eur: cap, max_calls: calls.length * 4, kit_sha256: sha(JSON.stringify(kit)), images: distinctImages.map((i) => [i.id, i.sha256]), read_system_sha256: sha(readInstr.system), read_user_sha256: sha(readInstr.user),
   products: perProduct.map((pp) => ({ key: pp.key, compose_system_sha256: famMode ? sha(seriesFamilies.map((f) => composeInstrFor(pp, null, f).system).join(':')) : sha(composeInstrFor(pp).system), facts_sha256: sha(JSON.stringify([pp.productFacts, pp.placementOptions, pp.objective])) })), code_sha256: sha(codeFiles.map((f) => fileSha(join(REPO, f))).join(':')) };
 const planId = `dr-${sha(JSON.stringify(identity)).slice(0, 16)}`;
 const plan = { plan_id: planId, what: 'ONE vision call that READS the references, then ONE vision call per product that composes its scene; at most one repair each. Output: the reading and one composition per product, with the reasons. No render; nothing is sent to the generator.', model: MODEL, scope: SCOPE, region: REGION, purpose: PURPOSE,
@@ -97,7 +110,8 @@ const plan = { plan_id: planId, what: 'ONE vision call that READS the references
   identity };
 mkdirSync(outDir, { recursive: true }); writeFileSync(join(outDir, `${planId}.plan.json`), JSON.stringify(plan, null, 1));
 writeFileSync(join(outDir, 'read.instruction.system.txt'), readInstr.system); writeFileSync(join(outDir, 'read.instruction.user.json'), JSON.stringify(JSON.parse(readInstr.user), null, 1));
-if (famMode) for (const pp of perProduct) for (const f of seriesFamilies) writeFileSync(join(outDir, `compose_${pp.key}__${slotOf(f)}.instruction.system.txt`), composeInstrFor(pp, null, f).system);
+if (adMode) for (const pp of perProduct) { writeFileSync(join(outDir, `ad_${pp.key}.instruction.system.txt`), adInstrFor(pp).system); writeFileSync(join(outDir, `ad_${pp.key}.instruction.user.json`), JSON.stringify(JSON.parse(adInstrFor(pp).user), null, 1)); }
+else if (famMode) for (const pp of perProduct) for (const f of seriesFamilies) writeFileSync(join(outDir, `compose_${pp.key}__${slotOf(f)}.instruction.system.txt`), composeInstrFor(pp, null, f).system);
 else for (const pp of perProduct) writeFileSync(join(outDir, `compose_${pp.key}.instruction.system.txt`), composeInstrFor(pp).system);
 
 // ---- the consent DRAFTS: one record per image that leaves the machine, naming its exact bytes; NONE is active until the owner activates it
@@ -132,7 +146,12 @@ if (mode === 'answers') {
     choices: ['COMPOSITION', 'PRODUCT_PLACEMENT', 'LIGHT', 'PALETTE', 'TEXT_RESERVE'].map((d) => ({ decision: d, why: pad(340, `Simulated reason for ${d}.`) })) }; };
   const tokensOf = (t) => Math.ceil(t.length / 4.4); const counters = {}; const rcv = [];
   const famOfTag = (tag) => families.find((f) => tag.includes(`__${f.id}`)) ?? null;
-  const simulate = (tag, key) => { counters[tag] = (counters[tag] ?? 0) + 1; const n = counters[tag]; const full = JSON.stringify(tag === 'READ' ? readingAnswer : compositionAnswer(perProduct.find((p) => p.key === key), famOfTag(tag)), null, 1);
+  const adAnswer = (pp) => { const o = pp.placementOptions.options.find((x) => x.fits_in_frame) ?? pp.placementOptions.options[0]; const ids = pp.ad.verifiedFacts.map((f) => f.id).slice(0, 1);
+    return { starting_point: 'PRODUCT_NATURE', intention: pad(300, 'Simulated intention.'), supported_by: ids, product_nature: pad(340, 'Simulated reading of the nature of the product.'), idea: 'A compact precious object stands in a calm place lit from one side.', product_position: o.product_position, product_framing: o.product_framing,
+      structure: 'Two tall planes rise behind the product.', setting: 'A bare hall with a smooth floor.', materials: 'Matte plaster and a smooth stone support.', atmosphere: 'A calm hall.', light: 'A wide soft light from the left.', text_reserve: { zone: 'TOP_RIGHT', description: 'A calm bare wall surface at the top right, a muted tone.' },
+      elements: [{ zone: 'BACKGROUND', element: 'A tall plane' }, { zone: 'MIDGROUND', element: 'A low stone support' }], resolution: 'Nothing to resolve.', placement_why: pad(250, 'Simulated placement reason.'), headline: 'Pensée pour partir léger.', headline_role: pad(250, 'Simulated role.'), headline_lines: 'TWO',
+      palette_roles: [{ colour: 'STEEL_NAVY', role: 'DOMINANT', surfaces: 'back planes' }, { colour: 'TERRACOTTA', role: 'ACCENT', surfaces: 'a narrow band' }], choices: ['COMPOSITION', 'PRODUCT_PLACEMENT', 'LIGHT', 'PALETTE', 'TEXT_RESERVE'].map((d) => ({ decision: d, why: pad(300, `Simulated reason for ${d}.`) })) }; };
+  const simulate = (tag, key) => { counters[tag] = (counters[tag] ?? 0) + 1; const n = counters[tag]; const full = JSON.stringify(tag === 'READ' ? readingAnswer : tag.startsWith('AD_') ? adAnswer(perProduct.find((p) => p.key === key)) : compositionAnswer(perProduct.find((p) => p.key === key), famOfTag(tag)), null, 1);
     const cut = (t, tok) => t.slice(0, Math.floor(tok * 4.4));
     if (scenario === 'worst') { const cap2 = tag === 'READ' ? DIRECTION_MAX_OUTPUT_TOKENS.read : DIRECTION_MAX_OUTPUT_TOKENS.compose; return { text: cut(full.repeat(4), cap2), completion: cap2 }; } // every completion runs to its cap and is cut: the whole chain of repairs is spent
     if (scenario === 'repair' && n === 1) { const t2 = cut(full, 2600).slice(0, Math.floor(full.length * 0.7)); return { text: t2, completion: Math.min(2600, tokensOf(t2)) }; } // the first answer of every call is cut (the very failure of the first real run); the repair is whole
@@ -163,6 +182,17 @@ if (mode === 'answers') {
 }
 const rehearsalReport = (outcome, extra = {}) => { console.log(JSON.stringify({ rehearsal: arg('rehearse'), plan_id: planId, ceiling_eur: cap, outcome, ...extra, received_by_the_port: globalThis.__rehearsalReceived, reservations: globalThis.__rehearsalReserves, ledger_final: budget.snapshot() }, null, 1)); };
 const stopped = (e, where) => { if (mode === 'rehearse') { rehearsalReport('STOPPED', { where, code: e.code ?? null, message: String(e.message).slice(0, 200) }); process.exit(0); } writeFileSync(join(outDir, 'direction.STOPPED.json'), JSON.stringify({ plan_id: planId, where, code: e.code ?? null, message: String(e.message).slice(0, 500), history: e.history ?? null, calls: logCalls }, null, 1)); console.error(JSON.stringify({ stopped: e.code ?? 'ERROR', where, message: String(e.message).slice(0, 300), kept: join(outDir, 'brain-calls'), ledger: budget?.snapshot() ?? null }, null, 1)); process.exit(4); };
+if (adMode) {
+  const pp = perProduct[0]; const c = calls[0]; let result;
+  try { result = await runAdComposition({ complete: makeComplete(`AD_${pp.key}`, c.images, AD_MAX_OUTPUT_TOKENS, pp.key), kit, objective: adObjective(pp), productFacts: pp.ad.productFacts, verifiedFacts: pp.ad.verifiedFacts, placementOptions: pp.placementOptions, sceneProhibitions, brand: AD_BRAND, facts: pp.facts, profile, sheet: pp.sheet }); } catch (e) { stopped(e, `AD ${pp.key}`); }
+  writeFileSync(join(outDir, `ad_${pp.key}.json`), JSON.stringify(result, null, 1));
+  const v = result.value; const refus = result.history.flatMap((h) => h.violations.map((x) => `${x.field} ${x.rule}`));
+  if (mode === 'rehearse') { rehearsalReport('COMPLETE', { headline: v.headline, position: `${v.product_position}/${v.product_framing}`, repairs: result.history.length - 1 }); process.exit(0); }
+  const md = [`# Annonce : décisions de Nordla (${pp.key})`, '', `Plan ${planId} · modèle ${MODEL} (${SCOPE}) · ${logCalls.length} appels`, '', `**Point de départ** : ${v.starting_point} — ${v.intention}`, `**Appuyé par les faits** : ${v.supported_by.join(', ') || 'aucune promesse'}`, '', `**Nature du produit lue** : ${v.product_nature}`, '', `**Idée** : ${v.idea}`, '', `**Placement** : ${v.product_position} / ${v.product_framing} — ${v.placement_why}`, `**Structure** : ${v.structure}`, `**Décor** : ${v.setting}`, `**Matières** : ${v.materials}`, `**Atmosphère** : ${v.atmosphere}`, `**Lumière** : ${v.light}`,
+    `**Éléments** : ${v.elements.map((e) => `[${e.zone}] ${e.element}`).join(' | ')}`, '', `**Accroche** : « ${v.headline} » (${v.headline_lines}) — ${v.headline_role}`, `**Réserve** : ${v.text_reserve.zone} — ${v.text_reserve.description}`, `**Résolution** : ${v.resolution}`, '', '**Palette** :', ...v.palette_roles.map((x) => `- ${x.colour} (${kit.colours[x.colour]?.hex}) : ${x.role} — ${x.surfaces}`), '', '**Choix expliqués** :', ...v.choices.map((x) => `- ${x.decision} : ${x.why}`), '', refus.length ? `Refus avant la réponse retenue : ${refus.join('; ')}` : ''];
+  writeFileSync(join(outDir, 'annonce_decisions.md'), md.join('\n'));
+  console.log(JSON.stringify({ plan_id: planId, status: 'AD_COMPOSED', calls: logCalls.length, ledger: budget?.snapshot() ?? null, outputs: [`ad_${pp.key}.json`, 'annonce_decisions.md'].map((f) => join(outDir, f)) }, null, 1)); process.exit(0);
+}
 let reading = { value: { references: [], synthesis: '' } }; if (!famMode) { try { reading = await runReading({ complete: makeComplete('READ', calls[0].images, DIRECTION_MAX_OUTPUT_TOKENS.read, null), references }); } catch (e) { stopped(e, 'READ'); }
 writeFileSync(join(outDir, 'reading.json'), JSON.stringify(reading, null, 1)); }
 const compositions = {};
