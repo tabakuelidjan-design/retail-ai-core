@@ -7,6 +7,8 @@ import { ask } from './reference-direction.js';
 
 export const CONCEPT_MAX_OUTPUT_TOKENS = 3200;
 const free = (max) => text({ max, fit: true });
+export const PRODUCT_UNCHANGEABLE = 'THE PRODUCT IS REAL AND UNCHANGEABLE. It appears as the photograph shows it: its shape, size, colours, parts (cables, straps, lids) and pose are never altered, and it is placed in the scene as it is. An idea that needs it transformed (melted, opened, transparent, resized, recoloured, split, floating apart, shown in use by hands) cannot be used. scene_prohibitions lists what a scene never holds. The light of the scene must be compatible with the soft, even light of the packshot (the side it comes from is product_facts.lit_side_of_the_photograph).';
+export const VERIFIED_FACTS_ONLY = 'Verified facts only: any promise in a concept (idea or headline) must rest on verified_facts, listed by id in supported_by (it may stay empty). Never invent a capability, a duration, a number or a fact about the world; if a concept uses a real place or object, rely only on what you are sure is true. No benefit is required.';
 export const CHOICES = Object.freeze({ ONE: 'ONE', TWO: 'TWO', THREE: 'THREE' });
 
 export const conceptSpec = (factIds = []) => obj({
@@ -32,8 +34,8 @@ export function conceptInstruction({ brief, productFacts, verifiedFacts, scenePr
     'Look at the product itself: what it is, what it does, the technology it carries, its design (form, proportions, colours, materials, finish, details) and its verified characteristics (product_facts, verified_facts). Then read the campaign: brief.audience, brief.occasion, brief.objective and brief.offer, and the brand: brief.merchant_identity, brief.merchant_voice.',
     'Propose THREE concepts for genuinely different universes: different in kind, not in colour or in material. A situation of use, a scene with objects or an abstract creation can all work, and none is imposed. Each concept is a complete commercial proposal: what the viewer sees (the universe, the place of the product, the light, the mood), why it comes from THIS product (its design or its function), why it speaks to the public of the campaign, and the headline you imagine.',
     'The public in the brief shapes the concepts; do not deduce tastes from an age alone. When brief.audience is null the public is not defined: do not invent a target.',
-    'THE PRODUCT IS REAL AND UNCHANGEABLE. It appears as the photograph shows it: its shape, size, colours, parts (cables, straps, lids) and pose are never altered, and it is placed in the scene as it is. An idea that needs it transformed (melted, opened, transparent, resized, recoloured, split, floating apart, shown in use by hands) cannot be used. scene_prohibitions lists what a scene never holds. The light of the scene must be compatible with the soft, even light of the packshot (the side it comes from is product_facts.lit_side_of_the_photograph).',
-    'Verified facts only: any promise in a concept (idea or headline) must rest on verified_facts, listed by id in supported_by (it may stay empty). Never invent a capability, a duration, a number or a fact about the world; if a concept uses a real place or object, rely only on what you are sure is true. No benefit is required.',
+    PRODUCT_UNCHANGEABLE,
+    VERIFIED_FACTS_ONLY,
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
     ...renderContract(spec, 'answer'),
     'how_they_differ says how the three differ in kind; choice is the concept you retain and why_this_one says why it is the strongest for this campaign. The composition will later develop the concept you choose, faithfully. Be concise: respect the lengths, an answer that is cut off is refused.',
