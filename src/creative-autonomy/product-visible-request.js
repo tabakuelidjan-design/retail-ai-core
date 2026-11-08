@@ -91,7 +91,8 @@ export function positionOfFrame(frame) {
   const cx = (pl.x0 + pl.w / 2) / W;
   return { third: cx < 0.38 ? 'LEFT_THIRD' : cx > 0.62 ? 'RIGHT_THIRD' : 'CENTER', centre_x_share: Math.round(cx * 1000) / 1000 };
 }
-export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null, freeDecisionsFirst = false }) {
+export function buildProductVisibleRequest({ concept, artDirection: art, stage, sheet, frame, brief = {}, profile = {}, productAssetRef = 'asset://product-visible/frame', ideaFromRationale = false, invariantsText = null, freeDecisionsFirst = false, clarification = null }) {
+  const clar = freeDecisionsFirst && clarification ? clarification : null; // the model's own completion of the scene (scene-clarify.js): setting, layout, calm area, the scene elements as ONE consistent list
   if (!concept || !art || !stage?.camera || !stage?.key_light) throw new TypeError('concept, art direction and stage are required');
   const scene = composeScene({ artDirection: art, productAssetRef }); // validates the art direction as a scene and structures its layers; throws if the art direction is not a valid scene
   // In this mode the director MAY speak of the product's place, light and contact (lighting_intent, relationship...), but a scene ELEMENT may never be, or name, the product or its kind: a second power bank on the wall is a second product.
@@ -133,7 +134,10 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
   (stage.accent_lights ?? []).forEach((l, i) => w.put(`stage.accent_lights[${i}]`, `An accent: ${LIGHT_KIND_WORDS[l.kind] ?? 'a light'} ${SIDE_WORDS[l.side] ?? 'from the side'}, ${LEVEL_WORDS[l.intensity] ?? 'low intensity'}. `, { value: `${l.kind}/${l.side}/${l.intensity}` }));
   w.text('A soft contact shadow under the product, and a soft shadow of anything that hangs, fall away from the light. ');
   w.put('art_direction.depth_model', `Depth: ${DEPTH_WORDS[art.depth_model] ?? ''}. `, { value: art.depth_model });
-  for (const zone of ['FOREGROUND', 'MIDGROUND', 'BACKGROUND']) {
+  if (clar) {
+    for (const zone of ['FOREGROUND', 'MIDGROUND', 'BACKGROUND']) clar.elements.forEach((e, i) => { if (e.zone !== zone) return; w.text(`${ZONE_WORDS[zone]}: `); w.put(`scene_clarification.elements[${i}]`, stripDot(e.element), { value: e.element, kind: 'VERBATIM' }); w.text('. '); });
+    art.narrative_elements.forEach((e, i) => notTransmitted.push({ field: `art_direction.narrative_elements[${i}]`, reason: 'superseded by scene_clarification.elements: the model restated the scene elements as one consistent list (cord_resolution gives its reason)', was: e.element }));
+  } else for (const zone of ['FOREGROUND', 'MIDGROUND', 'BACKGROUND']) {
     const layers = scene.layers.filter((l, i) => i > 0 && l.role === zone && !l.optional);
     layers.forEach((l) => { w.text(`${ZONE_WORDS[zone]}: `); w.put(`art_direction.narrative_elements[${art.narrative_elements.findIndex((e) => e.element === l.content)}]`, stripDot(l.content), { value: l.content, kind: 'VERBATIM' }); w.text('. '); });
   }
@@ -143,12 +147,19 @@ export function buildProductVisibleRequest({ concept, artDirection: art, stage, 
     const wanted = stage.wanted_but_not_available ?? [];
     (stage.props ?? []).forEach((p, i) => notTransmitted.push({ field: `stage.props[${i}]`, reason: `${p.shape}/${p.material}/${p.placement}/${p.scale} is not sent: the art direction already carries ${art.narrative_elements.length} scene element(s) by zone, so a closed-vocabulary prop would describe the scene a second time${p.shape === 'PLINTH' ? '; a PLINTH is never a second support (the support is stage.support_surface)' : ''}`, stage_reason: p.reason ?? null, ...(wanted.length ? { stage_wanted_but_not_available: wanted } : {}) }));
   } else (stage.props ?? []).forEach((p, i) => w.put(`stage.props[${i}]`, `A ${LEVEL_WORDS[p.scale]?.replace(' intensity', '') ?? 'medium'}-scale ${MATERIAL_WORDS[p.material] ?? ''} ${SHAPE_WORDS[p.shape] ?? 'form'} ${PLACEMENT_WORDS[p.placement] ?? ''}${p.word ? ` carrying the word "${p.word}"` : ''}. `, { value: `${p.shape}/${p.material}/${p.placement}/${p.scale}` }));
-  w.put('art_direction.negative_space_strategy', `${stripDot(SPACE_WORDS[art.negative_space_strategy] ?? '')}. `.replace(/^\. $/, ''), { value: art.negative_space_strategy });
+  if (clar) { w.text('Calm area: '); w.put('scene_clarification.calm_area', stripDot(clar.calm_area), { kind: 'VERBATIM' }); w.text('. '); notTransmitted.push({ field: 'art_direction.negative_space_strategy', reason: `superseded by scene_clarification.calm_area (${art.negative_space_strategy} did not say on which side)` }); }
+  else w.put('art_direction.negative_space_strategy', `${stripDot(SPACE_WORDS[art.negative_space_strategy] ?? '')}. `.replace(/^\. $/, ''), { value: art.negative_space_strategy });
   // 4. MATERIALS AND ATMOSPHERE
-  w.text('Atmosphere: '); w.put('art_direction.atmosphere', stripDot(art.atmosphere), { kind: 'VERBATIM' }); w.text('. Materials: '); w.put('art_direction.material_language', stripDot(art.material_language), { kind: 'VERBATIM' }); w.text('. ');
+  w.text('Atmosphere: '); w.put('art_direction.atmosphere', stripDot(art.atmosphere), { kind: 'VERBATIM' }); w.text('. Materials: ');
+  if (clar?.materials) { w.put('scene_clarification.materials', stripDot(clar.materials), { kind: 'VERBATIM' }); notTransmitted.push({ field: 'art_direction.material_language', reason: 'superseded by scene_clarification.materials: the model restated the materials so that they agree with its other decisions', was: art.material_language }); }
+  else w.put('art_direction.material_language', stripDot(art.material_language), { kind: 'VERBATIM' });
+  w.text('. ');
   const tone = profile.tone_words?.[stage.backdrop_tone] ?? TONE_WORDS[stage.backdrop_tone] ?? String(stage.backdrop_tone ?? '').toLowerCase().replace(/_/g, ' ');
   const roomWords = freeDecisionsFirst ? roomWordsInFreeText(art) : [];
-  if (roomWords.length) notTransmitted.push({ field: 'stage.backdrop', reason: `the free text already describes the room (words: ${roomWords.join(', ')}): the enumerations backdrop ${stage.backdrop}, tone ${stage.backdrop_tone} and floor finish ${stage.floor_finish} are not sent, they would describe it a second time and differently` });
+  if (clar) {
+    w.text('Setting: '); w.put('scene_clarification.setting', stripDot(clar.setting), { kind: 'VERBATIM' }); w.text('. Layout: '); w.put('scene_clarification.structure', stripDot(clar.structure), { kind: 'VERBATIM' }); w.text('. ');
+    notTransmitted.push({ field: 'stage.backdrop', reason: `superseded by scene_clarification.setting (the enumerations ${stage.backdrop}/${stage.backdrop_tone}/${stage.floor_finish} are not sent)` });
+  } else if (roomWords.length) notTransmitted.push({ field: 'stage.backdrop', reason: `the free text already describes the room (words: ${roomWords.join(', ')}): the enumerations backdrop ${stage.backdrop}, tone ${stage.backdrop_tone} and floor finish ${stage.floor_finish} are not sent, they would describe it a second time and differently` });
   else w.put('stage.backdrop', `Setting: ${BACKDROP_WORDS[stage.backdrop] ?? 'a set'} in ${tone}, ${FLOOR_WORDS[stage.floor_finish] ?? 'a surface'} underfoot. `, { value: `${stage.backdrop}/${stage.backdrop_tone}/${stage.floor_finish}` });
   w.put('art_direction.emotional_temperature', `Mood: ${MOOD_WORDS[art.emotional_temperature] ?? 'neutral'}. `, { value: art.emotional_temperature });
   // 5. READABILITY (a requirement on the RESULT, no value or hue of background imposed)
