@@ -163,7 +163,7 @@ function eligibleImage(media, req, expectedModel, { explicit }) {
  * Pure matching on one Shopify read: { product, productVariant } as returned by CREATIVE_PRODUCT_MEDIA_QUERY.
  * Returns every eligible image of THIS variant, best first. Throws a CreativeMediaError when none is verifiable.
  */
-export function chooseVerifiedProductImages({ product, productVariant, productId, variantId }) {
+export function chooseVerifiedProductImages({ product, productVariant, productId, variantId, ownerConfirmation = null }) {
   if (!product?.id) throw new CreativeMediaError(MEDIA_ERROR.PRODUCT_NOT_FOUND);
   if (productId && product.id !== productId) throw new CreativeMediaError(MEDIA_ERROR.PRODUCT_MISMATCH);
   if (!productVariant?.id) throw new CreativeMediaError(MEDIA_ERROR.VARIANT_NOT_FOUND);
@@ -181,6 +181,12 @@ export function chooseVerifiedProductImages({ product, productVariant, productId
   let basis; let pool; let explicit;
   if (linked.length) { basis = 'VARIANT_MEDIA_LINK_IN_SHOPIFY'; pool = linked; explicit = true; }
   else if (product.hasOnlyDefaultVariant === true) { basis = 'PRODUCT_WITHOUT_OPTIONS'; pool = product.media?.nodes ?? []; explicit = true; }
+  else if (ownerConfirmation && ownerConfirmation.product_id === product.id && ownerConfirmation.variant_id === productVariant.id) {
+    // the owner confirmed locally which catalogue image shows this variant (Shopify links none); the same contradiction checks still apply below
+    basis = 'OWNER_CONFIRMED_LOCAL'; explicit = true;
+    pool = (product.media?.nodes ?? []).filter((m) => m?.id === ownerConfirmation.media_id);
+    if (!pool.length) throw new CreativeMediaError(MEDIA_ERROR.NO_VERIFIED_SOURCE_IMAGE, 'the image confirmed by the owner is no longer in the catalogue');
+  }
   else {
     if (req.unverifiable.length) throw new CreativeMediaError(MEDIA_ERROR.NO_VERIFIED_SOURCE_IMAGE,
       `variant option(s) ${JSON.stringify(req.unverifiable)} cannot be verified from image metadata; link the image to the variant in Shopify`);
@@ -191,7 +197,7 @@ export function chooseVerifiedProductImages({ product, productVariant, productId
   for (const media of pool) {
     const ok = eligibleImage(media, req, expectedModel, { explicit });
     if (!ok) continue;
-    options.push({ media_id: ok.media_id, url: ok.url, width_px: ok.width_px, height_px: ok.height_px,
+    options.push({ ...(basis === 'OWNER_CONFIRMED_LOCAL' ? { expected_sha256: ownerConfirmation.sha256 } : {}), media_id: ok.media_id, url: ok.url, width_px: ok.width_px, height_px: ok.height_px,
       variant_id: productVariant.id, variant_title: productVariant.title, product_id: product.id,
       evidence: { variant: basis, color: req.color ?? 'NOT_APPLICABLE', capacity: req.capacity == null ? 'NOT_APPLICABLE' : (explicit ? 'NOT_CONTRADICTED' : 'EXPLICIT_MATCHED_CAPACITY'),
         supplier_model: expectedModel.length && ok.models.length ? 'MATCHED' : 'NOT_ASSERTED' } });
@@ -226,7 +232,7 @@ export async function resolveVerifiedShopifyMedia({ shopify, request, now = () =
   catch (e) { throw new CreativeMediaError(MEDIA_ERROR.SHOPIFY_QUERY_FAILED, String(e?.message ?? e).slice(0, 200)); }
   const p = data?.product; const v = data?.productVariant;
   if (!p) throw new CreativeMediaError(MEDIA_ERROR.PRODUCT_NOT_FOUND);
-  const candidates = chooseVerifiedProductImages({ product: p, productVariant: v, productId, variantId });
+  const candidates = chooseVerifiedProductImages({ product: p, productVariant: v, productId, variantId, ownerConfirmation: request.ownerMediaConfirmation ?? null });
   const fresh = { read_at: now().toISOString(), product: { id: p.id, title: p.title, status: p.status, description: p.description, productType: p.productType, tags: p.tags,
     variants: { nodes: (p.variants?.nodes ?? []).map(({ id, title, price, inventoryQuantity }) => ({ id, title, price, inventoryQuantity })) } } };
   const identity = { merchant_id: merchantId, product_id: p.id, variant_id: v.id, variant_title: v.title,
@@ -273,6 +279,8 @@ export async function fetchVerifiedProductImage(candidate, { fetchImpl = fetch, 
       info.width_px !== candidate.width_px || info.height_px !== candidate.height_px ||
       Math.min(info.width_px, info.height_px) < 800 || Math.max(info.width_px, info.height_px) > 6000)
     throw new CreativeMediaError(MEDIA_ERROR.INVALID_IMAGE_BYTES, 'image type or measured dimensions do not match Shopify');
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  if (candidate.expected_sha256 && candidate.expected_sha256 !== sha) throw new CreativeMediaError(MEDIA_ERROR.INVALID_IMAGE_BYTES, 'the catalogue image no longer matches the one confirmed by the owner');
   const decoded = decode(bytes);
   if (!decoded || decoded.width_px !== info.width_px || decoded.height_px !== info.height_px)
     throw new CreativeMediaError(MEDIA_ERROR.INVALID_IMAGE_BYTES, 'image bytes do not decode completely');

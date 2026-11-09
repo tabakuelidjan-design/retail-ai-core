@@ -25,6 +25,7 @@ import { CATALOG_ORIGIN, ADMIN_UPLOAD_ORIGIN } from '../media-processing-policy.
 import { createShopifyCatalog } from './shopify-catalog.js';
 import { stageAdminUpload, inspectUpload } from '../uploaded-media.js';
 import { stageVerifiedShopifyMedia } from '../product-media.js';
+import { createMediaConfirmations } from '../media-confirmations.js';
 import { TRIAL_LIMITS, RECOMMENDED } from '../trial.js';
 import { loadAdProducts } from '../ad-products.js';
 import { AD_ROUTE_ID } from '../ad-route.js';
@@ -157,15 +158,16 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
   };
   const paidRun = (args) => runAutonomous({ ...args, maxRepairCalls: 4, reservedRepairs: { STAGE: 1 }, repairsPerStage: { STAGE: 2 }, maxHeadlineCalls: 1 });
 
+  const mediaConfirmations = createMediaConfirmations({ file: join(dataDir, 'media-confirmations.json'), now });
   const integration = createIntegration({ tenant_id: merchantId, creativeProduction: {
-    shopify, ledger, policyId: POLICY_ID, runCeilingEur: LIVE_CAPS.attempt_eur, brand: BRAND, live_local: true, nonProduction: false, run: paidRun, ...(cdnFetch ? { fetchImpl: cdnFetch } : {}),
+    shopify, mediaConfirmations, ledger, policyId: POLICY_ID, runCeilingEur: LIVE_CAPS.attempt_eur, brand: BRAND, live_local: true, nonProduction: false, run: paidRun, ...(cdnFetch ? { fetchImpl: cdnFetch } : {}),
     workdirFor: (runId) => join(dataDir, 'runs', runId), providers } });
   const revisions = createRevisionService({ engines: local, profile, ceilingEur: LIVE_CAPS.attempt_eur });
 
   // FREE preflight, before any paid phase is offered: the verified photo is staged (Shopify read + CDN download, or the uploaded file) and examined by the LOCAL cut-out engine.
   // A photo without a plain or transparent background cannot become a faithful visual: the administrator is told now, instead of paying for a concept that could never be finished.
   const preflight = async ({ product_id, variant_id, variant_title = null, staged = null }) => {
-    const st = staged ?? await stageVerifiedShopifyMedia({ shopify, request: { merchantId, productId: product_id, variantId: variant_id, expectedVariantTitle: variant_title }, workdir: join(dataDir, 'preflight', `${product_id}`.split('/').pop()), fetchImpl: cdnFetch ?? fetch, now });
+    const st = staged ?? await stageVerifiedShopifyMedia({ shopify, request: { merchantId, productId: product_id, variantId: variant_id, expectedVariantTitle: variant_title, ownerMediaConfirmation: mediaConfirmations.find(product_id, variant_id) }, workdir: join(dataDir, 'preflight', `${product_id}`.split('/').pop()), fetchImpl: cdnFetch ?? fetch, now });
     const outDir = join(dataDir, 'preflight', st.sha256.slice(0, 16)); mkdirSync(outDir, { recursive: true });
     const r = await local.examine({ photoPath: st.photoPath, outDir });
     return { ok: r.status === 'CUT_OUT', status: r.status, reasons: r.reasons ?? [], sha256_prefix: st.sha256.slice(0, 12), width_px: st.photoMeta?.width_px ?? null, height_px: st.photoMeta?.height_px ?? null };

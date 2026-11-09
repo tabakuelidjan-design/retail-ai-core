@@ -3,11 +3,11 @@
  "title": "Batterie externe 20 000 mAh – 45W (Bleu)",
  "photo": {
   "status": "AVAILABLE",
-  "path_hint": "~/nordla-private/creator-live/uploads/8e47bf25c928fa2e/source-8e47bf25c928fa2e.png",
-  "size": [
-   1234,
-   1275
-  ]
+  "source": "catalogue Shopify, image remax_fc-02.jpg, confirmée par le propriétaire le 2026-11-09 pour la variante Bleu (confirmation locale : media-confirmations.json)",
+  "media_id": "gid://shopify/MediaImage/70901308359004",
+  "sha256": "e2945061d50e96e04ab666ebc08858438d8b45be69957fd728948f2536f35190",
+  "size": [1000, 1000],
+  "previous_reading_photo": "upload 8e47bf25c928fa2e (1234x1275), même produit, fichier différent ; les invariants ci-dessous ont été relus sur la photo B le 2026-11-09 : tous visibles, aucune contradiction ; connecteur du câble pendant vu presque de profil à 1000 px (type USB-C non vérifiable sur cette photo)"
  },
  "facts": [
   {
