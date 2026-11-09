@@ -90,7 +90,7 @@ test('Creator screen: never asks to select, confirm or approve the source photo,
   const ui = readFileSync(new URL('../src/creative-autonomy/creator/ui/creator.js', import.meta.url), 'utf8');
   assert.ok(!/confirm(ez|er)? la photo|choisi(ssez|r) la photo|valide(z|r) la photo|approuve(z|r) la photo|sélectionne(z|r) la photo/i.test(ui));
   assert.ok(!/cdn\.shopify|source_url|photo_url/.test(ui), 'the source photo is never displayed for review');
-  assert.match(ui, /Démonstration simulée/); assert.match(ui, /SIMULATION — fournisseurs simulés, aucune dépense réelle/); assert.match(ui, /pas une image d’un fournisseur réel/); // the label is "SIMULATION" since 7f899199 (it was "SIMULÉ"): the simulated nature stays stated on the screen, in the banner and in the top bar chip
+  assert.match(ui, /Démonstration simulée/); assert.match(ui, /SIMULATION — fournisseurs simulés, aucune dépense réelle/); assert.match(ui, /ce ne sont pas des images générées par un fournisseur réel/); // the label is "SIMULATION" since 7f899199 (it was "SIMULÉ") and the sentence says "ce ne sont pas des images générées par un fournisseur réel": the simulated nature stays stated on the screen, in the banner and in the top bar chip
   assert.ok(!/publier|Publish/.test(ui.replace(/n’est pas publié|non publié|Il n’est pas publié|publication automatique|rien n’est publié|pas publié/g, '')), 'no publish action exists');
 });
 
