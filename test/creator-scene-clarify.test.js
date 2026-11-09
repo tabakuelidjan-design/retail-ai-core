@@ -1,5 +1,6 @@
 // SCENE CLARIFICATION (A/B B2): the model completes the scene of the chosen concept; the code only detects what is plainly missing or contradictory, asks again ONCE, and never writes an artistic decision.
 // The answers below are TEST DOUBLES (mechanical placeholders), not artistic results. OFFLINE.
+import { materializeArchiveRun } from './helpers/archive-b2-y-run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
@@ -80,7 +81,7 @@ test('the script: --plan binds the model, scope, instruction, decisions, frame a
   const base = join(HERE, 'fixtures', 'creative-autonomy', 'archive-b2-y'); const dir = mkdtempSync(join(tmpdir(), 'clarify-'));
   const png = join(dir, 'frame.png'); writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ALIBABA_|NORDLA_)/.test(k)) delete env[k]; delete env.NODE_OPTIONS;
-  const common = (out, extra) => ['scripts/creative-autonomy-clarify.mjs', ...extra, '--run', join(base, 'run'), '--frame', png, '--frame-meta', join(base, 'frame_y.json'), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', out];
+  const common = (out, extra) => ['scripts/creative-autonomy-clarify.mjs', ...extra, '--run', materializeArchiveRun(base, dir), '--frame', png, '--frame-meta', join(base, 'frame_y.json'), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', out];
   const sp = (args, e = env) => spawnSync(process.execPath, args, { cwd: join(HERE, '..'), env: e, encoding: 'utf8', timeout: 120_000 });
   const p1 = JSON.parse(sp(common(join(dir, 'p1'), ['--plan'])).stdout); const p2 = JSON.parse(sp(common(join(dir, 'p2'), ['--plan', '--max-spend-eur', '0.10'])).stdout);
   const p3 = JSON.parse(sp(common(join(dir, 'p3'), ['--plan']), { ...env, ALIBABA_QWEN_TEXT_MODEL: 'qwen3.8-max', NORDLA_ALIBABA_SCOPE: 'GLOBAL' }).stdout);

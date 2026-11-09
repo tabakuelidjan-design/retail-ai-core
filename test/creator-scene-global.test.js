@@ -1,5 +1,6 @@
 // GLOBAL scene completion (A/B B2, final attempt): the model decides TOGETHER the place of the product, the structure, the light and a compact text reserve, and restates every section they touch.
 // The answers below are TEST DOUBLES (mechanical placeholders), not artistic results. OFFLINE (the script test needs Python, like the other scene tests).
+import { materializeArchiveRun } from './helpers/archive-b2-y-run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
@@ -71,8 +72,8 @@ test('the script: --global --plan needs no frame, binds the placement options, t
   const base = join(HERE, 'fixtures', 'creative-autonomy', 'archive-b2-y'); const dir = mkdtempSync(join(tmpdir(), 'global-'));
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ALIBABA_|NORDLA_)/.test(k)) delete env[k]; delete env.NODE_OPTIONS;
   const rgba = process.env.NORDLA_TEST_RGBA; // the cut-out is a private merchant image: the end-to-end part runs only where it is available
-  const args = (out, extra) => ['scripts/creative-autonomy-clarify.mjs', ...extra, '--global', '--run', join(base, 'run'), '--rgba', rgba ?? join(base, 'examen.json'), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', out];
-  if (!rgba) { const r = spawnSync(process.execPath, ['scripts/creative-autonomy-clarify.mjs', '--plan', '--global', '--run', join(base, 'run'), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', join(dir, 'x')], { cwd: join(HERE, '..'), env, encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /MISSING_ARGUMENT.*rgba/s); return; }
+  const args = (out, extra) => ['scripts/creative-autonomy-clarify.mjs', ...extra, '--global', '--run', materializeArchiveRun(base, dir), '--rgba', rgba ?? join(base, 'examen.json'), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', out];
+  if (!rgba) { const r = spawnSync(process.execPath, ['scripts/creative-autonomy-clarify.mjs', '--plan', '--global', '--run', materializeArchiveRun(base, dir), '--examen', join(base, 'examen.json'), '--product', 'remax-fc02', '--out', join(dir, 'x')], { cwd: join(HERE, '..'), env, encoding: 'utf8' }); assert.equal(r.status, 2); assert.match(r.stderr, /MISSING_ARGUMENT.*rgba/s); return; }
   const sp = (a, e = env) => spawnSync(process.execPath, a, { cwd: join(HERE, '..'), env: e, encoding: 'utf8', timeout: 180_000 });
   const p1 = JSON.parse(sp(args(join(dir, 'p1'), ['--plan'])).stdout); const p2 = JSON.parse(sp(args(join(dir, 'p2'), ['--plan', '--max-spend-eur', '0.10'])).stdout);
   assert.match(p1.plan_id, /^cl-/); assert.notEqual(p1.plan_id, p2.plan_id); assert.equal(p1.placement_options_count, 9);
