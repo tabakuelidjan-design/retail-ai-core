@@ -331,7 +331,7 @@ export const SCENE_PROCESSING = Object.freeze({ operation: 'IMAGE_EDIT', purpose
  */
 export async function runAutonomousWithShopifyMedia({
   shopify, request, objective, brand, format, workdir, ledger, policyId, providers, runCeilingEur, runId,
-  fetchImpl = fetch, decode = imageDecodes, run = runAutonomous, now = () => new Date(), mirror = null, nonProduction = false, ports, engines, staged: preStaged = null,
+  fetchImpl = fetch, decode = imageDecodes, run = runAutonomous, now = () => new Date(), mirror = null, nonProduction = false, ports, engines, staged: preStaged = null, campaign = null,
 }) {
   if (ports !== undefined || engines !== undefined) throw new TypeError('preconstructed ports/engines are refused: pass providers.portsFor / providers.enginesFor');
   if (typeof providers?.portsFor !== 'function' || typeof providers?.enginesFor !== 'function') throw new TypeError('providers.portsFor and providers.enginesFor are required');
@@ -378,7 +378,9 @@ export async function runAutonomousWithShopifyMedia({
     if (scene && runEngines.spendGuard !== guard) throw new CreativeMediaError(MEDIA_ERROR.PROVIDER_BINDING_NOT_ESTABLISHED, 'the scene engine must spend through the same guard as the critic');
     started = true; // from here on the providers may have been billed: what the application spend guard counted is real money
     result = await run({ input: { product: staged.snapshot.product, variantTitle: staged.identity.variant_title, readAt: staged.snapshot.read_at,
-      objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta, ...(staged.ownerCopy ? { ownerCopy: staged.ownerCopy } : {}) },
+      objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta, ...(staged.ownerCopy ? { ownerCopy: staged.ownerCopy } : {}),
+      // the campaign the merchant defined (public, occasion) and the explicit route, when chosen: never a default, never invented
+      ...(campaign?.audience ? { audience: campaign.audience } : {}), ...(campaign?.occasion ? { occasion: campaign.occasion } : {}), ...(campaign?.route ? { route: campaign.route } : {}), ...(campaign?.adResume ? { adResume: campaign.adResume } : {}) },
       ports: runPorts, engines: runEngines, workdir, produce: 'SELECTED' });
   } catch (e) { failure = e; }
   const spent = guard?.snapshot ? guard.snapshot() : null;

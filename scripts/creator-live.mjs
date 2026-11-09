@@ -48,7 +48,8 @@ const alibabaEnv = parse(readFileSync(alibabaFile, 'utf8'), /^(ALIBABA_|NORDLA_A
 let shopifyEnv; try { shopifyEnv = loadShopifyEnv(readFileSync(shopifyFile, 'utf8')); } catch (e) { say(`Accès Shopify impossible (${String(e.message).slice(0, 80)}).`); process.exit(2); }
 
 const shopify = createLiveShopify({ env: shopifyEnv, merchantId: MERCHANT });
-const world = await createLiveWorld({ merchantId: MERCHANT, adminId: ADMIN, dataDir, policy, shopify, env: { ...process.env, ...alibabaEnv }, ...(replayRun ? { replay: { runDir: join(dataDir, 'runs', replayRun) } } : {}) });
+const adRoute = arg('--route', null) === 'ad'; // EXPLICIT and reversible: the advertisement route (AD_V1) is used only when asked; the default route is unchanged
+const world = await createLiveWorld({ merchantId: MERCHANT, adminId: ADMIN, dataDir, policy, shopify, env: { ...process.env, ...alibabaEnv }, adRoute, ...(replayRun ? { replay: { runDir: join(dataDir, 'runs', replayRun) } } : {}) });
 const inner = createCreatorApp({ integration: world.integration, catalog: world.catalog, mode: 'LIVE_LOCAL', live: world.live, actor: { id: ADMIN, role: 'OWNER' }, tenantName: 'HABB (mode réel local)',
   revisions: world.revisions, persistDir: join(dataDir, 'history') });
 const { handler, startKey } = createLiveGuard({ inner, port });

@@ -104,7 +104,7 @@ export function createIntegration({ tenant_id, finance = null, readOnHand = () =
       // The customer picked a product variant and asked for a visual. Nordla finds and verifies the photo itself (no source-photo question, ever),
       // checks the tenant's accepted policy, reserves the ceiling, builds providers bound to that photo, creates, checks and returns the finished
       // result for the customer's review. Nothing is published.
-      produce_product_visual: async ({ product_id, variant_id, expected_variant_title = null, objective, format = 'INSTAGRAM_FEED_4_5', run_id, staged_media = null }) => {
+      produce_product_visual: async ({ product_id, variant_id, expected_variant_title = null, objective, format = 'INSTAGRAM_FEED_4_5', run_id, staged_media = null, campaign = null }) => {
         if (!creativeProduction) fail(ERR.MODULE_NOT_AVAILABLE, 'creative production is not configured');
         // NDR-D02 is lifted by the owner ONLY for a LIVE_LOCAL world (local loopback, single tenant, admin only): BOTH the world and its providers must declare it. A hosted world never does.
         const liveLocal = creativeProduction.live_local === true && creativeProduction.providers?.live_local === true;
@@ -116,7 +116,7 @@ export function createIntegration({ tenant_id, finance = null, readOnHand = () =
         try {
           r = await runAutonomousWithShopifyMedia({ shopify: c.shopify, request: { merchantId: tenant_id, productId: product_id, variantId: variant_id, expectedVariantTitle: expected_variant_title },
             objective, brand: c.brand, format, workdir: c.workdirFor(run_id), ledger: c.ledger, policyId: c.policyId, providers: c.providers, runCeilingEur: c.runCeilingEur,
-            runId: run_id, nonProduction: c.nonProduction === true, ...(staged_media ? { staged: staged_media } : {}), ...(liveLocal && c.run ? { run: c.run } : {}), ...(c.fetchImpl ? { fetchImpl: c.fetchImpl } : {}), ...(c.now ? { now: c.now } : {}) });
+            runId: run_id, nonProduction: c.nonProduction === true, ...(staged_media ? { staged: staged_media } : {}), ...(liveLocal && campaign ? { campaign } : {}), ...(liveLocal && c.run ? { run: c.run } : {}), ...(c.fetchImpl ? { fetchImpl: c.fetchImpl } : {}), ...(c.now ? { now: c.now } : {}) });
         } catch (e) { fail(ERR.HANDOFF_INVALID, `${e.code ?? 'CREATIVE_FAILED'}: ${String(e.message).slice(0, 200)}`, { code: e.code ?? null }); }
         const shown = (r.proposals ?? []).filter((p) => p.image && p.technical_quality?.state === 'PASS');
         // WHY a run ended without a result: the last stage error the Brain journaled (a code and a short message that never carries a key or a provider body)
@@ -125,7 +125,7 @@ export function createIntegration({ tenant_id, finance = null, readOnHand = () =
         if (!shown.length && liveLocal && !stop_reason) { try { const dir = join(c.workdirFor(run_id), 'brain-calls'); const f = readdirSync(dir).filter((x) => x.endsWith('.error.json')).sort().at(-1); if (f) { const e = JSON.parse(readFileSync(join(dir, f), 'utf8')); stop_reason = { code: String(e.code ?? '').slice(0, 60), message: String(e.message ?? '').slice(0, 300) }; } } catch { /* nothing journaled */ } }
         return { run_id, status: r.status, published: false, customer_review: 'PENDING', live_provider: liveLocal,
           product_id, variant_id, media_id: r.media_selection.media_id, source_sha256: r.media_selection.sha256, policy_version: r.policy.version,
-          ...(stop_reason ? { stop_reason } : {}), results: shown.map((p) => ({ image: p.image, technical: p.technical_quality.state, creative: p.creative_quality?.state ?? null })),
+          ...(stop_reason ? { stop_reason } : {}), results: shown.map((p) => ({ image: p.image, technical: p.technical_quality.state, creative: p.creative_quality?.state ?? null, ...(p.mobile_preview ? { mobile_preview: p.mobile_preview } : {}), ...(p.route ? { route: p.route, headline: p.stage?.headline ?? null, concept_name: p.concept?.name ?? null, review: p.review ?? null } : {}) })),
           withheld: (r.proposals ?? []).length - shown.length, reservation: r.reservation };
       },
       produce_draft: async ({ campaign_ref, run_id, at, ceiling_eur = 2 }) => {

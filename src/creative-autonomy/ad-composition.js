@@ -10,6 +10,7 @@ import { assertElementsDoNotNameProduct } from './product-visible-request.js';
 import { collectArtDirectionGuard, assertHeadlineGuard } from './brand-guard.js';
 import { headlineProblem } from './stage-contract.js';
 import { PALETTE_ROLES, DECISIONS, paletteVocabulary, ask } from './reference-direction.js';
+import { SEEN } from './concept-route.js';
 
 export const STARTING_POINTS = Object.freeze({ BENEFIT: 'BENEFIT', PRODUCT_NATURE: 'PRODUCT_NATURE', ABSTRACT_INTENTION: 'ABSTRACT_INTENTION' });
 export const RELATIONS = Object.freeze({ FUNCTIONAL: 'FUNCTIONAL', VISUAL: 'VISUAL', EMOTIONAL: 'EMOTIONAL' });
@@ -41,13 +42,14 @@ export const adSpec = (kit, factIds = [], { concept = false } = {}) => obj({
   choices: list(obj({ decision: word(DECISIONS), why: free(400) }), { min: 5, max: 5 }),
 });
 
-export function adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions = [], concept = null, hints = [] }) {
+export function adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions = [], concept = null, revision = null, photo = true, hints = [] }) {
   const spec = adSpec(kit, verifiedFacts.map((f) => f.id), { concept: Boolean(concept) });
   const system = [
-    'You are the Nordla art director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT). You compose ONE advertisement for it, as ONE decision: the idea, the setting, the light, the place of the product in the frame, and the headline with the room it needs.',
+    'You are the Nordla art director. ' + SEEN(photo) + '. You compose ONE advertisement for it, as ONE decision: the idea, the setting, the light, the place of the product in the frame, and the headline with the room it needs.',
     'Look at the product itself before anything else: its nature (what it is, what it does, the technology it carries), its appearance (form and proportions, colours, materials and finish, details) and its verified characteristics (product_facts). The setting, the light and the composition must set THESE off, and the product must look as if it belongs to the place.',
     'Your advertisement has ONE visual intention: the universe, the composition and the headline are the same idea seen three ways. It must make the product desirable, give it a clear place and give a reason to look at it or to buy it, for the public defined in the brief. A beautiful setting is not enough, and neither is a wall, a support and a colour: the viewer must SEE something in the scene that comes from THIS product (its function, its technology, its appearance, its use or the feeling it gives). The relation can be FUNCTIONAL, VISUAL or EMOTIONAL. An abstract scene is allowed when it expresses something real of the product. Adding accessories of a theme is not an idea, and this advertisement has its own proposal: do not fall back on a generic studio.',
     `THE PUBLIC: brief.audience is the public defined by the merchant (its needs, its uses, its purchase context, its age range when it matters) and brief.occasion the occasion, if any; brief.merchant_identity and brief.merchant_voice give the brand and the tone. The public must shape ${concept ? 'the concept as you develop it' : 'the three intentions, your choice'}, the setting, the composition and the tone of the headline. Do NOT deduce tastes from an age alone: rely on what the brief says. When brief.audience is null the public is NOT defined: do not invent a target, say so in audience_use, and address the customers of the brand in general as brief.merchant_identity describes them. audience_use says what in the public you relied on and what information is missing.`,
+    ...(revision ? ['THE OWNER ASKED FOR A REVISION (user.revision.note). user.revision.previous_composition is what was made. Keep the concept and everything the note does not ask to change; change only what the note asks, and say exactly what you changed in concept_changes (concept_conserve is then ADAPTED if the idea itself changed).'] : []),
     ...(concept ? ["THE CONCEPT IS GIVEN (user.concept): it is the proposal Nordla itself retained, with its universe, the place and presentation of the product, its light and its headline. You do NOT invent another idea and you do NOT choose between ideas: you DEVELOP this one, faithfully, into the decor, the structure, the light, the place of the product, the reserve and the headline. The universe, what the viewer sees, the mood and the sense of the headline of the concept must be recognisable in your answer. Write the headline from concept.headline; change it only if it breaks the rules of a headline below, and then keep its sense. Where the concept cannot be followed exactly (the product cannot be changed, the placement must fit, the light of the photograph), adapt the least possible and say what you changed. concept_conserve is CONSERVED when the concept is developed as given and ADAPTED when you had to change something; concept_changes says exactly what, or that nothing changed. intention restates the concept in your words; visible_link and reason_to_care say what the viewer sees that comes from the product and why it gives a reason to be interested (a promise only if the verified facts support it). starting_point and relation describe the concept as given."] : ['First write in ideas_considered three intentions that are genuinely different in kind (not in colour), each a complete commercial proposal for the public (the universe, the place of the product, and what the headline would say), then choose one and say in intention why. You choose where it starts (starting_point): BENEFIT (a real, supported benefit), PRODUCT_NATURE (what the product is or looks like) or ABSTRACT_INTENTION. No benefit is required. visible_link says what the viewer sees in the scene that comes from the product, and reason_to_care why this gives a reason to be interested in it or to buy it (a promise only if the verified facts support it).']),
     'Any promise you express (in the idea, the intention or the headline) must rest on the verified facts: list their ids in supported_by (it may stay empty when you promise nothing). Never invent a capability, a duration, a number of charges or a price.',
     'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):',
@@ -62,7 +64,7 @@ export function adInstruction({ kit, brief, productFacts, verifiedFacts, placeme
     'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN parts (its cables, straps, lids) exactly as photographed (say "its integrated cable"); never add one, never change how it lies, and never promise a capability that the verified facts do not give. If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
   ].join('\n');
-  const user = JSON.stringify({ brief, ...(concept ? { concept } : {}), product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
+  const user = JSON.stringify({ brief, ...(concept ? { concept } : {}), ...(revision ? { revision } : {}), product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
   return { system, user, max_output_tokens: AD_MAX_OUTPUT_TOKENS };
 }
 
@@ -83,8 +85,8 @@ export function adViolations(c, { placementOptions, facts = null, profile = null
 }
 
 /** One ask, at most one repair that names the refusals (the same loop as the other direction calls). */
-export const runAdComposition = ({ complete, kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept = null, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
+export const runAdComposition = ({ complete, kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept = null, revision = null, photo = true, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
   complete, stage: 'DIRECTION_AD', spec: adSpec(kit, verifiedFacts.map((f) => f.id), { concept: Boolean(concept) }), maxRepairs,
-  build: (hints) => adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept, hints }),
+  build: (hints) => adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept, revision, photo, hints }),
   violationsOf: (v) => adViolations(v, { placementOptions, facts, profile, sheet }),
 });

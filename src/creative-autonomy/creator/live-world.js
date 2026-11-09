@@ -6,7 +6,8 @@
 // text / vision / image providers (keys read from a private env file by THIS process, never sent to the browser), the creative brain, the local engines and the fidelity proofs.
 // What gates every paid phase: the Creator app (app.js) refuses to start a run before the CONCEPT phase is authorised, and this world blocks the IMAGE call until the administrator
 // authorises it. One SpendGuard serves the whole attempt: its ceiling is the concept cap until the image phase is authorised, then the attempt cap (0,60 EUR).
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createIntegration } from '../../integration/index.js';
@@ -25,6 +26,8 @@ import { createShopifyCatalog } from './shopify-catalog.js';
 import { stageAdminUpload, inspectUpload } from '../uploaded-media.js';
 import { stageVerifiedShopifyMedia } from '../product-media.js';
 import { TRIAL_LIMITS, RECOMMENDED } from '../trial.js';
+import { loadAdProducts } from '../ad-products.js';
+import { AD_ROUTE_ID } from '../ad-route.js';
 
 // concept_eur: the ceiling of the TEXT phase. The guard refuses a call whose WORST case (every output at its cap) does not fit under the ceiling, not its expected cost: 0,075 EUR was too
 // tight for the 5th text call (first real attempt, 2026-11-05: settled 0,0221 + worst case 0,0549 of the selection call). 0,20 EUR lets every text call pass; the expected text cost stays about 0,02-0,06.
@@ -77,7 +80,7 @@ export function writeAcceptedPolicy(file, policy) { mkdirSync(join(file, '..'), 
  * @param {object} o { merchantId, adminId, dataDir, policy, shopify, env, now? }
  *   env: the process environment WITH the Alibaba variables (text key/workspace, image key/workspace). It is read here, server side, and nowhere else.
  */
-export async function createLiveWorld({ merchantId, adminId, dataDir, policy, shopify, env, now = () => new Date(), brandKey = 'habb', python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), simulatedProviders = false, catalogFn = null, cdnFetch = null, replay = null }) {
+export async function createLiveWorld({ merchantId, adminId, dataDir, policy, shopify, env, now = () => new Date(), brandKey = 'habb', python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), simulatedProviders = false, adRoute = false, catalogFn = null, cdnFetch = null, replay = null }) {
   if (!policy) throw new Error('POLICY_NOT_ACCEPTED: run the launcher once with --accept-policy');
   mkdirSync(dataDir, { recursive: true });
   // a REPLAY has its OWN ledger: the guard counts the calls it blocked, and those phantom amounts must never reach the real monthly ledger
@@ -87,6 +90,9 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
 
   const BRAND = { ...loadMerchantCreativeBrand(brandKey), merchant_id: merchantId };
   const profile = resolveBrandProfile(BRAND);
+  // AD route (explicit, opt-in: --route ad): the products that have a validated product sheet, and the brand palette kit the composition speaks in
+  const adProducts = adRoute ? loadAdProducts() : null;
+  const adKit = adRoute ? JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'config', 'creator', `palette-${brandKey}.json`), 'utf8')) : null;
   const local = localEngines({ renderScale: TRIAL_LIMITS.render.scale, samples: TRIAL_LIMITS.render.samples });
   const textEnv = { ...env, ALIBABA_QWEN_TEXT_MODEL: env.ALIBABA_QWEN_TEXT_MODEL || RECOMMENDED.model, NORDLA_ALIBABA_SCOPE: env.NORDLA_ALIBABA_SCOPE || RECOMMENDED.scope };
   const imageEnv = { ...textEnv, ALIBABA_MODEL_STUDIO_API_KEY: env.ALIBABA_MODEL_STUDIO_IMAGE_API_KEY ?? env.ALIBABA_MODEL_STUDIO_API_KEY,
@@ -97,7 +103,7 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
   const spent = () => { const s = runGuard?.snapshot?.(); return s ? r4(s.settled_eur + s.reserved_eur) : 0; };
   const imageCost = () => priceImagesEur({ n: IMAGE_VARIANTS, size: '1080x1350', usdToEur: 1, inputImages: 1 }) * 0.92;
   const estimate = (phase, { spent_eur = 0 } = {}) => phase === 'CONCEPT'
-    ? { phase, label: 'Concept créatif (texte seul, aucune image)', expected_eur: 0.06, max_eur: LIVE_CAPS.concept_eur, attempt_cap_eur: LIVE_CAPS.attempt_eur, spent_eur: 0 }
+    ? { phase, label: adRoute ? 'Propositions, choix et composition (texte seul, aucune image)' : 'Concept créatif (texte seul, aucune image)', expected_eur: 0.06, max_eur: LIVE_CAPS.concept_eur, attempt_cap_eur: LIVE_CAPS.attempt_eur, spent_eur: 0 }
     : { phase, label: `Génération du visuel (${IMAGE_VARIANTS} décors), contrôle visuel et recomposition du produit authentique`, expected_eur: r4(imageCost() + 0.04), max_eur: r4(LIVE_CAPS.attempt_eur - spent_eur), attempt_cap_eur: LIVE_CAPS.attempt_eur, spent_eur: r4(spent_eur) };
 
   // REPLAY OF A PAID RUN (owner decision 2026-11-06): the text answers and the generated rooms of an earlier run are replayed through the WHOLE pipeline (the real gates, the real compositor) with NO network at all
@@ -126,14 +132,21 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
       return ports.text ? { ...ports, text: withReplay(ports.text) } : ports;
     },
     enginesFor: ({ sha256, authorization, journal }) => {
+      const adEntry = adRoute && ctx?.product_id ? adProducts.find(ctx.product_id) : null; // the AD lane needs the product's validated sheet; the default lane is unchanged
+      if (adRoute && !adEntry) throw Object.assign(new Error('AD_ROUTE_PRODUCT_NOT_PREPARED: this product has no validated product sheet'), { code: 'AD_ROUTE_PRODUCT_NOT_PREPARED' });
       const base = createSceneEngine({ baseEngines: local, config: loadAlibabaCreativeConfig(imageEnv), authorization, photoSha256: sha256, budget: runGuard, journal,
-        outputStore: sceneReplay ? sceneReplay.store : new FileOutputStore(join(dataDir, 'provider-outputs')), variants: IMAGE_VARIANTS, maxImageCalls: 1, productless: true, profile, python, ...(sceneReplay ? { edit: sceneReplay.edit, fetchImpl: blockedFetch } : {}) });
+        outputStore: sceneReplay ? sceneReplay.store : new FileOutputStore(join(dataDir, 'provider-outputs')), variants: IMAGE_VARIANTS, maxImageCalls: 1, profile, python,
+        ...(adEntry ? { productless: false, productVisible: { definition: adEntry.definition, snapshots: adEntry.snapshots }, kit: adKit } : { productless: true }), ...(sceneReplay ? { edit: sceneReplay.edit, fetchImpl: blockedFetch } : {}) });
       let authorised = false;
       // THE GATE: the first (paid) image call waits for the administrator. Until then the guard's ceiling is the concept cap, so nothing else can be spent.
       const render = async (a) => {
         if (!authorised) {
           if (!ctx?.hooks?.requestImageAuthorization) throw Object.assign(new Error('NO_AUTHORISATION_CHANNEL'), { code: 'NO_AUTHORISATION_CHANNEL' });
-          const grant = await ctx.hooks.requestImageAuthorization({ stage: a.stage, concept: a.concept, artDirection: a.artDirection });
+          // AD route: BEFORE the payment is asked, the plate, the request and its proof of transmission are built (free): the administrator sees exactly what will be sent, and a request that cannot be proven or that depicts an unconfirmed claim is refused HERE, before any spend
+          const preview = a.composition && base.prepare ? await base.prepare(a) : null;
+          if (preview && !preview.proof.ok) throw Object.assign(new Error(`PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN: ${preview.proof.failures.length} excerpt(s) not found in the prompt`), { code: 'PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN' });
+          const grant = await ctx.hooks.requestImageAuthorization({ stage: a.stage, concept: a.concept, artDirection: a.artDirection,
+            ...(preview ? { ad: { proposals: a.adContext?.concepts ?? [], selection: a.adContext?.selection ?? null, composition: a.composition, request: { request_id: preview.request_id, prompt: preview.prompt, negative_prompt: preview.negative_prompt, prompt_sha256: preview.prompt_sha256, proof: preview.proof, sent_fields: preview.transmission.map((t) => t.field), not_sent: preview.not_transmitted.map((t) => ({ field: t.field, reason: t.reason })), warnings: preview.warnings, unconfirmed_invariants: preview.unconfirmed_invariants } } } : {}) });
           runGuard.maxSpendEur = r4(Math.min(LIVE_CAPS.attempt_eur, spent() + Number(grant?.ceiling_eur ?? 0)));
           authorised = true;
         }
@@ -159,8 +172,8 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
   };
 
   const live = {
-    caps: LIVE_CAPS, preflight, estimate, spent, simulated: simulatedProviders === true,
-    begin: (creationId, hooks) => { ctx = { creationId, hooks }; runGuard = null; },
+    caps: LIVE_CAPS, preflight, estimate, spent, simulated: simulatedProviders === true, route: adRoute ? AD_ROUTE_ID : null, adProducts,
+    begin: (creationId, hooks, meta = {}) => { ctx = { creationId, hooks, ...meta }; runGuard = null; },
     end: (creationId) => { if (ctx?.creationId === creationId) ctx = null; },
     stageUpload: ({ bytes, facts }) => {
       const { sha256 } = inspectUpload({ bytes });

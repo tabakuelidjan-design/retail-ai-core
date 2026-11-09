@@ -9,7 +9,7 @@
 // Real provider calls stay refused by the hub under NDR-D02, EXCEPT in the owner-authorised LIVE_LOCAL mode (this file, `live` option): local loopback, HABB administrator only, every paid phase
 // shown and authorised BEFORE it runs, the 0,60 EUR ceiling covering the WHOLE attempt. Hosted and demo servers never pass `live`: they stay SIMULATED / DEMO.
 import { readFile } from 'node:fs/promises';
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { readNordlaShared } from '../../shared/nordla-static.js';
@@ -74,10 +74,10 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   let queue = Promise.resolve(); // one production at a time (simulated providers and the ledger month are shared)
 
   const view = (c) => ({
-    creation_id: c.id, status: c.status, created_at: c.createdAt, product: c.product, variant: c.variant, objective: c.objective,
+    creation_id: c.id, status: c.status, created_at: c.createdAt, product: c.product, variant: c.variant, objective: c.objective, campaign: c.campaign ?? null, ...(c.ad ? { ad: c.ad } : {}),
     revision_of: c.revisionOf, revision_note: c.revisionNote, simulated: !isLive || live.simulated === true, live_local: isLive, published: false,
     ...(isLive ? { preflight: c.preflight ?? null, phase: c.phase ?? null, estimate: c.estimate ?? null, concept: c.concept ?? null, spend: c.status === 'RUNNING' ? { spent_eur: Math.round(live.spent() * 10000) / 10000, attempt_cap_eur: live.caps.attempt_eur } : (c.spend ?? null), upload: c.upload ?? null, authorizations: c.authorizations ?? [] } : {}),
-    result: c.result ? { images: c.result.results.map((_, i) => `/api/creator/creations/${c.id}/images/${i}.png`), media_id: c.result.media_id,
+    result: c.result ? { images: c.result.results.map((_, i) => `/api/creator/creations/${c.id}/images/${i}.png`), ...(c.result.results.some((r) => r.mobile_preview) ? { mobile_images: c.result.results.map((r, i) => (r.mobile_preview ? `/api/creator/creations/${c.id}/mobile/${i}.png` : null)) } : {}), ...(c.result.results.some((r) => r.route) ? { ad_results: c.result.results.map((r, i) => reviewView(c.id, r, i)) } : {}), media_id: c.result.media_id,
       source_sha256: c.result.source_sha256, policy_version: c.result.policy_version, withheld: c.result.withheld,
       reservation: c.result.reservation ? { status: c.result.reservation.closing?.status ?? c.result.reservation.status, ceiling_eur: c.result.reservation.ceiling_eur,
         settled_eur: c.result.reservation.closing?.settled_eur ?? null } : null } : null,
@@ -88,6 +88,16 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     ...(demo ? { demo: true } : {}), // hosted: every result is flagged DEMO in the data itself, so no client can mistake it for a real image
     exports: !demo && c.decision?.decision === 'ACCEPTED' && c.result?.results ? c.result.results.map((_, i) => `/api/creator/creations/${c.id}/export/${i}.png`) : [],
   });
+  // AD route: what the owner needs to REVIEW a result: the headline, the proposal it comes from, and the points to check (contact with the support, outline readability), with the crops and one useful action each
+  const REVIEW_PIECES = Object.freeze({ 'sans-titre': '1-sans-titre.png', 'appui-100': '2-appui-100.png', 'appui-300': '3-appui-300.png' });
+  const reviewView = (id, r, i) => {
+    const rv = r.review ?? null; const flags = [];
+    if (rv?.contact_decor && rv.contact_decor.status !== 'CONFIRMED') flags.push({ what: 'Appui du produit sur le support', status: rv.contact_decor.label ?? 'À vérifier par le propriétaire', reasons: (rv.contact_decor.missing ?? []).map(String), actions: rv.contact_decor.owner_actions ?? [] });
+    if (rv?.support_dessine?.flagged) flags.push({ what: 'Support dessiné', status: rv.support_dessine.status, reasons: rv.support_dessine.reasons ?? [], actions: rv.support_dessine.action ? [rv.support_dessine.action] : [] });
+    if (rv?.lisibilite_contour?.flagged) flags.push({ what: 'Contour du produit', status: rv.lisibilite_contour.status, reasons: rv.lisibilite_contour.reasons ?? [], actions: rv.lisibilite_contour.action ? [rv.lisibilite_contour.action] : [] });
+    const pieces = rv?.pieces ?? {};
+    return { headline: r.headline ?? null, concept_name: r.concept_name ?? null, review_available: Boolean(rv), to_check: flags, crops: Object.fromEntries(Object.entries(REVIEW_PIECES).filter(([, f]) => Object.values(pieces).includes(f)).map(([k]) => [k, `/api/creator/creations/${id}/review/${i}/${k}.png`])) };
+  };
   const publicPlan = (pl) => pl && ({ method: pl.method, kind: pl.understood.kind, executable: pl.executable, estimated_cost_eur: pl.estimated_cost_eur, worst_case_eur: pl.worst_case_eur,
     needs_confirmation: pl.needs_confirmation, ask: pl.ask ?? null, changes: pl.changes, preserves: pl.preserves, refusals: pl.refusals, reason_not_local: pl.reason_not_local ?? null, provider_calls: pl.provider_calls });
 
@@ -96,10 +106,10 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
   const conceptView = ({ stage, concept, artDirection }) => ({ headline: stage?.headline ?? null, central_idea: concept?.central_idea ?? null, story: concept?.story ?? null,
     emotional_intent: concept?.emotional_intent ?? null, atmosphere: artDirection?.atmosphere ?? null, text_placement: stage?.text_placement ?? null, show_price: stage?.show_price ?? null });
   /** A creation that WAITS for the administrator's authorisation of its first paid phase. Nothing is spent, no provider is contacted, the ledger is not touched. */
-  async function openLive({ product, variant, objective, staged = null, upload = null }) {
+  async function openLive({ product, variant, objective, staged = null, upload = null, campaign = null, revisionOf = null, revisionNote = null, resume = null }) {
     const id = `cr-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    const c = { id, status: 'AWAITING_AUTHORIZATION', phase: 'CONCEPT', createdAt: now().toISOString(), product, variant, objective, revisionOf: null, revisionNote: null, result: null, error: null, decision: null,
-      estimate: live.estimate('CONCEPT'), concept: null, spend: { spent_eur: 0, attempt_cap_eur: live.caps.attempt_eur }, upload, authorizations: [], preflight: null };
+    const c = { id, status: 'AWAITING_AUTHORIZATION', phase: 'CONCEPT', createdAt: now().toISOString(), product, variant, objective, campaign, resume, revisionOf, revisionNote, result: null, error: null, decision: null,
+      estimate: resume ? { ...live.estimate('CONCEPT'), label: 'Reprise de la proposition retenue : composition refaite selon votre demande (texte seul, aucune image)', expected_eur: 0.02 } : live.estimate('CONCEPT'), concept: null, spend: { spent_eur: 0, attempt_cap_eur: live.caps.attempt_eur }, upload, authorizations: [], preflight: null };
     if (staged) c.staged = true; // the bytes stay in memory (uploads map), never in the history file
     // FREE preflight (photo found, validated, cut out locally): when it fails the creation is REFUSED here and NO paid phase is ever offered
     try {
@@ -109,20 +119,23 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
     creations.set(id, c); save(c);
     return c;
   }
+  // the offer is part of the objective, in the merchant's own words (the brief has no field for it): never invented, never added when absent
+  const campaignObjective = (c) => `${c.objective}${c.campaign?.offer ? ` Offre de la campagne : ${String(c.campaign.offer).trim().replace(/[.\s]+$/, '')}.` : ''}${c.revisionNote ? `\nRévision demandée : ${c.revisionNote}` : ''}`;
   function runLive(c, staged) {
     c.status = 'RUNNING'; c.phase = 'CONCEPT'; save(c);
     queue = queue.then(async () => {
       live.begin(c.id, {
         requestImageAuthorization: (info) => new Promise((resolve, reject) => {
           gates.set(c.id, { resolve, reject });
+          if (info.ad) c.ad = info.ad;
           const spent = live.spent();
           c.concept = conceptView(info); c.phase = 'IMAGE'; c.status = 'AWAITING_IMAGE_AUTHORIZATION';
           c.estimate = live.estimate('IMAGE', { spent_eur: spent }); c.spend = { spent_eur: r4(spent), attempt_cap_eur: live.caps.attempt_eur }; save(c);
         }),
-      });
+      }, { product_id: c.product.product_id });
       try {
         const out = await integration.call(MODULE.CREATIVE, 'produce_product_visual',
-          { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: c.objective, run_id: c.id, ...(staged ? { staged_media: staged } : {}) },
+          { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: campaignObjective(c), run_id: c.id, ...(staged ? { staged_media: staged } : {}), ...(live.route ? { campaign: { audience: c.campaign?.audience ?? null, occasion: c.campaign?.occasion ?? null, route: live.route, ...(c.resume ? { adResume: c.resume } : {}) } } : {}) },
           { workflow_id: `creator:${c.id}`, initiated_by: { kind: 'HUMAN', id: actor.id, role: actor.role } });
         if (out.ok && out.result?.results?.length) { c.result = out.result; c.status = 'READY'; }
         else if (out.ok) {
@@ -190,7 +203,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       const p = url.pathname;
       if (req.method === 'GET' && STATIC[p]) { const [base, file, type] = STATIC[p]; return send(res, 200, type, await readFile(new URL(file, base))); }
       if (req.method === 'GET') { const shared = await readNordlaShared(p); if (shared) return send(res, 200, shared.type, shared.body); }
-      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, ...(demo ? { demo: true } : {}), live_provider: isLive, auto_publish: false, tenant: tenantName, ...(isLive ? { live_local: true, caps: live.caps, simulated_providers: live.simulated === true } : {}) });
+      if (req.method === 'GET' && p === '/api/creator/status') return json(res, 200, { mode, ...(demo ? { demo: true } : {}), live_provider: isLive, auto_publish: false, tenant: tenantName, ...(isLive ? { live_local: true, route: live.route ?? null, caps: live.caps, simulated_providers: live.simulated === true } : {}) });
       if (req.method === 'GET' && p === '/api/creator/products') {
         let products; try { products = await catalog(); } catch (e) { return json(res, 503, { error: { code: e?.code === 'CATALOG_UNAVAILABLE' ? 'CATALOG_UNAVAILABLE' : 'CATALOG_FAILED' } }); } // no stack, no provider message
         return json(res, 200, { products });
@@ -200,6 +213,11 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         const b = await readJson(req);
         const objective = typeof b.objective === 'string' ? b.objective.trim().slice(0, 500) : '';
         if (!objective) return json(res, 400, { error: { code: 'OBJECTIVE_REQUIRED' } });
+        const short = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
+        const campaign = { audience: short(b.audience), occasion: short(b.occasion), offer: short(b.offer), audience_unknown: b.audience_unknown === true };
+        // AD route (explicit mode): the public is part of the campaign the merchant provides; without it Nordla would have to invent one
+        if (isLive && live.route && !campaign.audience && !campaign.audience_unknown) return json(res, 400, { error: { code: 'AUDIENCE_REQUIRED', reason: 'define the public of the campaign (or state that it is not defined)' } });
+        if (isLive && typeof b.upload_id === 'string' && live.route) return json(res, 422, { error: { code: 'AD_ROUTE_NEEDS_A_CATALOGUE_PRODUCT' } });
         if (isLive && typeof b.upload_id === 'string') {
           const u = uploads.get(b.upload_id); if (!u) return json(res, 404, { error: { code: 'UPLOAD_NOT_FOUND' } });
           const c = await openLive({ product: { product_id: u.staged.identity.product_id, title: u.staged.snapshot.product.title }, variant: { variant_id: u.staged.identity.variant_id, title: u.staged.identity.variant_title ?? '', price: u.price },
@@ -208,7 +226,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         }
         const found = await findVariant(b.product_id, b.variant_id);
         if (!found) return json(res, 400, { error: { code: 'UNKNOWN_PRODUCT_OR_VARIANT' } });
-        if (isLive) return json(res, 202, view(await openLive({ ...found, objective })));
+        if (isLive && live.route && !live.adProducts.has(found.product.product_id)) return json(res, 422, { error: { code: 'AD_ROUTE_PRODUCT_NOT_PREPARED', reason: 'this product has no validated product sheet: the advertisement route cannot be used for it' } });
+        if (isLive) return json(res, 202, view(await openLive({ ...found, objective, campaign })));
         return json(res, 202, view(start({ ...found, objective })));
       }
       let m;
@@ -259,6 +278,19 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         if (!r) return json(res, 404, { error: { code: 'NOT_FOUND' } });
         return send(res, 200, 'image/png', await readImage(r.image)); // a path the pipeline returned, chosen by index only: never a path from the request
       }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/mobile\/(\d{1,2})\.png$/.exec(p);
+      if (req.method === 'GET' && m) {
+        const r = creations.get(m[1])?.result?.results?.[Number(m[2])];
+        if (!r?.mobile_preview) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        return send(res, 200, 'image/png', await readImage(r.mobile_preview)); // the path the pipeline returned, by index only
+      }
+      m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/review\/(\d{1,2})\/(sans-titre|appui-100|appui-300)\.png$/.exec(p);
+      if (req.method === 'GET' && m) {
+        const r = creations.get(m[1])?.result?.results?.[Number(m[2])];
+        const file = r?.review?.pieces ? Object.values(r.review.pieces).find((f) => f === REVIEW_PIECES[m[3]]) : null;
+        if (!r || !file) return json(res, 404, { error: { code: 'NOT_FOUND' } });
+        return send(res, 200, 'image/png', await readImage(join(dirname(r.image), 'revue', file))); // a fixed file name of the review pack, never a name from the request
+      }
       m = /^\/api\/creator\/creations\/(cr-[0-9a-f]{12})\/export\/(\d{1,2})\.png$/.exec(p);
       if (req.method === 'GET' && m) {
         const c = creations.get(m[1]); const r = c?.result?.results?.[Number(m[2])];
@@ -284,7 +316,16 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
           const { plan } = revisions.plan({ proposalImage: c.result.results[0].image, note });
           if (plan.method === 'LOCAL_RECOMPOSE' && !plan.executable) return json(res, 422, { error: { code: 'REVISION_REFUSED_BY_RULES' }, plan: publicPlan(plan) });
           if (plan.method === 'NEEDS_EXACT_INSTRUCTION') return json(res, 422, { error: { code: 'REVISION_NEEDS_EXACT_INSTRUCTION' }, plan: publicPlan(plan) });
-          if (isLive && plan.method !== 'LOCAL_RECOMPOSE') return json(res, 422, { error: { code: 'REVISION_NEEDS_A_NEW_AUTHORISED_CREATION' }, plan: publicPlan(plan) }); // a new paid scene is a NEW creation, authorised from its own start
+          if (isLive && plan.method !== 'LOCAL_RECOMPOSE' && !live.route) return json(res, 422, { error: { code: 'REVISION_NEEDS_A_NEW_AUTHORISED_CREATION' }, plan: publicPlan(plan) }); // a new paid scene is a NEW creation, authorised from its own start
+          if (isLive && plan.method !== 'LOCAL_RECOMPOSE') {
+            // AD route: the PRODUCT, the VARIANT, the CAMPAIGN and the BRIEF are kept; the step the note concerns is redone, in a NEW creation that waits for its own authorisation (with its own estimate)
+            const decisions = join(dirname(dirname(c.result.results[0].image)), 'ad_decisions.json');
+            const resume = plan.method === 'NEW_SCENE_GENERATION' && existsSync(decisions) ? { decisions, note, seed: 7000 + [...creations.values()].filter((x) => x.revisionOf).length + 1 } : null;
+            c.decision = { decision, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method }; save(c);
+            const nc = await openLive({ product: c.product, variant: c.variant, objective: c.objective, campaign: c.campaign, revisionOf: c.id, revisionNote: note, resume });
+            nc.revisionMethod = plan.method; save(nc);
+            return json(res, 200, { creation: view(c), revision: view(nc), plan: publicPlan(plan) });
+          }
           if (plan.needs_confirmation) { c.pendingRevision = { note, plan }; save(c); return json(res, 200, { creation: view(c), revision: null, plan: publicPlan(plan) }); }
           c.decision = { decision, note, by: actor.id, at: now().toISOString(), published: false, method: plan.method }; save(c);
           return json(res, 200, { creation: view(c), revision: view(startLocal(c, note, plan)), plan: publicPlan(plan) });

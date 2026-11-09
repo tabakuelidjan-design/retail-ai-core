@@ -28,7 +28,8 @@ if (!process.env.NORDLA_CREATOR_SIM_CHILD) {
   const M = '00000000-0000-4000-8000-0000000000ab'; const ADMIN = '00000000-0000-4000-8000-0000000000a1';
   const photoPath = join(work, 'demo-gourde.jpg'); execFileSync(PY, [join(ROOT, 'test/helpers/scene_fixtures.py'), 'photo', photoPath]); const photo = readFileSync(photoPath);
   const REAL_CATALOG = process.argv.includes('--habb') || process.env.CREATOR_LIVE_SIM_HABB === '1'; // the REAL HABB catalog (Shopify, read-only) with SIMULATED providers
-  const PID = 'gid://shopify/Product/990000000001'; const BLACK = 'gid://shopify/ProductVariant/990000000101'; const WHITE = 'gid://shopify/ProductVariant/990000000102';
+  const AD_ROUTE = process.argv.includes('--route') && process.argv[process.argv.indexOf('--route') + 1] === 'ad'; // the advertisement route needs a product with a validated sheet: the demo gourde takes the real TYESO identity
+  const PID = AD_ROUTE ? 'gid://shopify/Product/15514012254556' : 'gid://shopify/Product/990000000001'; const BLACK = 'gid://shopify/ProductVariant/990000000101'; const WHITE = 'gid://shopify/ProductVariant/990000000102';
   const CDN = 'https://cdn.shopify.com/s/files/1/0000/0000/files/';
   const img = (id, file, alt) => ({ id: `gid://shopify/MediaImage/99${id}`, alt, image: { url: CDN + file, width: 900, height: 1200, altText: alt } });
   const black500 = img(1, 'TEST_gourde_demo_noir_500ml.jpg', 'TEST gourde démo noire 500 ml'); const black350 = img(2, 'TEST_gourde_demo_noir_350ml.jpg', 'TEST gourde démo noire 350 ml');
@@ -49,7 +50,7 @@ if (!process.env.NORDLA_CREATOR_SIM_CHILD) {
     const file = process.env.CREATOR_SHOPIFY_ENV_FILE || 'C:/Users/etaba/Desktop/retail-ai-core/.env';
     useShopify = createLiveShopify({ env: loadShopifyEnv(readFileSync(file, 'utf8')), merchantId: M, fetchImpl: globalThis.__realFetch }); useCatalog = null; useCdn = (u, i) => globalThis.__realFetch(u, i);
   }
-  const world = await createLiveWorld({ merchantId: M, adminId: ADMIN, dataDir: join(work, 'data'), policy, shopify: useShopify, env, simulatedProviders: true, catalogFn: useCatalog, cdnFetch: useCdn, brandKey: 'habb' });
+  const world = await createLiveWorld({ merchantId: M, adminId: ADMIN, dataDir: join(work, 'data'), policy, shopify: useShopify, env, simulatedProviders: true, adRoute: AD_ROUTE, catalogFn: useCatalog, cdnFetch: useCdn, brandKey: 'habb' });
   const inner = createCreatorApp({ integration: world.integration, catalog: world.catalog, mode: 'LIVE_LOCAL', live: world.live, actor: { id: ADMIN, role: 'OWNER' }, tenantName: REAL_CATALOG ? 'HABB — catalogue réel, fournisseurs SIMULÉS' : 'HABB — SIMULATION (aucun fournisseur réel)', revisions: world.revisions, persistDir: join(work, 'data', 'history') });
   const port = Number(process.env.CREATOR_LIVE_SIM_PORT || 4431);
   const { handler, startKey } = createLiveGuard({ inner, port });

@@ -17,6 +17,7 @@ import { MemoryOutputStore } from '../src/marketing-creative/alibaba/output-stor
 import { loadMerchantCreativeBrand, resolveBrandProfile } from '../src/creative-autonomy/brand-profile.js';
 import { AD_ROUTE_ID } from '../src/creative-autonomy/ad-route.js';
 import { loadAdProducts } from '../src/creative-autonomy/ad-products.js';
+import { adAnswerFor } from './fixtures/creative-autonomy/ad-text-double.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)); const ROOT = join(HERE, '..');
 const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -34,25 +35,13 @@ const mediaRecord = (photoSha) => ({ kind: 'EXTERNAL_MEDIA_AUTHORIZATION', autho
   provider: { provider_id: 'alibaba-cloud-model-studio', region: 'eu-central-1' }, purpose: SCENE_PURPOSE, allowed_operations: ['IMAGE_EDIT'], transmissible: 'THE_SOURCE_ASSET_AND_IMAGES_DERIVED_FROM_IT_FOR_THIS_PURPOSE_ONLY',
   retention: { standard_inference_retention_days_max: 30, zdr_status: 'NOT_CONFIRMED', zdr_claimed: false, zdr_evidence_ref: null, acknowledged: true }, authorization: { revoked: false }, state: {}, global_policy: { changed_by_this_record: false } });
 
-/** The text-model double. It answers each AD stage with a valid placeholder and records the instruction it received (so the test can show inputs and outputs). */
+/** The text-model double (test/fixtures/creative-autonomy/ad-text-double.mjs): a valid placeholder per stage; it records what it received so the test can show inputs and outputs. */
 function adTextDouble() {
-  const calls = []; const lines = (n, w) => Array.from({ length: n }, (_, i) => `${w} ${i + 1}`);
+  const calls = [];
   const complete = async ({ system, user }) => {
-    const u = JSON.parse(user); let stage; let body;
-    if (system.includes('you UNDERSTAND')) { stage = 'UNDERSTAND'; body = { characteristics: lines(3, 'Caractéristique').map((characteristic) => ({ characteristic, basis: 'VISIBLE_ON_PHOTO', why_it_can_interest: 'Parce que.' })), public_needs: lines(3, 'Besoin'), standing: 'Rien d\'exceptionnel.', rapprochements: lines(6, 'Domaine').map((domain) => ({ domain, link: 'Un lien.' })) }; }
-    else if (system.includes('the four that give the most DIFFERENT universes')) { stage = 'DEVELOP'; body = { proposals: [1, 2, 3, 4].map((i) => ({ name: `Proposition ${i}`, from_rapprochement: `Domaine ${i}`, starting_point: 'PRODUCT_NATURE', idea: `Idée développée numéro ${i}.`, link_to_product: 'Lien avec le produit.', speaks_to_the_public: 'Parle au public.', headline: `Titre ${i}`, supported_by: [] })), how_they_differ: 'Ils diffèrent par nature.' }; }
-    else if (system.includes('You do not know where they come from')) { stage = 'COMPARE'; const ids = u.proposals.map((p) => p.id); body = { scores: ids.map((id) => ({ id, harmony: 'HIGH', relevance: 'MEDIUM', desirability: 'HIGH', originality: 'MEDIUM', feasibility: 'HIGH', note: `Note ${id}.` })), choice: ids[1], why_this_one: 'La plus forte des quatre.' }; }
-    else if (system.includes('THE CONCEPT IS GIVEN')) {
-      stage = 'COMPOSE'; const o = u.placement_options.options.find((x) => x.fits_in_frame) ?? u.placement_options.options[0];
-      body = { concept_conserve: 'CONSERVED', concept_changes: 'Rien n\'a changé.', starting_point: 'PRODUCT_NATURE', relation: 'VISUAL', intention: 'La scène répond à la forme sombre et haute de l\'objet.', visible_link: 'Les plans répètent la hauteur de l\'objet.', reason_to_care: 'Il se lit comme un objet soigné.', audience_use: 'Public défini dans le brief.', supported_by: [], product_nature: 'Un objet sombre, haut et cylindrique.',
-        idea: 'Two tall quiet planes echo the height of the object while a low surface holds it in a calm light.', product_position: o.product_position, product_framing: o.product_framing, structure: 'Two broad planes meet behind a low support.', setting: 'A calm studio of matte planes.', materials: 'Matte plaster and smooth ceramic.', atmosphere: 'Calm and precise.', light: 'A wide soft light from the left.',
-        text_reserve: { zone: 'TOP_RIGHT', description: 'A calm matte slate surface in the upper right corner.' }, elements: [{ zone: 'BACKGROUND', element: 'A tall matte slate plane' }, { zone: 'MIDGROUND', element: 'A low smooth ceramic support' }], resolution: 'Nothing to resolve.', placement_why: 'Placed so the planes and the light read around the form.',
-        headline: 'Le noir, sans détour', headline_role: 'Echoes the calm of the scene.', headline_lines: 'TWO', palette_roles: [{ colour: 'STEEL_NAVY', role: 'DOMINANT', surfaces: 'the broad plane' }, { colour: 'WHITE', role: 'LIGHT_TINT', surfaces: 'the support highlight' }],
-        choices: ['COMPOSITION', 'PRODUCT_PLACEMENT', 'LIGHT', 'PALETTE', 'TEXT_RESERVE'].map((d) => ({ decision: d, why: `because of ${d}` })) };
-      calls.push({ stage, concept_given: u.concept }); return { text: JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
-    } else throw new Error('unknown stage');
-    calls.push({ stage, user: u });
-    return { text: JSON.stringify(body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
+    const u = JSON.parse(user); const a = adAnswerFor(system, u); if (!a) throw new Error('unknown stage');
+    calls.push({ stage: a.stage, user: u, system });
+    return { text: JSON.stringify(a.body), model: 'TEST_DOUBLE', request_id: `td-${calls.length}`, cost_eur: 0 };
   };
   return { complete, calls };
 }
@@ -90,7 +79,8 @@ test('AD-E2E the chosen proposal reaches the composition, the composition reache
   // 1. the model's choice is the one produced, and it reaches the composition call word for word
   const dec = JSON.parse(readFileSync(join(workdir, 'ad_decisions.json'), 'utf8'));
   assert.equal(r.concepts.length, 4); assert.equal(r.selection.selection.concept_id, dec.chosen_concept_id); assert.equal(r.proposals.length, 1); assert.equal(r.proposals[0].concept.concept_id, dec.chosen_concept_id);
-  assert.deepEqual(text.calls.find((c) => c.stage === 'COMPOSE').concept_given, dec.chosen_proposal, 'the concept in the composition call is the retained proposal, verbatim');
+  assert.deepEqual(text.calls.find((c) => c.stage === 'COMPOSE').user.concept, dec.chosen_proposal, 'the concept in the composition call is the retained proposal, verbatim');
+  assert.ok(text.calls.every((c) => c.system.includes('You are NOT shown a photograph')), 'the delivered text-only route never claims to show a photograph');
   // 2. the composition reaches the request that is SENT, and the proof of transmission holds
   assert.equal(provider.posts.length, 1); const sentPrompt = provider.posts[0].body.input.messages[0].content[1].text;
   const c = dec.composition;

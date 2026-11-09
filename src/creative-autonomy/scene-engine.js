@@ -270,7 +270,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
   const py = async (script, args) => JSON.parse((await exec(python, [join(SCRIPTS, script), ...args], { maxBuffer: 1 << 24, timeout: 300_000 })).stdout.trim().split('\n').pop());
   let calls = 0; let cache = null;
 
-  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath, cuts = [], composition = null }) {
+  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath, cuts = [], composition = null, seed = null }) {
     const W = canvas.width; const H = canvas.height;
     const key = JSON.stringify({ W, H, camera: stage.camera });
     if (cache) {
@@ -301,7 +301,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
       if (!proof.ok) throw Object.assign(new Error(`PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN: ${proof.failures.length} excerpt(s) not found in the prompt`), { code: 'PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN', failures: proof.failures });
       const held = pv.warnings.filter((x) => x.code === 'HELD_WORDING_IN_DECISION');
       if (held.length) throw Object.assign(new Error(`HELD_CLAIM_DEPICTED: a decision depicts an uncertain claim of the product sheet (${[...new Set(held.map((x) => x.wording))].join(', ')}); the owner has not confirmed it`), { code: 'HELD_CLAIM_DEPICTED', warnings: held });
-      baseRequest = Object.freeze({ kind: 'PRODUCT_IN_SCENE', request_id: `pv-${pv.prompt_sha256.slice(0, 12)}`, capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose: SCENE_PURPOSE, size: `${W}*${H}`, n: variants, prompt: pv.prompt, negative_prompt: pv.negative_prompt });
+      baseRequest = Object.freeze({ kind: 'PRODUCT_IN_SCENE', request_id: `pv-${pv.prompt_sha256.slice(0, 12)}`, capability: 'IMAGE_EDIT', text_policy: 'NO_CRITICAL_TEXT', purpose: SCENE_PURPOSE, size: `${W}*${H}`, n: variants, prompt: pv.prompt, negative_prompt: pv.negative_prompt, ...(Number.isInteger(seed) ? { seed } : {}) });
       productVisibleRecord = Object.freeze({ mode: 'PRODUCT_VISIBLE', request_id: baseRequest.request_id, prompt_sha256: pv.prompt_sha256, transmission_checked: proof.checked, transmission_ok: proof.ok, warnings: pv.warnings,
         unconfirmed_invariants: pv.unconfirmed_invariants, held_wordings: pv.held_wordings, not_transmitted: pv.not_transmitted, light_side_measured: sheet.measured?.lit_side?.side ?? null });
       writeFileSync(join(dir, 'product_visible_request.json'), JSON.stringify({ ...productVisibleRecord, prompt: pv.prompt, negative_prompt: pv.negative_prompt, transmission: pv.transmission }, null, 1));
@@ -426,6 +426,8 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     const sheet = buildProductSheet({ definition: productVisible.definition, snapshots: productVisible.snapshots, exam: JSON.parse(readFileSync(examPath, 'utf8')) });
     const pv = buildCompositionRequest({ composition, sheet, kit, profile, brief: { format: 'INSTAGRAM_FEED_4_5' }, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], planned_body_center_x: plate.bottom_front[0], placement: { h: plate.box.h } } });
     const proof = verifyTransmission(pv);
+    const held = pv.warnings.filter((x) => x.code === 'HELD_WORDING_IN_DECISION');
+    if (held.length) throw Object.assign(new Error(`HELD_CLAIM_DEPICTED: a decision depicts an uncertain claim of the product sheet (${[...new Set(held.map((x) => x.wording))].join(', ')}); the owner has not confirmed it`), { code: 'HELD_CLAIM_DEPICTED' });
     return Object.freeze({ plate: { canvas: plate.canvas, box: plate.box }, request_id: `pv-${pv.prompt_sha256.slice(0, 12)}`, prompt: pv.prompt, negative_prompt: pv.negative_prompt, prompt_sha256: pv.prompt_sha256, transmission: pv.transmission, not_transmitted: pv.not_transmitted,
       proof: { ok: proof.ok, checked: proof.checked, failures: proof.failures }, warnings: pv.warnings, held_wordings: pv.held_wordings, unconfirmed_invariants: pv.unconfirmed_invariants });
   }

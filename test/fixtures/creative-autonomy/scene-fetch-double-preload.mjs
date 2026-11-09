@@ -12,6 +12,7 @@ import { frameAnswer, CONCEPTS, artDirectionAnswer, evaluationsAnswer } from '..
 // the decor-first route requires every concept to state its composition and its value lever (2026-11-07): the simulated model answers with them (mechanical placeholders, not ideas)
 const SET_WITH_COMPOSITION = CONCEPTS.map((c, i) => ({ ...c, composition: `Simulated composition ${i + 1}: the weight sits low, the light leads the eye to the empty place of the product, depth recedes in three planes`, value_lever: `Simulated value lever ${i + 1}: the set stages the product and lets the light reveal its matter` }));
 import { normalizeConceptSet } from '../../../src/creative-brain/concept.js';
+import { adAnswerFor } from './ad-text-double.mjs';
 import { CONCEPT_DIMENSIONS } from '../../../src/creative-brain/concept-critic.js';
 
 const LOG = process.env.NORDLA_FETCH_DOUBLE_LOG;
@@ -52,7 +53,9 @@ globalThis.fetch = async (url, init = {}) => {
   }
   const system = body.messages[0].content; const user = body.messages[1].content;
   let answer;
-  if (Array.isArray(user)) answer = { dimensions: CONCEPT_DIMENSIONS.map((dimension) => ({
+  const adHit = typeof user === 'string' ? adAnswerFor(system, JSON.parse(user)) : null; // the advertisement route (AD_V1): a valid placeholder per stage
+  if (adHit) answer = adHit.body;
+  else if (Array.isArray(user)) answer = { dimensions: CONCEPT_DIMENSIONS.map((dimension) => ({
     dimension, outcome: 'PASS', evidence: 'The real product is the focus of a cohesive editorial composition with clear space and considered lighting.'
   })) };
   else if (system.includes('problem framer')) answer = frameAnswer();

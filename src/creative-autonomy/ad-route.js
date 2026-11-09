@@ -72,28 +72,28 @@ export function decisionRecordsOf(composition, { litSide = null, sceneProhibitio
  * The text decisions. `complete(instruction) -> { text, ... }` is the delivered text port (metered by the caller). `step(rec, fn)` is the caller's trace recorder (fn returns { outcome, detail, value }); optional.
  * Returns the records the pipeline needs plus every raw answer (history) for the owner's report.
  */
-export async function runAdDecisions({ complete, step = null, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, kit, facts, profile, sheet, provider = 'REAL', maxRepairs = 1 }) {
+export async function runAdDecisions({ complete, step = null, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, kit, facts, profile, sheet, provider = 'REAL', photo = false, maxRepairs = 1 }) {
   const S = step ?? (async (_rec, fn) => (await fn()).value);
   const rec = (name, component, module) => ({ step: name, component, module, kind: 'LLM', provider });
   const adBrief = adBriefOf(brief);
   const u = await S(rec('AD_UNDERSTAND', 'understand the product and the public (interpretations, rapprochements)', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runUnderstand({ complete, brief: adBrief, productFacts, verifiedFacts, maxRepairs });
+    const r = await runUnderstand({ complete, brief: adBrief, productFacts, verifiedFacts, photo, maxRepairs });
     return { outcome: 'UNDERSTOOD', detail: { rapprochements: r.value.rapprochements.map((x) => x.domain), repairs: r.history.length - 1 }, value: r };
   });
   const d = await S(rec('AD_DEVELOP', 'develop four proposals from its own rapprochements', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), maxRepairs });
+    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), photo, maxRepairs });
     return { outcome: 'FOUR_PROPOSALS', detail: r.value.proposals.map((p) => ({ name: p.name, from_rapprochement: p.from_rapprochement, headline: p.headline })), value: r };
   });
   const entries = d.value.proposals.map((source, index) => ({ origin: 'NEW', index, source }));
   const blind = blindList(entries, sha(JSON.stringify(adBrief))); const shown = blind.map((e) => shownProposal(e.id, e.source));
   const cmp = await S(rec('AD_COMPARE', 'compare the four proposals blind on five criteria and choose one', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runCompare({ complete, brief: adBrief, productFacts, sceneProhibitions, proposals: shown, maxRepairs });
+    const r = await runCompare({ complete, brief: adBrief, productFacts, sceneProhibitions, proposals: shown, photo, maxRepairs });
     return { outcome: 'CHOSEN', detail: { choice: r.value.choice, scores: r.value.scores.map((s) => ({ id: s.id, ...Object.fromEntries(CRITERIA.map((c) => [c, s[c]])) })) }, value: r };
   });
   const chosen = blind.find((e) => e.id === cmp.value.choice)?.source;
   if (!chosen) throw Object.assign(new Error('AD_CHOICE_NOT_FOUND: the comparison chose an id that is not a proposal'), { code: 'AD_CHOICE_NOT_FOUND' });
   const comp = await S(rec('AD_COMPOSE', 'compose the advertisement FROM the chosen proposal (placement, light, decor, calm area, headline)', 'src/creative-autonomy/ad-composition.js'), async () => {
-    const r = await runAdComposition({ complete, kit, brief: adBrief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: chosen, facts, profile, sheet, maxRepairs });
+    const r = await runAdComposition({ complete, kit, brief: adBrief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: chosen, photo, facts, profile, sheet, maxRepairs });
     return { outcome: 'COMPOSED', detail: { concept_conserve: r.value.concept_conserve, concept_changes: r.value.concept_changes, headline: r.value.headline, placement: `${r.value.product_position}/${r.value.product_framing}`, repairs: r.history.length - 1 }, value: r };
   });
   const concepts = d.value.proposals.map((p) => conceptOf(p, { howTheyDiffer: d.value.how_they_differ }));
@@ -103,4 +103,14 @@ export async function runAdDecisions({ complete, step = null, brief, productFact
   const selection = { selection: { concept_id: chosenId, outcome: 'SELECT', order: [chosenId], reasons: cmp.value.why_this_one, source: AD_ROUTE_ID }, evaluations };
   return { understanding: u.value, develop: d.value, comparison: cmp.value, blind: blind.map((e) => ({ id: e.id, concept_id: conceptIdOf(e.source) })), composition: comp.value, chosen_proposal: chosen, concepts, selection, chosen_concept_id: chosenId,
     history: { understand: u.history, develop: d.history, compare: cmp.history, composition: comp.history } };
+}
+
+/** A REVISION of the scene (the owner's note): the retained proposal is kept, only the composition is made again, told what to change. One text call (plus the one repair). */
+export async function runAdRecomposition({ complete, step = null, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, kit, facts, profile, sheet, previous, note, provider = 'REAL', maxRepairs = 1 }) {
+  const S = step ?? (async (_rec, fn) => (await fn()).value);
+  const comp = await S({ step: 'AD_RECOMPOSE', component: 'make the composition again for the owner\'s revision (same proposal)', module: 'src/creative-autonomy/ad-composition.js', kind: 'LLM', provider }, async () => {
+    const r = await runAdComposition({ complete, kit, brief: adBriefOf(brief), productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: previous.chosen_proposal, revision: { note, previous_composition: previous.composition }, photo: false, facts, profile, sheet, maxRepairs });
+    return { outcome: 'RECOMPOSED', detail: { concept_conserve: r.value.concept_conserve, concept_changes: r.value.concept_changes, headline: r.value.headline, repairs: r.history.length - 1 }, value: r };
+  });
+  return comp;
 }

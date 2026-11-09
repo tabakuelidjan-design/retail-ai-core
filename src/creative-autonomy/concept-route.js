@@ -36,11 +36,13 @@ export const compareSpec = (ids) => {
   });
 };
 
+/** The sentence about the photograph: true when an image is sent with the call (trials), false in the delivered text-only path (the product is then described by its facts and by what is visible on the photograph). */
+export const SEEN = (photo) => (photo ? 'You are shown the PHOTOGRAPH of one product (image labelled PRODUCT)' : 'You are NOT shown a photograph: the product is described by product_facts (its measured appearance and what is visible on the photograph) and by verified_facts');
 const OUTPUT_LINE = 'Return ONLY one JSON object, described exactly by these lines (Nordla refuses an answer that does not follow them):';
 
-export function understandInstruction({ brief, productFacts, verifiedFacts, hints = [] }) {
+export function understandInstruction({ brief, productFacts, verifiedFacts, photo = true, hints = [] }) {
   const system = [
-    'You are the Nordla creative director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT) and a campaign defined in the brief. This is the first step: you UNDERSTAND, you do not imagine any scene yet. Write everything in French (fr-BE).',
+    'You are the Nordla creative director. ' + SEEN(photo) + ' and a campaign defined in the brief. This is the first step: you UNDERSTAND, you do not imagine any scene yet. Write everything in French (fr-BE).',
     'characteristics: three to six characteristics of THIS product that an advertisement can use (its function, its technology, its form, its colours, its materials and finish, its details, its use). For each, basis says where it comes from: VERIFIED_FACT (it is in verified_facts), VISIBLE_ON_PHOTO (you see it on the photograph) or INTERPRETATION (you infer it). why_it_can_interest says what it can mean for the public of the campaign.',
     'public_needs: what the public of the brief needs, wants or feels in relation to this kind of product, as needs, desires and feelings. Do not describe where or when they live: places are not needs. Do not deduce tastes from an age alone; when brief.audience is null, the public is not defined: say so and do not invent one.',
     'standing: what, if anything, sets this product apart in its category. Do NOT claim that it is unique, the best or exceptional: an advertisement can make a product desirable without claiming that. You may answer that nothing sets it apart and that its appeal lies elsewhere. Never compare it to a named competitor.',
@@ -53,10 +55,10 @@ export function understandInstruction({ brief, productFacts, verifiedFacts, hint
   return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.understand };
 }
 
-export function developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions = [], understanding, hints = [] }) {
+export function developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions = [], understanding, photo = true, hints = [] }) {
   const spec = developSpec(verifiedFacts.map((f) => f.id));
   const system = [
-    'You are the Nordla creative director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT) and what you understood of it and of the public (user.understanding). Write everything in French (fr-BE), in the voice of the brand (brief.merchant_voice).',
+    'You are the Nordla creative director. ' + SEEN(photo) + ' and what you understood of it and of the public (user.understanding). Write everything in French (fr-BE), in the voice of the brand (brief.merchant_voice).',
     'Choose, among the rapprochements of the understanding, the four that give the most DIFFERENT universes and that suit best this product and the public of the campaign (several rapprochements may be combined; none is imposed). Develop each into a complete commercial proposal: the universe and decor, the place and the presentation of the product, the light and the mood, and the headline you imagine. Each proposal must be different in kind from the others, not in colour or in material, and none is required to be unusual: a familiar universe is allowed if the idea is strong.',
     'Each proposal says from which rapprochement it comes, why it comes from THIS product, and why it speaks to the public of the campaign.',
     PRODUCT_UNCHANGEABLE, VERIFIED_FACTS_ONLY,
@@ -67,10 +69,10 @@ export function developInstruction({ brief, productFacts, verifiedFacts, scenePr
   return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts, scene_prohibitions: sceneProhibitions, understanding }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.develop };
 }
 
-export function compareInstruction({ brief, productFacts, sceneProhibitions = [], proposals, hints = [] }) {
+export function compareInstruction({ brief, productFacts, sceneProhibitions = [], proposals, photo = true, hints = [] }) {
   const ids = proposals.map((p) => p.id); const spec = compareSpec(ids);
   const system = [
-    'You are the Nordla creative director. You are shown the PHOTOGRAPH of one product (image labelled PRODUCT) and several advertising proposals for one campaign (user.proposals). You do not know where they come from. Write everything in French (fr-BE).',
+    'You are the Nordla creative director. ' + SEEN(photo) + ' and several advertising proposals for one campaign (user.proposals). You do not know where they come from. Write everything in French (fr-BE).',
     'Compare them for real. For EACH proposal give a level (VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH) on five criteria: harmony (does the universe belong with THIS product: its form, colours, materials, function), relevance (does it speak to the public and the objective of the brief), desirability (would it make the product desirable and give a reason to look at it or to buy it), originality (is it a fresh idea rather than the first scene that comes to mind) and feasibility (can it be made with the real product placed as photographed and never transformed, in a light compatible with the photograph, within scene_prohibitions). Use the whole scale: do not give every proposal the same levels, and do not be generous; all of them may be weak.',
     'Do not prefer a proposal, and do not penalise one, because of the kind of universe it uses (a familiar place can be strong if the idea is strong; an unusual one can be empty). Judge the idea and how much it shows of the product.',
     'Then retain the ONE proposal you consider the strongest for this campaign (choice) and say why (why_this_one), comparing it with the closest alternative. note gives, for each proposal, its main strength or weakness in one sentence.',
@@ -101,20 +103,20 @@ export function blindList(entries, seed) {
   return [...entries].sort((a, b) => (key(a) < key(b) ? -1 : 1)).map((e, i) => ({ ...e, id: `P${i + 1}` }));
 }
 
-export const runUnderstand = ({ complete, brief, productFacts, verifiedFacts, maxRepairs = 1 }) => ask({
+export const runUnderstand = ({ complete, brief, productFacts, verifiedFacts, photo = true, maxRepairs = 1 }) => ask({
   complete, stage: 'IDEAS_UNDERSTAND', spec: understandSpec(), maxRepairs,
-  build: (hints) => understandInstruction({ brief, productFacts, verifiedFacts, hints }), violationsOf: () => [],
+  build: (hints) => understandInstruction({ brief, productFacts, verifiedFacts, photo, hints }), violationsOf: () => [],
 });
 
-export const runDevelop = ({ complete, brief, productFacts, verifiedFacts, sceneProhibitions, understanding, maxRepairs = 1 }) => ask({
+export const runDevelop = ({ complete, brief, productFacts, verifiedFacts, sceneProhibitions, understanding, photo = true, maxRepairs = 1 }) => ask({
   complete, stage: 'IDEAS_DEVELOP', spec: developSpec(verifiedFacts.map((f) => f.id)), maxRepairs,
-  build: (hints) => developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions, understanding, hints }), violationsOf: () => [],
+  build: (hints) => developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions, understanding, photo, hints }), violationsOf: () => [],
 });
 
 /** Structure only: each id is scored exactly once. */
-export const runCompare = ({ complete, brief, productFacts, sceneProhibitions, proposals, maxRepairs = 1 }) => ask({
+export const runCompare = ({ complete, brief, productFacts, sceneProhibitions, proposals, photo = true, maxRepairs = 1 }) => ask({
   complete, stage: 'IDEAS_COMPARE', spec: compareSpec(proposals.map((p) => p.id)), maxRepairs,
-  build: (hints) => compareInstruction({ brief, productFacts, sceneProhibitions, proposals, hints }),
+  build: (hints) => compareInstruction({ brief, productFacts, sceneProhibitions, proposals, photo, hints }),
   violationsOf: (v) => {
     const seen = new Map(); for (const s of v?.scores ?? []) seen.set(s.id, (seen.get(s.id) ?? 0) + 1);
     return proposals.filter((p) => seen.get(p.id) !== 1).map((p) => ({ field: 'scores', rule: 'EVERY_PROPOSAL_SCORED_ONCE', message: `scores must contain ${p.id} exactly once` }));

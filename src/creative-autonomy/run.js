@@ -50,7 +50,7 @@ import { assertHeadlineGuard } from './brand-guard.js';
 import { buildResumeManifest } from './run-resume.js';
 import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
-import { AD_ROUTE_ID, runAdDecisions, decisionRecordsOf, productFactsForAd, verifiedFactsOf, placementOptionsOf } from './ad-route.js';
+import { AD_ROUTE_ID, runAdDecisions, runAdRecomposition, decisionRecordsOf, productFactsForAd, verifiedFactsOf, placementOptionsOf } from './ad-route.js';
 import { B0_NEGATIVE } from './full-power-b0.js';
 
 const run$ = promisify(execFile);
@@ -475,12 +475,21 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       const rgbaPath = join(examDir, 'produit_rgba.png'); const examenPath = join(examDir, 'examen.json');
       const placementOptions = placementOptionsOf({ python: process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), scriptsDir: SCRIPTS, rgbaPath, examenPath });
       const sceneProhibitions = B0_NEGATIVE.split(',').map((t) => t.trim()).filter(Boolean);
-      const dec = await runAdDecisions({ complete: metered, step, brief, productFacts: productFactsForAd({ sheet: adSheet, exam: adExam, variant: input.variantTitle ?? null, references: adRefs }), verifiedFacts: verifiedFactsOf(adSheet), placementOptions, sceneProhibitions, kit: engines.kit, facts: guardFacts, profile, sheet: adSheet, provider: textProvider });
+      // RESUME (a revision of the scene only): the decisions of the earlier run are reused word for word, no text call is made; only the image is produced again
+      const adProductFacts = productFactsForAd({ sheet: adSheet, exam: adExam, variant: input.variantTitle ?? null, references: adRefs });
+      let dec;
+      if (input.adResume?.decisions) {
+        const prev = JSON.parse(readFileSync(input.adResume.decisions, 'utf8'));
+        trace.push({ n: trace.length + 1, step: 'AD_RESUMED', component: 'decisions of the earlier run, reused as they are', module: 'src/creative-autonomy/ad-route.js', kind: KIND.DETERMINISTIC, provider: PROVIDER_STATE.NONE, model: null, cost_eur: 0, ms: 0, outcome: 'DECISIONS_REUSED', detail: { chosen_concept_id: prev.chosen_concept_id } });
+        dec = { understanding: prev.understanding, develop: prev.develop, comparison: prev.comparison, blind: prev.blind_ids, chosen_proposal: prev.chosen_proposal, composition: prev.composition, concepts: prev.concepts, selection: prev.selection, chosen_concept_id: prev.chosen_concept_id, history: prev.history };
+        // a revision of the SCENE: the retained proposal is kept, only the composition is made again, told what the owner asked to change
+        if (input.adResume.note) { const rec = await runAdRecomposition({ complete: metered, step, brief, productFacts: adProductFacts, verifiedFacts: verifiedFactsOf(adSheet), placementOptions, sceneProhibitions, kit: engines.kit, facts: guardFacts, profile, sheet: adSheet, previous: prev, note: input.adResume.note, provider: textProvider }); dec = { ...dec, composition: rec.value, history: { ...dec.history, recomposition: rec.history } }; }
+      } else dec = await runAdDecisions({ complete: metered, step, brief, productFacts: adProductFacts, verifiedFacts: verifiedFactsOf(adSheet), placementOptions, sceneProhibitions, kit: engines.kit, facts: guardFacts, profile, sheet: adSheet, provider: textProvider });
       const records = decisionRecordsOf(dec.composition, { litSide: packshotLitSide, sceneProhibitions });
       adPre = { ...records, composition: dec.composition };
       frame = Object.freeze({ source: AD_ROUTE_ID, understanding: dec.understanding });
       concepts = dec.concepts; selection = dec.selection;
-      writeFileSync(join(workdir, 'ad_decisions.json'), JSON.stringify({ route: AD_ROUTE_ID, understanding: dec.understanding, develop: dec.develop, comparison: dec.comparison, blind_ids: dec.blind, chosen_concept_id: dec.chosen_concept_id, chosen_proposal: dec.chosen_proposal, composition: dec.composition, history: dec.history }, null, 1));
+      writeFileSync(join(workdir, 'ad_decisions.json'), JSON.stringify({ route: AD_ROUTE_ID, understanding: dec.understanding, develop: dec.develop, comparison: dec.comparison, blind_ids: dec.blind, chosen_concept_id: dec.chosen_concept_id, chosen_proposal: dec.chosen_proposal, composition: dec.composition, concepts: dec.concepts, selection: dec.selection, history: dec.history }, null, 1));
       // the advertisement is a headline and the name of the product, not a technical sheet: the features line of the compositor is dropped (as in the validated trials)
       writeFileSync(factsPath, JSON.stringify({ ...JSON.parse(readFileSync(factsPath, 'utf8')), features: [] }, null, 1));
     }
@@ -626,7 +635,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           module: engines.name?.renderProvider ? 'src/creative-autonomy/scene-engine.js' : 'scripts/creative-autonomy/render_stage.py',
           kind: engines.name?.renderProvider ? 'GENERATIVE_IMAGE' : KIND.LOCAL_ENGINE,
           provider: engines.name?.renderProvider ?? PROVIDER_STATE.REAL }, async () => {
-          const info = await engines.render({ stage, concept, artDirection: art, composition: adPre?.composition, stagePath,
+          const info = await engines.render({ stage, concept, artDirection: art, composition: adPre?.composition, ...(adPre ? { adContext: { concepts, selection }, ...(input.adResume?.seed ? { seed: input.adResume.seed } : {}) } : {}), stagePath,
             examPath: join(examDir, 'examen.json'), rgbaPath: join(examDir, 'produit_rgba.png'),
             canvas: brief.format.canvas, outPath: setPath, cuts: [...artCuts, ...stageCuts] });
           return { outcome: 'RENDERED', detail: { resolution: info.resolution, foreground_props: info.foreground_props,

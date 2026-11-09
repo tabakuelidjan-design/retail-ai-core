@@ -27,7 +27,7 @@ const api = async (path, body) => {
   return j;
 };
 
-const state = { source: 'catalog', upload: null, uploadForm: { title: '', price: '', variant: '', features: '' }, uploadBusy: false, status: null, products: [], productId: null, variantId: null, objective: 'Faire découvrir ce produit aux clients de la boutique, pour une publication Instagram.',
+const state = { source: 'catalog', upload: null, uploadForm: { title: '', price: '', variant: '', features: '' }, uploadBusy: false, status: null, products: [], productId: null, variantId: null, objective: 'Faire découvrir ce produit aux clients de la boutique, pour une publication Instagram.', audience: '', occasion: '', offer: '', audienceUnknown: false,
   creations: [], currentId: null, revising: false, revisionNote: '', error: null, busy: false, needLogin: false, loginError: '' };
 const STATUS_LABEL = { AWAITING_AUTHORIZATION: 'En attente de votre autorisation', AWAITING_IMAGE_AUTHORIZATION: 'Concept prêt — autorisation de l’image', CANCELLED: 'Annulé', RUNNING: 'Création en cours…', READY: 'Résultat prêt', REFUSED: 'Création refusée', NO_RESULT: 'Aucun résultat retenu', FAILED: 'Échec' };
 const isLive = () => state.status?.live_local === true;
@@ -82,7 +82,8 @@ async function cancelCreation() {
 async function create() {
   state.error = null; state.busy = true; render();
   try {
-    const body = state.source === 'upload' && state.upload ? { upload_id: state.upload.upload_id, objective: state.objective } : { product_id: state.productId, variant_id: state.variantId, objective: state.objective };
+    const campaign = { audience: state.audience, occasion: state.occasion, offer: state.offer, audience_unknown: state.audienceUnknown };
+    const body = state.source === 'upload' && state.upload ? { upload_id: state.upload.upload_id, objective: state.objective, ...campaign } : { product_id: state.productId, variant_id: state.variantId, objective: state.objective, ...campaign };
     const c = await api('/api/creator/creations', body);
     upsert(c); state.currentId = c.creation_id; state.revising = false;
   } catch (e) { state.error = e.code || e.message; }
@@ -140,6 +141,26 @@ const VERIF = (v) => {
 
 const eur2 = (x) => `${(Math.round(Number(x ?? 0) * 1000) / 1000).toFixed(3).replace(/0$/, '').replace('.', ',')} €`;
 function spendLine(c) { return c.spend ? h('p', { class: 'cr-small cr-spend', role: 'status' }, `Dépensé jusqu’ici : ${eur2(c.spend.spent_eur)} sur un plafond de ${eur2(c.spend.attempt_cap_eur)} pour toute la tentative.`) : null; }
+function adBox(ad) {
+  const chosen = ad.selection?.selection?.concept_id;
+  const req = ad.request ?? {};
+  return h('div', { class: 'cr-ad' },
+    h('strong', null, 'Les quatre propositions de Nordla'),
+    h('ul', { class: 'cr-ad-list' }, (ad.proposals ?? []).map((p) => h('li', { class: p.concept_id === chosen ? 'cr-ad-chosen' : '' },
+      h('strong', null, `${p.name}${p.concept_id === chosen ? ' — retenue par Nordla' : ''}`), h('span', { class: 'cr-small' }, ` ${p.central_idea}`)))),
+    ad.selection?.selection?.reasons ? h('p', { class: 'cr-small' }, `Pourquoi celle-ci : ${ad.selection.selection.reasons}`) : null,
+    h('strong', null, 'Ce qui sera envoyé au générateur d’images'),
+    h('p', { class: 'cr-small' }, `${(req.sent_fields ?? []).length} éléments de la composition sont transmis tels quels (preuve ${req.proof?.ok ? 'établie' : 'NON établie'}, ${req.proof?.checked ?? 0} éléments vérifiés). Non transmis : ${(req.not_sent ?? []).map((x) => x.field.replace('composition.', '')).join(', ') || 'rien'} (raisonnement et titre : le titre est ajouté après le rendu).`),
+    (req.warnings ?? []).length ? h('p', { class: 'cr-refused', role: 'alert' }, `À corriger avant de payer : ${(req.warnings ?? []).map((w) => `${w.field} (${w.wording})`).join(', ')}`) : null,
+    h('details', null, h('summary', null, 'Voir le texte exact envoyé'), h('pre', { class: 'cr-prompt' }, req.prompt ?? '')));
+}
+function adReview(r, c) {
+  if (!r) return null;
+  return h('div', { class: 'cr-review' },
+    r.headline ? h('p', null, h('strong', null, 'Accroche : '), `« ${r.headline} »`, r.concept_name ? ` — proposition « ${r.concept_name} »` : '') : null,
+    r.to_check?.length ? h('div', { class: 'cr-tocheck', role: 'note' }, h('strong', null, 'À vérifier par vous avant d’accepter'), ...r.to_check.map((f) => h('div', null, h('p', null, h('strong', null, `${f.what} : `), f.status), ...(f.actions ?? []).map((a) => h('p', { class: 'cr-small' }, `Action utile : ${a}`))))) : h('p', { class: 'cr-small' }, 'Aucun point à vérifier signalé par les contrôles automatiques (ils ne remplacent pas votre regard).'),
+    r.crops && Object.keys(r.crops).length ? h('div', { class: 'cr-crops' }, ...Object.entries(r.crops).filter(([k]) => k !== 'sans-titre').map(([k, src]) => h('figure', { class: 'cr-figure' }, h('img', { src, class: 'cr-img', alt: `Recadrage ${k}` }), h('figcaption', { class: 'cr-caption' }, k === 'appui-300' ? 'Recadrage de l’appui à 300 %' : 'Recadrage de l’appui à 100 %')))) : null);
+}
 function estimateBox(c) {
   const e = c.estimate; if (!e) return null;
   const isImage = e.phase === 'IMAGE';
@@ -150,6 +171,7 @@ function estimateBox(c) {
       c.concept.story ? h('p', { class: 'cr-small' }, c.concept.story) : null,
       c.concept.atmosphere ? h('p', { class: 'cr-small' }, `Ambiance : ${c.concept.atmosphere}`) : null,
       c.concept.headline ? h('p', null, h('strong', null, 'Titre : '), `« ${c.concept.headline} »`) : null) : null,
+    isImage && c.ad ? adBox(c.ad) : null,
     h('p', null, h('strong', null, `Phase payante : ${e.label}`)),
     h('p', { class: 'cr-small' }, `Coût attendu ≈ ${eur2(e.expected_eur)} · plafond de cette phase ${eur2(e.max_eur)} · plafond de toute la tentative ${eur2(e.attempt_cap_eur)}${e.spent_eur ? ` · déjà dépensé ${eur2(e.spent_eur)}` : ''}. Le fournisseur facture ; la dépense réelle est vérifiée dans la console du fournisseur.`),
     h('div', { class: 'cr-actions' },
@@ -212,11 +234,22 @@ function productCard() {
 }
 function requestCard() {
   const hasSource = isLive() && state.source === 'upload' ? !!state.upload : !!variant();
-  const ready = hasSource && state.objective.trim() && !state.busy;
+  const adRoute = isLive() && Boolean(state.status?.route);
+  const ready = hasSource && state.objective.trim() && !state.busy && (!adRoute || state.audience.trim() || state.audienceUnknown);
+  const refresh = () => { const b = document.getElementById('cr-create'); if (b) b.disabled = !(hasSource && state.objective.trim() && !state.busy && (!adRoute || state.audience.trim() || state.audienceUnknown)); };
   return h('section', { class: 'ex-card cr-card' },
     h('h3', { class: 'cr-step' }, h('span', { class: 'cr-num' }, '2'), 'Demande'),
     h('label', { class: 'cr-label', for: 'cr-objective' }, 'Objectif du visuel'),
     h('textarea', { id: 'cr-objective', class: 'cr-text', rows: '3', maxlength: '500', on: { input: (e) => { state.objective = e.target.value; const b = document.getElementById('cr-create'); if (b) b.disabled = !((isLive() && state.source === 'upload' ? state.upload : variant()) && state.objective.trim()); } } }, state.objective),
+    adRoute ? h('div', { class: 'cr-campaign' },
+      h('label', { class: 'cr-label', for: 'cr-audience' }, 'Public de la campagne (obligatoire)'),
+      h('textarea', { id: 'cr-audience', class: 'cr-text', rows: '2', maxlength: '400', on: { input: (e) => { state.audience = e.target.value; refresh(); } } }, state.audience),
+      h('label', { class: 'cr-check' }, h('input', { id: 'cr-audience-unknown', type: 'checkbox', checked: state.audienceUnknown, on: { change: (e) => { state.audienceUnknown = e.target.checked; refresh(); } } }), ' Le public n’est pas défini (Nordla s’adressera aux clients de la boutique en général)'),
+      h('label', { class: 'cr-label', for: 'cr-occasion' }, 'Occasion (facultatif)'),
+      h('input', { id: 'cr-occasion', class: 'cr-text', maxlength: '400', value: state.occasion, on: { input: (e) => { state.occasion = e.target.value; } } }),
+      h('label', { class: 'cr-label', for: 'cr-offer' }, 'Offre (facultatif)'),
+      h('input', { id: 'cr-offer', class: 'cr-text', maxlength: '400', value: state.offer, on: { input: (e) => { state.offer = e.target.value; } } }),
+      h('p', { class: 'cr-hint' }, 'Nordla propose les idées, choisit, compose l’annonce (décor, lumière, placement, accroche). Vous ne fournissez ni idée ni consigne d’image.')) : null,
     h('div', { class: 'cr-actions' }, h('button', { id: 'cr-create', type: 'button', class: 'btn-ghost', disabled: !ready, on: { click: create } }, isLive() ? 'Préparer la création (aucune dépense)' : 'Créer le visuel')));
 }
 function resultCard() {
@@ -233,6 +266,8 @@ function resultCard() {
     h('div', { class: 'cr-images' }, c.result.images.map((src, i) => h('figure', { class: c.demo ? 'cr-figure cr-demo' : 'cr-figure' },
       h('img', { src, alt: `Visuel ${i + 1} — ${c.product.title} ${c.variant.title}`, class: 'cr-img' }),
       h('figcaption', { class: 'cr-caption' }, c.live_local && !c.simulated ? [h('span', { class: 'ex-chip cr-sim' }, 'RÉEL'), ' Image générée avec le fournisseur réel ; le produit est la photo authentique, vérifiée pixel à pixel. À contrôler avant de l’accepter.'] : [h('span', { class: 'ex-chip cr-sim' }, c.demo ? 'DÉMO' : 'SIMULATION'), ' SIMULATION : image de démonstration produite par un fournisseur simulé, pas par un fournisseur réel. Le produit, son nom, sa variante et son prix viennent du catalogue.'])))),
+    c.result.mobile_images?.some(Boolean) ? h('div', { class: 'cr-mobile' }, h('strong', null, 'Aperçu sur téléphone'), ...c.result.mobile_images.filter(Boolean).map((src) => h('img', { src, class: 'cr-img cr-mobile-img', alt: 'Aperçu de l’annonce sur un téléphone (390 px de large)' }))) : null,
+    ...(c.result.ad_results ?? []).map((r) => adReview(r, c)),
     spendLine(c),
     h('p', { class: 'cr-meta cr-small' }, `Photo source vérifiée ${c.result.media_id} · empreinte ${c.result.source_sha256.slice(0, 12)}… · règle v${c.result.policy_version} · dépense ${c.live_local && !c.simulated ? 'réelle (application)' : 'simulée'} ${c.result.reservation?.status === 'SETTLED' ? `réglée ${String(c.result.reservation.settled_eur).replace('.', ',')} € (plafond ${String(c.result.reservation.ceiling_eur).replace('.', ',')} €)` : (c.result.reservation?.status === 'NO_SPEND' ? 'aucune (retouche locale, sans appel fournisseur)' : (c.result.reservation?.status ?? '—'))} · non publié`),
     VERIF(c.verification),
