@@ -122,16 +122,16 @@ export function compositionViolations(c, { placementOptions, shownIds = [], fact
 }
 
 export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
-  const history = []; let hints = [];
+  const history = []; let hints = []; let previous = null;
   for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
-    const instruction = build(hints); let value = null; let violations = [];
+    const instruction = build(hints, previous); let value = null; let violations = [];
     try {
       ({ value } = await askAndNormalize({ complete, instruction, stage, spec, normalize: (raw) => validateSpec(spec, raw, stage.toLowerCase()) }));
       violations = violationsOf(value);
     } catch (e) { if (!(e instanceof BrainError)) throw e; violations = [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
     history.push({ attempt, violations });
     if (!violations.length) return { value, history };
-    hints = violations.map((v) => `${v.field}: ${v.message}`);
+    hints = violations.map((v) => `${v.field}: ${v.message}`); previous = value; // the refused answer, for builders that correct it instead of starting again
   }
   throw Object.assign(new Error(`${stage}_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: `${stage}_REFUSED`, history });
 }

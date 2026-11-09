@@ -43,11 +43,13 @@ export const POLICY_ID = 'policy://habb/creative-media-live-local';
  * REPLAY of paid TEXT answers: a text call whose request (system + user) is byte-identical to one that was already answered AND PAID returns the stored answer for free, before the budget
  * check and without a provider request. The pipeline re-validates every answer exactly as if it were fresh, so a reused answer can never skip a rule. Only text calls are replayed (no media).
  */
-export function createTextReplay({ dir, now = () => new Date(), store = false }) {
+export function createTextReplay({ dir, now = () => new Date(), store = false, blockOnMiss = false }) {
   const fileFor = (instruction) => join(dir, `${createHash('sha256').update(`${instruction.system}\u0000${instruction.user}`).digest('hex')}.json`);
   return (text) => Object.assign(async (instruction) => {
     const f = fileFor(instruction);
     if (existsSync(f)) { try { const c = JSON.parse(readFileSync(f, 'utf8')); if (typeof c.text === 'string') return { text: c.text, model: c.model ?? null, request_id: `replay:${c.request_id ?? 'stored'}`, cost_eur: 0 }; } catch { /* unreadable: ask the provider */ } }
+    // a replay world has no network: a miss stops HERE, before the provider port reserves any budget for a call that can never leave the process (otherwise the replay ledger shows a held reservation as spend)
+    if (blockOnMiss) throw Object.assign(new Error('REPLAY_NO_NETWORK: this answer was never paid for; nothing is sent'), { code: 'REPLAY_NO_NETWORK' });
     const r = await text(instruction);
     // read-only by default: an answer is only ever replayed when someone SEEDED it after the pipeline accepted it (an auto-stored answer of a stage that then failed would fail again, for free, forever)
     if (store) try { mkdirSync(dir, { recursive: true }); writeFileSync(`${f}.tmp`, JSON.stringify({ text: r.text, model: r.model ?? null, request_id: r.request_id ?? null, stored_at: now().toISOString() }), { mode: 0o600 }); renameSync(`${f}.tmp`, f); } catch { /* the cache is a convenience */ }
@@ -123,7 +125,7 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
     sceneReplay = { rooms, store: { readBytes: async (id) => readFileSync(rooms[Number(String(id).split(':')[1]) - 1]), storeUrl: async () => { throw new Error('REPLAY_NO_NETWORK'); } },
       edit: async () => ({ outputs: rooms.map((_, i) => `replay:${i + 1}`), output_infos: rooms.map(() => ({ media_type: 'image/png' })), model: 'replay', request_id: 'replay', cost_eur_estimated: 0, clearance_id: null }) };
   }
-  const withReplay = createTextReplay({ dir: replay?.runDir ? join(dataDir, 'replay-run') : join(dataDir, 'replay'), now });
+  const withReplay = createTextReplay({ dir: replay?.runDir ? join(dataDir, 'replay-run') : join(dataDir, 'replay'), now, blockOnMiss: Boolean(replay?.runDir) });
 
   const providers = {
     simulated: simulatedProviders, live_local: true, critic: TARGET, scene: TARGET,

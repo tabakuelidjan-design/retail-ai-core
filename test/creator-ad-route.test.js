@@ -72,3 +72,35 @@ test('ADR-5 concept_changes may be empty when the concept is CONSERVED; with ADA
   // the words of the instruction for this field are unchanged ("at most 400 characters"): a stored answer stays replayable byte for byte
   assert.match(renderContract(spec, 'answer').join('\n'), /concept_changes[^\n]*ONE line of plain text, at most 400 characters/);
 });
+
+test('ADR-6 the AD route does not demand the side of the reserve in its text (the request writes it), names the product-as-element at once with the other defects, and a repair carries the refused answer', async () => {
+  const { adViolations, adInstruction } = await import('../src/creative-autonomy/ad-composition.js');
+  const { sceneGlobalViolations } = await import('../src/creative-autonomy/scene-clarify.js');
+  const { ask } = await import('../src/creative-autonomy/reference-direction.js');
+  const { obj, text } = await import('../src/creative-brain/contract.js');
+  const entry = loadAdProducts().find('gid://shopify/Product/15500511084892');
+  const sheet = buildProductSheet({ definition: entry.definition, snapshots: entry.snapshots, exam: null });
+  const c = { ...COMP, text_reserve: { zone: 'RIGHT_COLUMN', description: 'A smooth calm band of matte fabric, quiet and uniform.' },
+    elements: [{ zone: 'MIDGROUND', element: 'A blue power bank resting on the fabric' }], materials: 'Matte fabric, avec des textes en français.' };
+  const rules = adViolations(c, { placementOptions: null, sheet }).map((v) => v.rule);
+  assert.ok(!rules.includes('RESERVE_NOT_ON_ITS_OWN_SIDE'), 'the side comes from the zone, written by the request');
+  assert.ok(rules.includes('NOT_ENGLISH') && rules.includes('ELEMENT_NAMES_THE_PRODUCT'), `both defects are named in ONE pass: ${rules}`);
+  assert.ok(sceneGlobalViolations(c, {}).some((v) => v.rule === 'RESERVE_NOT_ON_ITS_OWN_SIDE'), 'the other routes keep the rule');
+  const base = { kit: KIT, brief: {}, productFacts: {}, verifiedFacts: [], placementOptions: null, concept: { name: 'x' } };
+  assert.ok(!('previous_answer' in JSON.parse(adInstruction({ ...base }).user)), 'a first call carries no previous answer');
+  const rep = adInstruction({ ...base, hints: ['idea: not English'], previous: { idea: 'une idée' } });
+  assert.deepEqual(JSON.parse(rep.user).previous_answer, { idea: 'une idée' }); assert.match(rep.system, /THIS IS A CORRECTION, NOT A NEW COMPOSITION/);
+  const seen = []; let n = 0;
+  await ask({ complete: async () => ({ text: JSON.stringify({ a: 'first' }) }), stage: 'T', spec: obj({ a: text() }), maxRepairs: 1,
+    build: (hints, previous) => { seen.push({ hints, previous }); return { system: 's', user: 'u', max_output_tokens: 100 }; }, violationsOf: () => (n++ ? [] : [{ field: 'a', rule: 'R', message: 'm' }]) });
+  assert.equal(seen[0].previous, null); assert.deepEqual(seen[1].previous, { a: 'first' });
+});
+
+test('ADR-7 a replay world never reserves budget for a call that cannot leave the process: a miss stops before the port', async () => {
+  const { createTextReplay } = await import('../src/creative-autonomy/creator/live-world.js');
+  const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os');
+  let reached = 0; const port = Object.assign(async () => { reached += 1; return { text: '{}' }; }, { calls: 0, max_calls: 1 });
+  const blocked = createTextReplay({ dir: mkdtempSync(join(tmpdir(), 'rp-')), blockOnMiss: true })(port);
+  await assert.rejects(() => blocked({ system: 'a', user: 'b' }), (e) => e.code === 'REPLAY_NO_NETWORK'); assert.equal(reached, 0);
+  const open = createTextReplay({ dir: mkdtempSync(join(tmpdir(), 'rp-')) })(port); await open({ system: 'a', user: 'b' }); assert.equal(reached, 1, 'a real world still reaches its port');
+});

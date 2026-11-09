@@ -129,7 +129,7 @@ export const SCENE_GLOBAL_SPEC = obj({
 
 /** Violations of a global answer. The generic checks of the first clarification (English, cable-like objects in the SCENE texts, scale and count of the structure, the reserve described on the side of its own zone)
  *  plus one geometric fact: the chosen position and scale must fit in the frame (placementOptions.options[].fits_in_frame). */
-export function sceneGlobalViolations(c, { placementOptions = null, structureRules = true, cableRule = true } = {}) { // cableRule false = the PRODUCT_VISIBLE route (visible-scene-check.js tells the product's own cable from an added one)
+export function sceneGlobalViolations(c, { placementOptions = null, structureRules = true, cableRule = true, reserveSideRule = true } = {}) { // reserveSideRule false = the AD route, whose request itself writes the side of the reserve from its zone // cableRule false = the PRODUCT_VISIBLE route (visible-scene-check.js tells the product's own cable from an added one)
   const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
   const texts = [['idea', c?.idea], ['atmosphere', c?.atmosphere], ['light', c?.light], ['setting', c?.setting], ['structure', c?.structure], ['materials', c?.materials], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])];
   for (const [f, t] of texts) if (typeof t === 'string' && frenchEvidence(t).french) add(f, 'NOT_ENGLISH', `${f} is not written in English: these texts go to the image generator as written, write them in English yourself`);
@@ -141,7 +141,7 @@ export function sceneGlobalViolations(c, { placementOptions = null, structureRul
     if (!COUNT_WORDS.test(c.structure)) add('structure', 'STRUCTURE_COUNT_MISSING', 'structure must state HOW MANY main parts it has (spell the number), and how they are spaced');
   }
   const side = SIDE_OF[c?.text_reserve?.zone];
-  if (side && typeof c?.text_reserve?.description === 'string' && !new RegExp(`(?<![\\p{L}])${side}(?![\\p{L}])`, 'iu').test(c.text_reserve.description)) add('text_reserve.description', 'RESERVE_NOT_ON_ITS_OWN_SIDE', `text_reserve.zone is ${c.text_reserve.zone}: its description must say the reserve is on the ${side}`);
+  if (reserveSideRule && side && typeof c?.text_reserve?.description === 'string' && !new RegExp(`(?<![\\p{L}])${side}(?![\\p{L}])`, 'iu').test(c.text_reserve.description)) add('text_reserve.description', 'RESERVE_NOT_ON_ITS_OWN_SIDE', `text_reserve.zone is ${c.text_reserve.zone}: its description must say the reserve is on the ${side}`);
   const opt = placementOptions?.options?.find((o) => o.product_position === c?.product_position && o.product_framing === c?.product_framing);
   if (placementOptions && opt && !opt.fits_in_frame) add('product_position/product_framing', 'PLACEMENT_DOES_NOT_FIT', `${c.product_position} at ${c.product_framing} scale does not fit in the frame (placement_options says fits_in_frame is false): choose another position or scale`);
   return out;

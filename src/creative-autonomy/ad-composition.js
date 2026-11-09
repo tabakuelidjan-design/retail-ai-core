@@ -42,7 +42,7 @@ export const adSpec = (kit, factIds = [], { concept = false } = {}) => obj({
   choices: list(obj({ decision: word(DECISIONS), why: free(400) }), { min: 5, max: 5 }),
 });
 
-export function adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions = [], concept = null, revision = null, photo = true, hints = [] }) {
+export function adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions = [], concept = null, revision = null, photo = true, hints = [], previous = null }) {
   const spec = adSpec(kit, verifiedFacts.map((f) => f.id), { concept: Boolean(concept) });
   const system = [
     'You are the Nordla art director. ' + SEEN(photo) + '. You compose ONE advertisement for it, as ONE decision: the idea, the setting, the light, the place of the product in the frame, and the headline with the room it needs.',
@@ -63,14 +63,15 @@ export function adInstruction({ kit, brief, productFacts, verifiedFacts, placeme
     'The idea, setting, atmosphere, materials, light, structure, elements and text_reserve go to the image generator as written: write them in English, with NO digit (relative words, spelled numbers), describing exactly the elements that are present and nothing absent; each element once.',
     'THE PRODUCT IN THE SCENE: it is the real photograph, never redrawn. A scene element may say what the product rests on or the shadow it casts, but never names its kind, stands in for it or adds a second one. You may describe the product\'s OWN parts (its cables, straps, lids) exactly as photographed (say "its integrated cable"); never add one, never change how it lies, and never promise a capability that the verified facts do not give. If you have nothing to resolve, say so in resolution.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+    ...(hints.length && previous ? ['THIS IS A CORRECTION, NOT A NEW COMPOSITION. user.previous_answer is your refused answer. Return the complete answer again, but change ONLY the fields named in the refusals above (and what a named field strictly needs to stay coherent). Every other field, and every decision (product_position, product_framing, headline, headline_lines, palette_roles, choices), must be repeated WORD FOR WORD. When a text is refused for not being in English, write the same content in English; do not change what it describes.'] : []),
   ].join('\n');
-  const user = JSON.stringify({ brief, ...(concept ? { concept } : {}), ...(revision ? { revision } : {}), product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
+  const user = JSON.stringify({ brief, ...(concept ? { concept } : {}), ...(revision ? { revision } : {}), ...(hints.length && previous ? { previous_answer: previous } : {}), product_facts: productFacts, verified_facts: verifiedFacts, palette_kit: kit, placement_options: placementOptions, scene_prohibitions: sceneProhibitions });
   return { system, user, max_output_tokens: AD_MAX_OUTPUT_TOKENS };
 }
 
 /** What is DETECTED: the generic checks that exist + the rules of a headline that exist. No rule specific to a scene. */
 export function adViolations(c, { placementOptions, facts = null, profile = null, sheet = null }) {
-  const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false }), ...visibleSceneViolations(c)];
+  const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false, reserveSideRule: false }), ...visibleSceneViolations(c)];
   if (c?.concept_conserve === CONCEPT_KEPT.ADAPTED && !String(c?.concept_changes ?? '').trim()) out.push({ field: 'concept_changes', rule: 'ADAPTED_WITHOUT_EXPLANATION', message: 'concept_conserve is ADAPTED: concept_changes must say exactly what was changed' });
   const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });
   if (!(c?.palette_roles ?? []).some((p) => p.role === PALETTE_ROLES.DOMINANT)) out.push({ field: 'palette_roles', rule: 'NO_DOMINANT_COLOUR', message: 'palette_roles must give one colour the DOMINANT role' });
@@ -81,13 +82,14 @@ export function adViolations(c, { placementOptions, facts = null, profile = null
     const art = { atmosphere: c.atmosphere, material_language: c.materials, lighting_intent: c.light, rationale: c.idea, narrative_elements: (c.elements ?? []).map((e) => ({ element: e.element, reason: 'direction', zone: e.zone })), permitted_secondary_elements: [], forbidden_decorative_noise: ['hands'] };
     for (const v of collectArtDirectionGuard(art, facts, profile, { productVisible: false })) if (v.detail?.problem !== 'GENERATOR_TEXT_NOT_ENGLISH') out.push({ field: v.field, rule: v.detail?.problem ?? v.code, message: v.message });
   }
-  if (sheet && !out.length) { try { assertElementsDoNotNameProduct({ narrative_elements: c.elements, permitted_secondary_elements: [] }, sheet); } catch (e) { out.push({ field: 'elements', rule: e.code ?? 'ELEMENT_NAMES_THE_PRODUCT', message: e.message }); } }
+  // always run (not only when nothing else is refused): a repair must be told EVERY defect at once, not one per round
+  if (sheet) { try { assertElementsDoNotNameProduct({ narrative_elements: c.elements, permitted_secondary_elements: [] }, sheet); } catch (e) { out.push({ field: 'elements', rule: e.code ?? 'ELEMENT_NAMES_THE_PRODUCT', message: e.message }); } }
   return out;
 }
 
 /** One ask, at most one repair that names the refusals (the same loop as the other direction calls). */
 export const runAdComposition = ({ complete, kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept = null, revision = null, photo = true, facts = null, profile = null, sheet = null, maxRepairs = 1 }) => ask({
   complete, stage: 'DIRECTION_AD', spec: adSpec(kit, verifiedFacts.map((f) => f.id), { concept: Boolean(concept) }), maxRepairs,
-  build: (hints) => adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept, revision, photo, hints }),
+  build: (hints, previous) => adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept, revision, photo, hints, previous }),
   violationsOf: (v) => adViolations(v, { placementOptions, facts, profile, sheet }),
 });
