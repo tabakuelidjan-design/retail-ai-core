@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, copyFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -15,7 +15,7 @@ import { loadAlibabaCreativeConfig } from '../src/marketing-creative/alibaba/con
 import { SpendGuard } from '../src/marketing-creative/alibaba/budget.js';
 import { MemoryOutputStore } from '../src/marketing-creative/alibaba/output-store.js';
 import { loadMerchantCreativeBrand, resolveBrandProfile } from '../src/creative-autonomy/brand-profile.js';
-import { AD_ROUTE_ID } from '../src/creative-autonomy/ad-route.js';
+import { AD_ROUTE_ID, decisionRecordsOf } from '../src/creative-autonomy/ad-route.js';
 import { loadAdProducts } from '../src/creative-autonomy/ad-products.js';
 import { adAnswerFor } from './fixtures/creative-autonomy/ad-text-double.mjs';
 
@@ -95,4 +95,19 @@ test('AD-E2E the chosen proposal reaches the composition, the composition reache
   assert.ok(p.mobile_preview && existsSync(p.mobile_preview), 'a mobile preview exists');
   assert.equal(r.published, false);
   if (process.env.NORDLA_AD_E2E_OUT) { mkdirSync(process.env.NORDLA_AD_E2E_OUT, { recursive: true }); copyFileSync(p.image, join(process.env.NORDLA_AD_E2E_OUT, 'ad-e2e-final.png')); copyFileSync(p.mobile_preview, join(process.env.NORDLA_AD_E2E_OUT, 'ad-e2e-mobile.png')); }
+});
+
+test('AD-E2E-2 (scenario 1) the request is built and PROVED before any payment: a clean composition passes, a composition that depicts an unconfirmed claim of the product sheet is refused by prepare() with nothing sent', SLOW, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ad-prep-')); const photoPath = join(dir, 'p.jpg'); execFileSync(PY, [FIX, 'photo', photoPath]); const photo = readFileSync(photoPath);
+  const entry = PRODUCTS.list().map((e) => PRODUCTS.find(e.shopify_product_id)).find((e) => e.key === 'mini-noire'); // its sheet holds uncertain wordings (neck cord, LED display, ...)
+  const base = localEngines({ python: PY }); const examDir = join(dir, 'exam'); mkdirSync(examDir);
+  assert.equal((await base.examine({ photoPath, outDir: examDir })).status, 'CUT_OUT');
+  const posts = []; const engines = createSceneEngine({ profile: HABB, baseEngines: base, config: loadAlibabaCreativeConfig(ENV), authorization: mediaRecord(sha(photo)), photoSha256: sha(photo), budget: new SpendGuard({ maxSpendEur: 0.5, maxImages: 2, maxVideoSeconds: 0 }), journal: { append: async () => {} }, outputStore: new MemoryOutputStore(),
+    fetchImpl: async (u, i) => { posts.push([u, i]); throw new Error('nothing may be sent by prepare'); }, variants: 2, python: PY, productVisible: { definition: entry.definition, snapshots: entry.snapshots }, kit: KIT });
+  const clean = adAnswerFor('You compose ONE advertisement', { placement_options: { options: [{ product_position: 'CENTER', product_framing: 'MEDIUM', fits_in_frame: true }] } }).body;
+  const prepare = (composition) => { const { stage } = decisionRecordsOf(composition, { litSide: 'LEFT' }); const stagePath = join(dir, 'stage.json'); writeFileSync(stagePath, JSON.stringify(stage));
+    return engines.prepare({ stage, canvas: { width: 1080, height: 1350 }, stagePath, examPath: join(examDir, 'examen.json'), rgbaPath: join(examDir, 'produit_rgba.png'), outPath: join(dir, 'decor_r0.png'), composition }); };
+  const ok = await prepare(clean); assert.equal(ok.proof.ok, true); assert.ok(ok.prompt.includes(clean.setting.replace(/[.\s]+$/, ''))); assert.deepEqual(ok.warnings, []);
+  await assert.rejects(() => prepare({ ...clean, idea: 'The product hangs from a cordon tour de cou in a calm place.' }), (e) => e.code === 'HELD_CLAIM_DEPICTED' && /tour de cou/.test(e.message));
+  assert.equal(posts.length, 0, 'nothing was sent');
 });
