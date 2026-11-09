@@ -1,0 +1,23 @@
+{
+ "_note": "Products for which the advertisement route (AD) has a validated product sheet. Copied from test/fixtures/creative-autonomy on 2026-11-09 (sheet definitions confirmed by the owner, Shopify snapshots read-only). A product that is not listed here cannot use the AD route.",
+ "products": [
+  {
+   "key": "remax-fc02",
+   "shopify_product_id": "gid://shopify/Product/15500511084892",
+   "sheet": "remax-fc02.json",
+   "snapshot": "shopify-remax-fc02-20261107.json"
+  },
+  {
+   "key": "gourde-tyeso",
+   "shopify_product_id": "gid://shopify/Product/15514012254556",
+   "sheet": "gourde-tyeso.json",
+   "snapshot": "shopify-gourde-tyeso.json"
+  },
+  {
+   "key": "mini-noire",
+   "shopify_product_id": "gid://shopify/Product/15500510986588",
+   "sheet": "mini-noire.json",
+   "snapshot": "shopify-batterie-mini-noir-20261105.json"
+  }
+ ]
+}

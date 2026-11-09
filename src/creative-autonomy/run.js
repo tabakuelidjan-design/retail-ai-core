@@ -50,6 +50,8 @@ import { assertHeadlineGuard } from './brand-guard.js';
 import { buildResumeManifest } from './run-resume.js';
 import { planPatches, applyPatches, parseReply, patchInstruction } from './repair-patch.js';
 import { PROVIDER_STATE, WHAT_IS_NEEDED } from './providers.js';
+import { AD_ROUTE_ID, runAdDecisions, decisionRecordsOf, productFactsForAd, verifiedFactsOf, placementOptionsOf } from './ad-route.js';
+import { B0_NEGATIVE } from './full-power-b0.js';
 
 const run$ = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -293,6 +295,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   if (!['ALL', 'SELECTED'].includes(produce)) throw new TypeError('produce must be ALL or SELECTED');
   // a scene engine (scene-engine.js) renders a PAID scene once; a refinement may only move the text, which needs no new scene
   const sceneMode = Boolean(engines.sceneMode);
+  // AD ROUTE (explicit, opt-in per run: input.route === 'AD_V1'): Nordla's own proposals and composition replace FRAME / IDEATE / SELECT / ART_DIRECT / STAGE; the rest (request, generation, restoration, compositor, review) is this pipeline's, unchanged
+  const adRoute = input?.route === AD_ROUTE_ID;
+  if (adRoute && !(engines.productVisible && engines.prepare && engines.kit)) throw Object.assign(new TypeError('AD_ROUTE_REQUIRES_THE_PRODUCT_VISIBLE_SCENE_ENGINE'), { code: 'AD_ROUTE_REQUIRES_THE_PRODUCT_VISIBLE_SCENE_ENGINE' });
   const sceneProductless = Boolean(engines.productless); // the environment is built WITHOUT the product: its words are screened at ART_DIRECT (C1)
   const photoCam = photoCameraHeight(profile, input?.product?.id); // the perspective of the product's photograph, from the owner-validated appearance sheet (null when it states none)
   const visibleRoute = !sceneProductless && engines.productVisible ? ROUTE_PRODUCT_VISIBLE : null; // the generator SEES the product: told to FRAME and IDEATE through the brief, frame and composition checked (no decor-first executability rule)
@@ -461,7 +466,25 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
   // what the run has REALLY obtained so far: kept for the owner's report even when a later stage stops the run (nothing is completed or invented)
   const progress = { frame: null, concepts: null, selection: null, art_directions: {}, stages: {}, proposals: [] };
   try {
-    const frame = await repairable({ ...frameRec, provider: textProvider }, async () => {
+    let frame; let concepts; let selection; let adPre = null;
+    if (adRoute) {
+      if (!assetUsable) throw Object.assign(new Error('AD_ROUTE_NEEDS_A_USABLE_PHOTO'), { code: 'AD_ROUTE_NEEDS_A_USABLE_PHOTO' });
+      const adExam = JSON.parse(readFileSync(join(examDir, 'examen.json'), 'utf8'));
+      const adSheet = buildProductSheet({ definition: engines.productVisible.definition, snapshots: engines.productVisible.snapshots, exam: adExam });
+      const adRefs = verifiedReferencesOf([observation?.public_facts?.product, verifiedTextOf(facts), ...(Array.isArray(facts?.features) ? facts.features.filter((f) => typeof f === 'string') : [])].filter(Boolean).join(' . '));
+      const rgbaPath = join(examDir, 'produit_rgba.png'); const examenPath = join(examDir, 'examen.json');
+      const placementOptions = placementOptionsOf({ python: process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), scriptsDir: SCRIPTS, rgbaPath, examenPath });
+      const sceneProhibitions = B0_NEGATIVE.split(',').map((t) => t.trim()).filter(Boolean);
+      const dec = await runAdDecisions({ complete: metered, step, brief, productFacts: productFactsForAd({ sheet: adSheet, exam: adExam, variant: input.variantTitle ?? null, references: adRefs }), verifiedFacts: verifiedFactsOf(adSheet), placementOptions, sceneProhibitions, kit: engines.kit, facts: guardFacts, profile, sheet: adSheet, provider: textProvider });
+      const records = decisionRecordsOf(dec.composition, { litSide: packshotLitSide, sceneProhibitions });
+      adPre = { ...records, composition: dec.composition };
+      frame = Object.freeze({ source: AD_ROUTE_ID, understanding: dec.understanding });
+      concepts = dec.concepts; selection = dec.selection;
+      writeFileSync(join(workdir, 'ad_decisions.json'), JSON.stringify({ route: AD_ROUTE_ID, understanding: dec.understanding, develop: dec.develop, comparison: dec.comparison, blind_ids: dec.blind, chosen_concept_id: dec.chosen_concept_id, chosen_proposal: dec.chosen_proposal, composition: dec.composition, history: dec.history }, null, 1));
+      // the advertisement is a headline and the name of the product, not a technical sheet: the features line of the compositor is dropped (as in the validated trials)
+      writeFileSync(factsPath, JSON.stringify({ ...JSON.parse(readFileSync(factsPath, 'utf8')), features: [] }, null, 1));
+    }
+    if (!adRoute) frame = await repairable({ ...frameRec, provider: textProvider }, async () => {
       const { frame: f } = await createProblemFramer({ complete: metered, hints: route ? [ENVIRONMENT_FIRST_FRAME_HINT] : visibleRoute ? [PRODUCT_VISIBLE_FRAME_HINT] : [] }).frame({ observation });
       assertFrameLeavesSetOpen(f, route ?? visibleRoute, { verifiedText: benefitSourceOf(facts) }); // the frame states the intention and the constraints of the photograph; the set is the concepts' to decide
       return { outcome: 'FRAMED', detail: f, value: f };
@@ -470,7 +493,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
 
     // 5 IDEATE
     // IDEATE: the Brain's distinctness guard, then the tenant's brand guard on every concept (forbidden decor, invented capabilities) as early as the idea
-    const concepts = await repairable({ step: 'IDEATE', component: 'createConceptDirector (3, distinctness guard) + brand guard', module: 'src/creative-brain/concept.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
+    if (!adRoute) concepts = await repairable({ step: 'IDEATE', component: 'createConceptDirector (3, distinctness guard) + brand guard', module: 'src/creative-brain/concept.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
       const { concepts: c } = await createConceptDirector({ complete: metered, count: { min: 3, max: 3 } }).ideate({ frame });
       assertConceptsBrandRules(c, facts, profile);
       assertConceptsRoute(c, route ?? visibleRoute); // the decor-first route: an idea that needs a cable moved or a device drawn is refused here, with ALL the other defects collected for the one repair
@@ -479,7 +502,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
     progress.concepts = concepts;
 
     // 5b SELECT: Nordla's own judgment of its concepts, criterion by criterion, in words (existing Brain stage). Recorded for the owner; it does not filter the concepts here.
-    const selection = await repairable({ step: 'SELECT', component: 'createConceptSelector (10 criteria, words only)', module: 'src/creative-brain/concept-selection.js', kind: KIND.LLM, provider: textProvider }, async () => {
+    if (!adRoute) selection = await repairable({ step: 'SELECT', component: 'createConceptSelector (10 criteria, words only)', module: 'src/creative-brain/concept-selection.js', kind: KIND.LLM, provider: textProvider }, async () => {
       const { selection: sel, evaluations } = await createConceptSelector({ complete: metered }).select({ frame, concepts, ...(route ? { feasibility: ENVIRONMENT_FIRST_FEASIBILITY_QUESTION, routeNotes: routeNotesForSelection(concepts, route), strongCriteria: ROUTE_STRONG_CRITERIA } : {}) });
       return { outcome: sel.outcome ?? 'EVALUATED', detail: { selection: sel, evaluations }, value: { selection: sel, evaluations } };
     });
@@ -555,7 +578,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
       let art; let stage; let artCuts = []; let stageCuts = [];
       try {
       // ART_DIRECT gets the tenant's hard rules from its first call, and its answer is checked against them (the Brain's contract does not know the tenant)
-      art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
+      if (adPre) art = adPre.art; else art = await repairable({ step: 'ART_DIRECT', concept_id: cid, component: 'createArtDirector + brand guard', module: 'src/creative-brain/art-direction.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { art_direction: a, meta: artMeta } = await artDirector.direct({ frame, concept, hints: [artDirectionHintFor(profile), sceneProductless ? sceneVocabularyHint() : null, selectorAdviceHint(selection, cid)].filter(Boolean), ...(pvFacts ? { productFacts: pvFacts } : {}) });
         artCuts = lengthCutsOf(artMeta, 'art_direction');
         assertArtDirectionGuard(a, facts, profile, { productless: sceneProductless, productVisible: Boolean(pvSheet) });
@@ -563,7 +586,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         return { outcome: 'DIRECTED', detail: a, value: a };
       }, Object.assign((text) => collectArtViolations(text, { concept, facts, profile, productless: sceneProductless, productVisible: Boolean(pvSheet), ...(artSpec ? { spec: artSpec } : {}) }), { concept }));
       progress.art_directions[cid] = art;
-      stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
+      if (adPre) stage = adPre.stage; else stage = await repairable({ step: 'STAGE', concept_id: cid, component: 'createStageDirector + brand guard', module: 'src/creative-autonomy/stage-contract.js, src/creative-autonomy/brand-guard.js', kind: KIND.LLM, provider: textProvider }, async () => {
         const { stage: s, meta } = await stageDirector.stage({ frame, concept, artDirection: art, facts, headlineCheck: (h) => assertHeadlineGuard(h, guardFacts, profile), packshotCameraHeight: photoCam, packshotLitSide });
         stageCuts = lengthCutsOf(meta, 'stage');
         assertStageGuard(s, facts, profile, { art });
@@ -603,7 +626,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
           module: engines.name?.renderProvider ? 'src/creative-autonomy/scene-engine.js' : 'scripts/creative-autonomy/render_stage.py',
           kind: engines.name?.renderProvider ? 'GENERATIVE_IMAGE' : KIND.LOCAL_ENGINE,
           provider: engines.name?.renderProvider ?? PROVIDER_STATE.REAL }, async () => {
-          const info = await engines.render({ stage, concept, artDirection: art, stagePath,
+          const info = await engines.render({ stage, concept, artDirection: art, composition: adPre?.composition, stagePath,
             examPath: join(examDir, 'examen.json'), rgbaPath: join(examDir, 'produit_rgba.png'),
             canvas: brief.format.canvas, outPath: setPath, cuts: [...artCuts, ...stageCuts] });
           return { outcome: 'RENDERED', detail: { resolution: info.resolution, foreground_props: info.foreground_props,
@@ -671,6 +694,9 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         history.push({ round, defects });
         round += 1;
       }
+      // AD route: a phone-size preview of the finished advertisement (390 px wide), local and free; a failure is recorded, never a stop
+      let mobilePreview = null;
+      if (adRoute) { try { mobilePreview = join(dir, 'mobile_preview.png'); await run$(process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [join(SCRIPTS, 'mobile_preview.py'), imagePath, mobilePreview, '390'], { timeout: 120_000 }); } catch (error) { mobilePreview = null; trace.push({ n: trace.length + 1, step: 'MOBILE_PREVIEW', component: 'mobile_preview.py', module: 'scripts/creative-autonomy/mobile_preview.py', kind: KIND.LOCAL_ENGINE, provider: PROVIDER_STATE.REAL, model: null, cost_eur: 0, ms: 0, outcome: 'NOT_BUILT', detail: { message: String(error.message).slice(0, 160) } }); } }
       // C4 manual review pack (optional, never a gate): the composite WITHOUT the title, the support crops, the status of the contact, the step to redo per defect. A failure here is recorded, it never stops the run.
       let review = null;
       try {
@@ -684,7 +710,7 @@ export async function runAutonomous({ input, ports, engines = localEngines(), wo
         }
       } catch (error) { review = { state: 'REVIEW_PACK_NOT_BUILT', reason: String(error.message).slice(0, 160) }; }
       proposals.push({
-        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, ...(review ? { review } : {}), ...(renderInfo?.product_visible ? { product_visible: renderInfo.product_visible } : {}), blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
+        concept, art_direction: art, stage, image: imagePath, rounds: round + 1, ...(adRoute ? { route: AD_ROUTE_ID, mobile_preview: mobilePreview, composition: adPre.composition } : {}), ...(review ? { review } : {}), ...(renderInfo?.product_visible ? { product_visible: renderInfo.product_visible } : {}), blender_capabilities_used: renderInfo?.blender_capabilities_used ?? null,
         grammar_gap: { art_direction_elements: (art.narrative_elements ?? []).map((e) => e.element), wanted_but_not_available: stage.wanted_but_not_available ?? [] },
         technical_quality: technicalQuality(report), creative_quality: creativeQuality(critique, technicalQuality(report)),
         judgement: judgeProposal({ technical: technicalQuality(report), critique }),

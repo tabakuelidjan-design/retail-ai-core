@@ -25,6 +25,7 @@ import { substituteWordsIn } from '../creative-brain/substitutes.js';
 import { clip, PEOPLE_RE, PRODUCT_FREE_RE, productFree, productFreeWords, reformulateProductMentions, resolveGenericMentions } from './product-free-screen.js';
 import { buildProductVisibleRequest, verifyTransmission } from './product-visible-request.js';
 import { buildProductSheet } from './product-sheet.js';
+import { buildCompositionRequest } from './composition-request.js';
 
 const run$ = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -257,7 +258,7 @@ export function integrationZones(png, meta) {
  *  variants      images in the ONE call (default 3)        maxImageCalls  default 1
  */
 export function createSceneEngine({ baseEngines, config, authorization, photoSha256, budget, journal = null, outputStore, fetchImpl = globalThis.fetch, profile = resolveBrandProfile({}),
-  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, productless = false, productVisible = null, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
+  variants = SCENE_DEFAULTS.variants, maxImageCalls = SCENE_DEFAULTS.image_calls, productless = false, productVisible = null, kit = null, edit = editProductImage, retryTransient = false, regenerate = false, isRetrySafe = isRetrySafeImageError,
   python = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), exec = run$ } = {}) {
   if (typeof baseEngines?.examine !== 'function' || typeof baseEngines?.compose !== 'function') throw new TypeError('the real local examination and compositor are required');
   if (config?.imageModel !== IMAGE_EDIT_MODEL || config?.region !== 'eu-central-1') throw new Error('the scene engine runs qwen-image-3.0-pro in Frankfurt only');
@@ -269,7 +270,7 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
   const py = async (script, args) => JSON.parse((await exec(python, [join(SCRIPTS, script), ...args], { maxBuffer: 1 << 24, timeout: 300_000 })).stdout.trim().split('\n').pop());
   let calls = 0; let cache = null;
 
-  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath, cuts = [] }) {
+  async function render({ stage, concept, artDirection, canvas, stagePath, examPath, rgbaPath, outPath, cuts = [], composition = null }) {
     const W = canvas.width; const H = canvas.height;
     const key = JSON.stringify({ W, H, camera: stage.camera });
     if (cache) {
@@ -292,7 +293,10 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     const poseArgs = productVisible && !productless ? ['--pose-wide'] : []; // the model redraws the visible product at its own scale: wider pose search (scene_check.py)
     if (productVisible && !productless) {
       const sheet = buildProductSheet({ definition: productVisible.definition, snapshots: productVisible.snapshots, exam: JSON.parse(readFileSync(examPath, 'utf8')) });
-      const pv = buildProductVisibleRequest({ concept, artDirection, stage, sheet, profile, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], placement: { h: plate.box.h } } });
+      // AD ROUTE: when Nordla's composition is given, the request is built from the composition itself (composition-request.js), with the same proof of transmission; otherwise the art direction + STAGE projection
+      const pv = composition
+        ? buildCompositionRequest({ composition, sheet, kit, profile, brief: { format: 'INSTAGRAM_FEED_4_5' }, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], planned_body_center_x: plate.bottom_front[0], placement: { h: plate.box.h } } })
+        : buildProductVisibleRequest({ concept, artDirection, stage, sheet, profile, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], placement: { h: plate.box.h } } });
       const proof = verifyTransmission(pv);
       if (!proof.ok) throw Object.assign(new Error(`PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN: ${proof.failures.length} excerpt(s) not found in the prompt`), { code: 'PRODUCT_VISIBLE_TRANSMISSION_NOT_PROVEN', failures: proof.failures });
       const held = pv.warnings.filter((x) => x.code === 'HELD_WORDING_IN_DECISION');
@@ -414,6 +418,18 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     }
   }
 
+  /** FREE (no provider): the plate, the request and its proof of transmission, so that the administrator sees what will be sent BEFORE authorising the paid call. AD route only (a composition is given). */
+  async function prepare({ stage, canvas, stagePath, examPath, rgbaPath, outPath, composition }) {
+    if (!(productVisible && !productless && composition)) throw new TypeError('prepare: the product-visible lane and a composition are required');
+    const W = canvas.width; const H = canvas.height; const dir = dirname(outPath); const platePath = join(dir, 'scene_plate.png');
+    const plate = await py('scene_plate.py', [examPath, rgbaPath, stagePath, String(W), String(H), platePath]);
+    const sheet = buildProductSheet({ definition: productVisible.definition, snapshots: productVisible.snapshots, exam: JSON.parse(readFileSync(examPath, 'utf8')) });
+    const pv = buildCompositionRequest({ composition, sheet, kit, profile, brief: { format: 'INSTAGRAM_FEED_4_5' }, frame: { canvas: [W, H], planned_body_lowest_point_y: plate.bottom_front[1], planned_body_center_x: plate.bottom_front[0], placement: { h: plate.box.h } } });
+    const proof = verifyTransmission(pv);
+    return Object.freeze({ plate: { canvas: plate.canvas, box: plate.box }, request_id: `pv-${pv.prompt_sha256.slice(0, 12)}`, prompt: pv.prompt, negative_prompt: pv.negative_prompt, prompt_sha256: pv.prompt_sha256, transmission: pv.transmission, not_transmitted: pv.not_transmitted,
+      proof: { ok: proof.ok, checked: proof.checked, failures: proof.failures }, warnings: pv.warnings, held_wordings: pv.held_wordings, unconfirmed_invariants: pv.unconfirmed_invariants });
+  }
+
   return Object.freeze({
     ...baseEngines,
     name: Object.freeze({ ...baseEngines.name, render: `scène générée autour du produit réel (${IMAGE_EDIT_MODEL}, édition, ${variants} variantes)`, renderProvider: IMAGE_EDIT_PROVIDER_ID }),
@@ -423,6 +439,8 @@ export function createSceneEngine({ baseEngines, config, authorization, photoSha
     // what this engine may transmit and the ONLY source it is bound to (checked by the Shopify entrypoint before any run)
     binding: Object.freeze({ transmits_source_media: true, source_sha256: photoSha256, authorization_id: authorization.authorization_id ?? null, journal_id: journal?.id ?? null }),
     render,
+    prepare,
+    kit, // the brand palette kit (AD route: the composition's palette words)
     spendGuard: budget, // the run's ONE application spend guard (checked by the Shopify entrypoint against the critic's)
     stats: () => ({ image_calls: calls, scene_cached: Boolean(cache) }),
   });
