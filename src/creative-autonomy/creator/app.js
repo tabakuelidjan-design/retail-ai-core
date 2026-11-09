@@ -259,6 +259,8 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
           const g = gates.get(c.id); if (c.status !== 'AWAITING_IMAGE_AUTHORIZATION' || !g) return json(res, 409, { error: { code: 'NOT_WAITING_FOR_THIS_PHASE' } });
           // a request that contradicts itself (a detail the generator would lose) is never paid for: the administrator is told before the payment and can cancel without further spend
           if (c.ad?.request?.warnings?.length) return json(res, 409, { error: { code: 'REQUEST_HAS_UNRESOLVED_WARNINGS', warnings: c.ad.request.warnings } });
+          // the authorisation NAMES the exact request that was shown (its SHA-256): a different request is never paid for under this click
+          if (c.ad?.request && b.request_sha256 !== c.ad.request.prompt_sha256) return json(res, 409, { error: { code: 'REQUEST_NOT_THE_ONE_SHOWN', expected_sha256: c.ad.request.prompt_sha256 } });
           c.authorizations.push({ phase, ceiling_eur: want.max_eur, by: actor.id, at: now().toISOString() });
           c.status = 'RUNNING'; save(c); gates.delete(c.id); g.resolve({ ceiling_eur: want.max_eur }); return json(res, 200, view(c));
         }

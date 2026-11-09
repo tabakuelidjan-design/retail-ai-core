@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +15,8 @@ const PY = process.env.NORDLA_PYTHON || (process.platform === 'win32' ? 'python'
 const ready = (() => { try { execFileSync(PY, ['-c', 'import numpy, PIL, scipy'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 test('AD route in the delivered Creator: campaign, proposals and exact request shown before payment, result with headline / phone preview / review, accept, export, and a scene revision that keeps product, campaign and brief', { skip: !ready && 'needs numpy, Pillow, scipy', timeout: 900_000 }, async () => {
-  const port = 4900 + Math.floor(Math.random() * 90);
-  const child = spawn(process.execPath, [join(ROOT, 'scripts/creator-live-sim.mjs'), '--route', 'ad'], { env: { ...process.env, CREATOR_LIVE_SIM_PORT: String(port), NORDLA_PYTHON: PY }, cwd: ROOT });
+  const port = 4900 + Math.floor(Math.random() * 90); const callLog = join(mkdtempSync(join(tmpdir(), 'ad-live-log-')), 'provider-calls.jsonl');
+  const child = spawn(process.execPath, [join(ROOT, 'scripts/creator-live-sim.mjs'), '--route', 'ad'], { env: { ...process.env, CREATOR_LIVE_SIM_PORT: String(port), NORDLA_PYTHON: PY, NORDLA_FETCH_DOUBLE_LOG: callLog }, cwd: ROOT });
   let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
   const stop = () => new Promise((r) => { child.once('exit', r); child.kill(); });
   try {
@@ -38,7 +39,8 @@ test('AD route in the delivered Creator: campaign, proposals and exact request s
     assert.equal(gate.ad.request.proof.ok, true); assert.ok(gate.ad.request.proof.checked >= 8); assert.ok(gate.ad.request.sent_fields.includes('composition.idea')); assert.ok(gate.ad.request.not_sent.some((x) => x.field === 'composition.headline'));
     assert.ok(gate.ad.request.prompt.includes(gate.ad.composition.idea.replace(/[.\s]+$/, '')), 'the exact text shown contains the composition verbatim'); assert.doesNotMatch(gate.ad.request.prompt, new RegExp(gate.ad.composition.headline));
     assert.equal(gate.concept.headline, gate.ad.composition.headline); assert.ok(gate.spend.spent_eur <= 0.2);
-    assert.equal((await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate.estimate.max_eur })).status, 200);
+    assert.equal((await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate.estimate.max_eur })).json.error.code, 'REQUEST_NOT_THE_ONE_SHOWN', 'the authorisation must name the request that was shown');
+    assert.equal((await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate.estimate.max_eur, request_sha256: gate.ad.request.prompt_sha256 })).status, 200);
     const done = await until(c.creation_id, ['READY', 'REFUSED', 'FAILED', 'NO_RESULT', 'CANCELLED']); assert.equal(done.status, 'READY', JSON.stringify(done.error)); assert.equal(done.published, false); assert.ok(done.spend.spent_eur <= 0.6);
     // the finished advertisement: the image, its phone-size preview, the headline, the review pieces
     assert.equal((await api(done.result.images[0])).status, 200); const mobile = await api(done.result.mobile_images[0]); assert.equal(mobile.status, 200); assert.match(mobile.type, /image\/png/); assert.equal(mobile.bytes.readUInt32BE(16), 390, 'phone preview is 390 px wide');
@@ -54,7 +56,7 @@ test('AD route in the delivered Creator: campaign, proposals and exact request s
     const gate2 = await until(nc.creation_id, ['AWAITING_IMAGE_AUTHORIZATION', 'READY', 'REFUSED', 'FAILED', 'NO_RESULT']); assert.equal(gate2.status, 'AWAITING_IMAGE_AUTHORIZATION', JSON.stringify(gate2.error));
     assert.equal(gate2.ad.proposals.length, 4); assert.equal(gate2.ad.selection.selection.concept_id, gate.ad.selection.selection.concept_id, 'the retained proposal is the same one');
     assert.notEqual(gate2.ad.composition.idea, gate.ad.composition.idea, 'the composition was made again for the note'); assert.match(gate2.ad.composition.concept_changes, /Revision/); assert.equal(gate2.ad.request.proof.ok, true);
-    assert.equal((await api(`/api/creator/creations/${nc.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate2.estimate.max_eur })).status, 200);
+    assert.equal((await api(`/api/creator/creations/${nc.creation_id}/authorize`, { phase: 'IMAGE', ceiling_eur: gate2.estimate.max_eur, request_sha256: gate2.ad.request.prompt_sha256 })).status, 200);
     const done2 = await until(nc.creation_id, ['READY', 'REFUSED', 'FAILED', 'NO_RESULT', 'CANCELLED']); assert.equal(done2.status, 'READY', JSON.stringify(done2.error));
     // the earlier work is not lost: the first creation is still there with its decision, its result and its images
     const first = (await api(`/api/creator/creations/${c.creation_id}`)).json; assert.equal(first.decision.decision, 'REVISION_REQUESTED'); assert.equal((await api(first.result.images[0])).status, 200);
@@ -68,5 +70,10 @@ test('AD route in the delivered Creator: campaign, proposals and exact request s
     assert.ok(first1.some((r) => r.user.includes('Livraison offerte dès 30 €')), 'the offer reaches the text calls through the objective'); assert.ok(first1.some((r) => r.user.includes('Rentrée')), 'the occasion reaches the text calls');
     const second = calls(nc.creation_id); assert.equal(second.length, 1, 'the revision made the composition again: one text call, the rest reused'); assert.ok(second[0].user.includes('Le fond est trop sombre'), 'the note reaches the composition call'); assert.ok(second[0].user.includes(campaign.audience));
     assert.ok(existsSync(join(runs, nc.creation_id, 'ad_decisions.json')));
+    // ROUTING of the model and of the workspace, from the provider calls actually made (the double records host, path, model): text and vision on the TEXT workspace (qwen3-vl-plus), the image on the IMAGE workspace (qwen-image-3.0-pro, 2 variants, ONE call per creation)
+    const log = readFileSync(callLog, 'utf8').trim().split(String.fromCharCode(10)).map((l) => JSON.parse(l)).filter((x) => x.method === 'POST');
+    const chat = log.filter((x) => x.path.endsWith('/chat/completions')); const imgs = log.filter((x) => x.path.endsWith('/multimodal-generation/generation'));
+    assert.ok(chat.length >= 6 && chat.every((x) => x.model === 'qwen3-vl-plus'), JSON.stringify(chat.map((x) => x.model))); assert.equal(new Set(chat.map((x) => x.host)).size, 1, 'text and critic calls all go to ONE workspace');
+    assert.equal(imgs.length, 2, 'one image call per creation, no automatic retry'); assert.ok(imgs.every((x) => x.model === 'qwen-image-3.0-pro' && x.n === 2)); assert.notEqual(imgs[0].host, chat[0].host, 'the image goes to the dedicated image workspace, not to the text workspace');
   } finally { await stop(); }
 });

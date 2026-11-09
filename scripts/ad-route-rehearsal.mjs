@@ -29,7 +29,7 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const brand = loadMerchantCreativeBrand('habb'); const profile = resolveBrandProfile(brand); const kit = JSON.parse(readFileSync(join(ROOT, 'config', 'creator', 'palette-habb.json'), 'utf8'));
 const reg = loadAdProducts(); const entry = reg.list().map((e) => reg.find(e.shopify_product_id)).find((e) => e.key === key) ?? refuse(`unknown product ${key}`);
 const snapshot = Object.values(entry.snapshots).find((s) => s.product?.id === entry.shopify_product_id) ?? refuse('snapshot not found');
-const VARIANT = { 'remax-fc02': 'Bleu', 'gourde-tyeso': 'Noir', 'mini-noire': 'Noir' }[key];
+const VARIANT = { 'remax-fc02': 'Bleu', 'gourde-tyeso': 'Noir', 'mini-noire': 'Noir / 10000mAh' }[key];
 const CAMPAIGN = { 'remax-fc02': { objective: 'Donner envie d\'acheter cette batterie chez HABB, à Namur, en valorisant son utilité en mobilité et son design.', audience: 'Personnes qui utilisent beaucoup leur smartphone et passent une grande partie de leur journée en déplacement, entre travail, études et sorties.', occasion: 'Campagne quotidienne, sans fête particulière.' } }[key]
   ?? { objective: 'RÉPÉTITION — campagne non approuvée.', audience: 'RÉPÉTITION — public non approuvé.', occasion: null };
 

@@ -70,7 +70,7 @@ async function importPhoto() {
 async function authorize(phase, ceiling) {
   const c = current(); if (!c) return;
   state.error = null; state.busy = true; render();
-  try { upsert(await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase, ceiling_eur: ceiling })); } catch (e) { state.error = e.code || e.message; }
+  try { upsert(await api(`/api/creator/creations/${c.creation_id}/authorize`, { phase, ceiling_eur: ceiling, ...(phase === 'IMAGE' && c.ad?.request?.prompt_sha256 ? { request_sha256: c.ad.request.prompt_sha256 } : {}) })); } catch (e) { state.error = e.code || e.message; }
   state.busy = false; render(); poll();
 }
 async function cancelCreation() {
