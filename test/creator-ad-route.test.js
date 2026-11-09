@@ -104,3 +104,32 @@ test('ADR-7 a replay world never reserves budget for a call that cannot leave th
   await assert.rejects(() => blocked({ system: 'a', user: 'b' }), (e) => e.code === 'REPLAY_NO_NETWORK'); assert.equal(reached, 0);
   const open = createTextReplay({ dir: mkdtempSync(join(tmpdir(), 'rp-')) })(port); await open({ system: 'a', user: 'b' }); assert.equal(reached, 1, 'a real world still reaches its port');
 });
+
+test('ADR-8 a repair may change only what was refused: checked on the two archived Remax answers (first answer, then the model\'s own repair that also changed framing, palette and reserve)', async () => {
+  const { runAdComposition, adViolations } = await import('../src/creative-autonomy/ad-composition.js');
+  const { unrefusedChanges } = await import('../src/creative-autonomy/repair-integrity.js');
+  const dir = join(ROOT, 'test', 'fixtures', 'creative-autonomy', 'ad-compose-archive');
+  const first = readFileSync(join(dir, 'remax-01-first-answer-french.json'), 'utf8'); const repair = readFileSync(join(dir, 'remax-02-model-repair-english.json'), 'utf8');
+  const a = JSON.parse(first); const b = JSON.parse(repair);
+  const entry = loadAdProducts().find('gid://shopify/Product/15500511084892'); const sheet = buildProductSheet({ definition: entry.definition, snapshots: entry.snapshots, exam: null });
+  const facts = [{ id: 'capacity' }, { id: 'power' }, { id: 'integrated_cables' }, { id: 'digital_display' }];
+  const args = { kit: KIT, brief: {}, productFacts: {}, verifiedFacts: facts, placementOptions: null, sceneProhibitions: [], concept: { name: 'x' }, sheet, maxRepairs: 1 };
+  const refused = adViolations(a, { placementOptions: null, sheet }).map((v) => v.field);
+  assert.ok(refused.includes('materials') && refused.includes('idea') && refused.includes('elements'), 'the first answer is refused on these fields');
+  const moved = unrefusedChanges(a, b, refused);
+  for (const f of ['product_framing', 'palette_roles[0].colour', 'choices[0].why', 'intention']) assert.ok(moved.includes(f), `the model's repair moved ${f} without being asked`);
+  assert.ok(!moved.includes('headline') && !moved.includes('product_position'), 'what it kept is not reported');
+  // the delivered path: the first answer is refused, the model's repair is then REFUSED too (it changed fields that were not refused), nothing is accepted
+  const seq = (...texts) => { let i = 0; return async () => ({ text: texts[i++] }); };
+  await assert.rejects(() => runAdComposition({ ...args, complete: seq(first, repair) }), (e) => e.code === 'DIRECTION_AD_REFUSED' && /product_framing REPAIR_CHANGED_UNREFUSED_FIELD/.test(e.message) && e.history.length === 2);
+  // a faithful repair (FIXTURE built from the two archives: the refused fields taken from the repair, everything else from the first answer) is accepted
+  const faithful = { ...a }; for (const f of ['idea', 'atmosphere', 'light', 'setting', 'structure', 'materials', 'resolution', 'elements']) faithful[f] = b[f]; faithful.text_reserve = { ...a.text_reserve, description: b.text_reserve.description };
+  const ok = await runAdComposition({ ...args, complete: seq(first, JSON.stringify(faithful)) });
+  assert.equal(ok.history.length, 2); assert.equal(ok.value.product_framing, a.product_framing); assert.deepEqual(ok.value.palette_roles, a.palette_roles); assert.equal(ok.value.headline, a.headline);
+});
+
+test('ADR-9 the composition instruction states that the measured box is fixed and that the described support must agree with it', async () => {
+  const { adInstruction } = await import('../src/creative-autonomy/ad-composition.js');
+  const s = adInstruction({ kit: KIT, brief: {}, productFacts: {}, verifiedFacts: [], placementOptions: null, concept: { name: 'x' } }).system;
+  assert.match(s, /The measured box is FIXED/); assert.match(s, /body_foot_y_share/); assert.match(s, /never describe an edge, a fold, a horizon or a step at a height that contradicts it/i);
+});

@@ -6,6 +6,7 @@
 // The palette is FREE inside the brand's kit: any colour may take any role in any scene; the director assigns colours to surfaces and justifies the choice. The code writes no artistic content and adds no rule specific to a scene.
 import { obj, text, word, list, renderContract } from '../creative-brain/contract.js';
 import { askAndNormalize } from '../creative-brain/model-port.js';
+import { unrefusedChanges } from './repair-integrity.js';
 import { validateSpec } from '../creative-brain/contract.js';
 import { BrainError } from '../creative-brain/validation.js';
 import { SCENE_GLOBAL_SPEC, sceneGlobalViolations, GLOBAL_LIMITS } from './scene-clarify.js';
@@ -121,17 +122,19 @@ export function compositionViolations(c, { placementOptions, shownIds = [], fact
   return out;
 }
 
-export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs }) {
-  const history = []; let hints = []; let previous = null;
+export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs, keepUnrefused = false }) {
+  const history = []; let hints = []; let previous = null; let refused = [];
   for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
     const instruction = build(hints, previous); let value = null; let violations = [];
     try {
       ({ value } = await askAndNormalize({ complete, instruction, stage, spec, normalize: (raw) => validateSpec(spec, raw, stage.toLowerCase()) }));
       violations = violationsOf(value);
+      // a repair that was told to change only the refused fields is checked: any other field that moved refuses the repair (the code does not rely on the instruction alone)
+      if (keepUnrefused && previous && attempt > 0) for (const p of unrefusedChanges(previous, value, refused)) violations.push({ field: p, rule: 'REPAIR_CHANGED_UNREFUSED_FIELD', message: `${p} was not refused and must stay as it was, but the repair changed it` });
     } catch (e) { if (!(e instanceof BrainError)) throw e; violations = [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
     history.push({ attempt, violations });
     if (!violations.length) return { value, history };
-    hints = violations.map((v) => `${v.field}: ${v.message}`); previous = value; // the refused answer, for builders that correct it instead of starting again
+    refused = violations.filter((v) => v.rule !== 'REPAIR_CHANGED_UNREFUSED_FIELD').map((v) => v.field); hints = violations.map((v) => `${v.field}: ${v.message}`); previous = value; // the refused answer, for builders that correct it instead of starting again
   }
   throw Object.assign(new Error(`${stage}_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: `${stage}_REFUSED`, history });
 }
