@@ -175,7 +175,7 @@ function estimateBox(c) {
     h('p', null, h('strong', null, `Phase payante : ${e.label}`)),
     h('p', { class: 'cr-small' }, `Coût attendu ≈ ${eur2(e.expected_eur)} · plafond de cette phase ${eur2(e.max_eur)} · plafond de toute la tentative ${eur2(e.attempt_cap_eur)}${e.spent_eur ? ` · déjà dépensé ${eur2(e.spent_eur)}` : ''}. Le fournisseur facture ; la dépense réelle est vérifiée dans la console du fournisseur.`),
     h('div', { class: 'cr-actions' },
-      h('button', { id: `cr-authorize-${e.phase.toLowerCase()}`, type: 'button', class: 'btn-primary-sm', disabled: state.busy, on: { click: () => authorize(e.phase, e.max_eur) } }, `Autoriser jusqu’à ${eur2(e.max_eur)}`),
+      h('button', { id: `cr-authorize-${e.phase.toLowerCase()}`, type: 'button', class: 'btn-primary-sm', disabled: state.busy || Boolean(c.ad?.request?.warnings?.length), on: { click: () => authorize(e.phase, e.max_eur) } }, `Autoriser jusqu’à ${eur2(e.max_eur)}`),
       h('button', { id: 'cr-cancel', type: 'button', class: 'btn-text', disabled: state.busy, on: { click: cancelCreation } }, 'Annuler sans dépense supplémentaire')));
 }
 

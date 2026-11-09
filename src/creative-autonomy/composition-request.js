@@ -12,6 +12,7 @@ const ZONE_WORDS = { FOREGROUND: 'In the foreground', MIDGROUND: 'In the middle 
 const TEXT_ZONE_WORDS = { TOP_LEFT: 'upper left', TOP_RIGHT: 'upper right', LEFT_COLUMN: 'left column', RIGHT_COLUMN: 'right column', BOTTOM_LEFT: 'lower left', BOTTOM_RIGHT: 'lower right' };
 const ROLE_WORDS = { DOMINANT: 'dominant', SECONDARY: 'secondary', ACCENT: 'accent', LIGHT_TINT: 'light tint', SHADOW_TINT: 'shadow tint' };
 const NEGATIVE_MAX = 500;
+const PERSON_OR_HAND = /(?<![\p{L}])(hands?|mains?|fingers?|doigts?|persons?|people|personnes?|visage)(?![\p{L}])/iu;
 const THIRD = (cx, W) => (cx / W < 0.38 ? 'left third' : cx / W > 0.62 ? 'right third' : 'centre');
 
 function Writer() {
@@ -60,6 +61,10 @@ export function buildCompositionRequest({ composition: c, sheet, kit = null, pro
   const kept = []; const dropped = []; let len = 0;
   for (const t of terms) { const add = (kept.length ? 2 : 0) + t.length; if (len + add <= NEGATIVE_MAX) { kept.push(t); len += add; } else dropped.push(t); }
   const held = sheet?.promises?.held_wordings ?? []; const warnings = [];
+  // a prohibition that the 500-character limit cut off is a direction lost before the render: said here, before any payment
+  if (dropped.length) notTransmitted.push({ field: 'negative_prompt', reason: `${dropped.length} exclusion term(s) were cut by the 500-character limit and are NOT sent: ${dropped.join(', ')}` });
+  // the negative prompt bans people and hands: a scene element that asks for one contradicts the request (the detail would be lost in the render)
+  for (const e of w.entries) { if (!/^composition\.(idea|setting|structure|materials|atmosphere|light|elements|text_reserve)/.test(e.field)) continue; const m = PERSON_OR_HAND.exec(String(e.source_value)); if (m) warnings.push({ code: 'PERSON_OR_HAND_IN_ELEMENT', field: e.field, wording: m[0], why: 'le négatif interdit les personnes et les mains : ce détail serait perdu au rendu' }); }
   const norm = (t) => String(t ?? '').normalize('NFC').replace(/[‘’]/g, "'").toLowerCase();
   for (const e of w.entries) { const t = norm(e.source_value); if (t) for (const wd of held) if (t.includes(norm(wd))) warnings.push({ code: 'HELD_WORDING_IN_DECISION', field: e.field, wording: wd, why: 'cette information du produit est en attente de confirmation (contradictoire ou non visible)' }); }
   return Object.freeze({ composition_request: true, warnings, prompt, negative_prompt: kept.join(', '), negative_dropped: dropped, sections: 7, transmission: w.entries, not_transmitted: notTransmitted,

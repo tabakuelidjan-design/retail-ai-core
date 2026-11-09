@@ -46,3 +46,14 @@ test('ADR-3 the registry lists the three validated products; the facts offered t
   assert.equal(reg.has('gid://shopify/Product/1'), false);
   assert.equal(adBriefOf({ public_facts: { merchant: 'HABB', objective: 'o' } }).audience, null);
 });
+
+test('ADR-4 a direction that would be LOST before the render is signalled before payment: a person or a hand asked in the scene, a prohibition cut by the length limit', () => {
+  const entry = loadAdProducts().find('gid://shopify/Product/15514012254556'); const sheet = buildProductSheet({ definition: entry.definition, snapshots: entry.snapshots, exam: null });
+  const withHand = { ...COMP, elements: [{ zone: 'FOREGROUND', element: 'A hand resting on a low support' }] };
+  const req = buildCompositionRequest({ composition: withHand, sheet, kit: KIT, profile: { merchant_display: 'HABB, Namur' }, brief: {}, frame: FRAME });
+  assert.ok(req.warnings.some((w) => w.code === 'PERSON_OR_HAND_IN_ELEMENT' && /hand/i.test(w.wording)), JSON.stringify(req.warnings));
+  assert.equal(buildCompositionRequest({ composition: COMP, sheet, kit: KIT, profile: {}, brief: {}, frame: FRAME }).warnings.length, 0, 'a clean composition has no warning');
+  const many = { scene_negative_terms: Array.from({ length: 40 }, (_, i) => `forbidden item ${i}`) };
+  const cut = buildCompositionRequest({ composition: COMP, sheet, kit: KIT, profile: many, brief: {}, frame: FRAME });
+  assert.ok(cut.negative_dropped.length > 0 && cut.not_transmitted.some((x) => x.field === 'negative_prompt' && /cut by the 500-character limit/.test(x.reason)), 'a cut prohibition is listed as not sent');
+});
