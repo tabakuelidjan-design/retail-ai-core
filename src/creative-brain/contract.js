@@ -15,7 +15,8 @@ const node = (kind, body) => Object.freeze({ [SPEC]: true, kind, ...body });
 export const isSpec = (v) => v !== null && typeof v === 'object' && v[SPEC] === true;
 
 /** One line of plain text. `geometry`: no digit, colour code or unit (a semantic line). `forbid`: refuses the scene lexicon (a narrative element). */
-export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, fit = false, doc = null, allowFigures = null } = {}) => node('text', { min, max, geometry, forbid, fit, doc, allowFigures });
+/** `allowEmpty`: an empty text is a valid answer (a field that may honestly say nothing); the instruction wording is unchanged. */
+export const text = ({ min = 1, max = TEXT_MAX, geometry = false, forbid = false, fit = false, doc = null, allowFigures = null, allowEmpty = false } = {}) => node('text', { min, max, geometry, forbid, fit, doc, allowFigures, allowEmpty });
 /** A closed vocabulary (an object of NAME: 'NAME'). Matching is exact after trimming; `caseInsensitive` also accepts another casing of the same word (a harmless syntactic variant, journaled). */
 export const word = (vocab, { caseInsensitive = true, doc = null } = {}) => node('word', { vocab, caseInsensitive, doc });
 export const list = (item, { min = 0, max = 12, fit = false, doc = null } = {}) => node('list', { item, min, max, fit, doc });
@@ -105,7 +106,7 @@ export function collectSpecViolations(spec, value, where, out = []) {
 export function validateSpec(spec, value, where) {
   switch (spec.kind) {
     case 'text': {
-      const out = oneLine(value, where, { min: spec.min, max: spec.max });
+      const out = oneLine(value, where, { min: spec.allowEmpty ? 0 : spec.min, max: spec.max });
       if (spec.geometry) {
         const { masked, unverified } = spec.allowFigures ? splitFigures(out, spec.allowFigures) : { masked: out, unverified: [] };
         if (GEOMETRY_TEXT.test(masked)) fail(BRAIN_ERROR.FORBIDDEN_CONTENT, spec.allowFigures

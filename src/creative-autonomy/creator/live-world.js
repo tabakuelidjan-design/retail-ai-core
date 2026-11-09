@@ -119,7 +119,7 @@ export async function createLiveWorld({ merchantId, adminId, dataDir, policy, sh
       const req = JSON.parse(readFileSync(join(bc, f), 'utf8')); const key = createHash('sha256').update(`${req.system}\u0000${req.user}`).digest('hex');
       writeFileSync(join(seedDir, `${key}.json`), JSON.stringify({ text: readFileSync(resp, 'utf8'), model: 'qwen3-vl-plus', request_id: `seed:${base}` }));
     }
-    const cnc = readdirSync(replay.runDir).find((x) => x.startsWith('cnc_')); const rooms = [1, 2, 3].map((i) => join(replay.runDir, cnc, `scene_v${i}.provider.png`)).filter((p) => existsSync(p));
+    const cnc = readdirSync(replay.runDir).find((x) => x.startsWith('cnc_')); const rooms = cnc ? [1, 2, 3].map((i) => join(replay.runDir, cnc, `scene_v${i}.provider.png`)).filter((p) => existsSync(p)) : []; // a run that stopped before any image has no rooms: its text answers are still replayable
     sceneReplay = { rooms, store: { readBytes: async (id) => readFileSync(rooms[Number(String(id).split(':')[1]) - 1]), storeUrl: async () => { throw new Error('REPLAY_NO_NETWORK'); } },
       edit: async () => ({ outputs: rooms.map((_, i) => `replay:${i + 1}`), output_infos: rooms.map(() => ({ media_type: 'image/png' })), model: 'replay', request_id: 'replay', cost_eur_estimated: 0, clearance_id: null }) };
   }

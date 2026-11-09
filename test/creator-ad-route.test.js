@@ -57,3 +57,18 @@ test('ADR-4 a direction that would be LOST before the render is signalled before
   const cut = buildCompositionRequest({ composition: COMP, sheet, kit: KIT, profile: many, brief: {}, frame: FRAME });
   assert.ok(cut.negative_dropped.length > 0 && cut.not_transmitted.some((x) => x.field === 'negative_prompt' && /cut by the 500-character limit/.test(x.reason)), 'a cut prohibition is listed as not sent');
 });
+
+test('ADR-5 concept_changes may be empty when the concept is CONSERVED; with ADAPTED an explanation stays mandatory', async () => {
+  const { adSpec, adViolations } = await import('../src/creative-autonomy/ad-composition.js');
+  const { validateSpec, renderContract } = await import('../src/creative-brain/contract.js');
+  const spec = adSpec(KIT, [], { concept: true }); const field = spec.fields.concept_changes;
+  assert.equal(validateSpec(field, '', 'concept_changes'), '', 'an empty text is accepted for this field');
+  assert.throws(() => validateSpec(spec.fields.intention, '', 'intention'), /intention/, 'every other text field still refuses an empty text');
+  const rule = (c) => adViolations(c, { placementOptions: [] }).filter((v) => v.rule === 'ADAPTED_WITHOUT_EXPLANATION');
+  assert.equal(rule({ concept_conserve: 'CONSERVED', concept_changes: '' }).length, 0);
+  assert.equal(rule({ concept_conserve: 'ADAPTED', concept_changes: '' }).length, 1);
+  assert.equal(rule({ concept_conserve: 'ADAPTED', concept_changes: '   ' }).length, 1);
+  assert.equal(rule({ concept_conserve: 'ADAPTED', concept_changes: 'The headline was shortened.' }).length, 0);
+  // the words of the instruction for this field are unchanged ("at most 400 characters"): a stored answer stays replayable byte for byte
+  assert.match(renderContract(spec, 'answer').join('\n'), /concept_changes[^\n]*ONE line of plain text, at most 400 characters/);
+});

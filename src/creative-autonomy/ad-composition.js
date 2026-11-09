@@ -23,7 +23,7 @@ export const CONCEPT_KEPT = Object.freeze({ CONSERVED: 'CONSERVED', ADAPTED: 'AD
 
 /** With a GIVEN concept (the proposal Nordla retained, word for word) the composition no longer explores three intentions: it develops that one. concept_conserve and concept_changes are an indication for the owner, never a proof of fidelity. */
 export const adSpec = (kit, factIds = [], { concept = false } = {}) => obj({
-  ...(concept ? { concept_conserve: word(CONCEPT_KEPT), concept_changes: free(400) } : { ideas_considered: list(free(320), { min: 3, max: 3 }) }),
+  ...(concept ? { concept_conserve: word(CONCEPT_KEPT), concept_changes: text({ max: 400, fit: true, allowEmpty: true }) } : { ideas_considered: list(free(320), { min: 3, max: 3 }) }),
   starting_point: word(STARTING_POINTS),
   relation: word(RELATIONS),
   intention: free(400),
@@ -71,6 +71,7 @@ export function adInstruction({ kit, brief, productFacts, verifiedFacts, placeme
 /** What is DETECTED: the generic checks that exist + the rules of a headline that exist. No rule specific to a scene. */
 export function adViolations(c, { placementOptions, facts = null, profile = null, sheet = null }) {
   const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false }), ...visibleSceneViolations(c)];
+  if (c?.concept_conserve === CONCEPT_KEPT.ADAPTED && !String(c?.concept_changes ?? '').trim()) out.push({ field: 'concept_changes', rule: 'ADAPTED_WITHOUT_EXPLANATION', message: 'concept_conserve is ADAPTED: concept_changes must say exactly what was changed' });
   const decided = new Set((c?.choices ?? []).map((x) => x.decision)); for (const d of Object.values(DECISIONS)) if (!decided.has(d)) out.push({ field: 'choices', rule: 'DECISION_NOT_EXPLAINED', message: `choices must explain ${d}` });
   if (!(c?.palette_roles ?? []).some((p) => p.role === PALETTE_ROLES.DOMINANT)) out.push({ field: 'palette_roles', rule: 'NO_DOMINANT_COLOUR', message: 'palette_roles must give one colour the DOMINANT role' });
   if (c?.starting_point === STARTING_POINTS.BENEFIT && !(c.supported_by ?? []).length) out.push({ field: 'supported_by', rule: 'BENEFIT_WITHOUT_FACT', message: 'a composition that starts from a benefit must cite, in supported_by, the verified fact(s) it rests on' });
