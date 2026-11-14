@@ -44,13 +44,13 @@ export function parseReply(text) {
  *   resolve    (fieldString) -> path array (the caller's own path rules, e.g. envelope names)
  * Returns { ok: true, patches: [{ field, path, op: 'set'|'delete', value }], form } or { ok: false, reject: { code, detail } }.
  */
-export function planPatches({ original, reply, required, resolve }) {
+export function planPatches({ original, reply, required, resolve, siblings = true }) {
   const wanted = new Map(required.map((r) => [keyOf(r.path), r]));
   const optional = new Map(); // free-text siblings of a required field inside the same array item
   for (const r of required) {
     const parent = r.path.slice(0, -1);
     const holder = getAt(original, parent);
-    if (typeof r.path.at(-2) === 'number' && holder && typeof holder === 'object' && !Array.isArray(holder)) {
+    if (siblings && typeof r.path.at(-2) === 'number' && holder && typeof holder === 'object' && !Array.isArray(holder)) {
       for (const [k, v] of Object.entries(holder)) if (typeof v === 'string' && !wanted.has(keyOf([...parent, k]))) optional.set(keyOf([...parent, k]), { field: null, path: [...parent, k] });
     }
   }
@@ -76,7 +76,8 @@ export function planPatches({ original, reply, required, resolve }) {
     for (const r of required) if (!seen.has(keyOf(r.path))) return reject(PATCH_REJECT.MISSING_PATCH, { field: r.field });
     return finish(original, patches, 'PATCHES');
   }
-  // TOLERATED FORM: a whole regenerated answer. Patches are DERIVED from it, only for the required paths, and only if the structure around them is intact.
+  // TOLERATED FORM = a FALLBACK, not the format that is asked for: the model answered a whole regenerated answer instead of patches. Patches are DERIVED from it, only for the required paths (every other field of the reply is
+  // discarded, never applied), and only if the structure around them is intact. A required field that is missing from the reply rejects the whole repair; a derived value that still breaks a rule is refused by the caller's rules.
   if (!reply || typeof reply !== 'object' || Array.isArray(reply)) return reject(PATCH_REJECT.MALFORMED, { why: 'the reply is neither a patch list nor an answer object' });
   for (const r of required) {
     // every array on the way to the field must keep its length (unless the array itself is the field), and the item must still be there
@@ -160,10 +161,10 @@ export function patchable(previous, fields) {
 }
 
 /** The repaired answer as TEXT: the previous answer with ONLY the listed fields replaced, through validated patches. A reply that breaks the repair contract is REJECTED (applied: false), never half-applied. */
-export function mergeScoped(previous, replyText, fields) {
+export function mergeScoped(previous, replyText, fields, { siblings = true } = {}) {
   const reply = parseReply(replyText);
   if (!reply.ok) return { applied: false, text: replyText, reject: { code: PATCH_REJECT.UNPARSEABLE } };
-  const plan = planPatches({ original: previous, reply: reply.value, required: fields.map((f) => ({ field: f, path: pathOfField(f) })), resolve: pathOfField });
+  const plan = planPatches({ original: previous, reply: reply.value, required: fields.map((f) => ({ field: f, path: pathOfField(f) })), resolve: pathOfField, siblings });
   if (!plan.ok) return { applied: false, text: replyText, reject: plan.reject };
   return { applied: true, text: JSON.stringify(applyPatches(previous, plan.patches)), form: plan.form, patched: plan.patches.map((p) => p.field) };
 }

@@ -6,7 +6,7 @@ import { obj, text, word, list, renderContract } from '../creative-brain/contrac
 import { STARTING_POINTS } from './ad-composition.js';
 import { PRODUCT_UNCHANGEABLE, VERIFIED_FACTS_ONLY } from './concept-creation.js';
 import { ask } from './reference-direction.js';
-import { compositionConstraints, sceneLimitViolations } from './scene-permissions.js';
+import { compositionConstraints, sceneLimitViolations, unverifiedDurationIn } from './scene-permissions.js';
 import { headlineProblem } from './stage-contract.js';
 
 export const ROUTE_MAX_OUTPUT_TOKENS = Object.freeze({ understand: 2400, develop: 4800, compare: 3000 }); // develop and compare carry three and two more fields per proposal (use situation, brief fit)
@@ -66,7 +66,7 @@ export function understandInstruction({ brief, productFacts, verifiedFacts, phot
   return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.understand };
 }
 
-export function developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions = [], understanding, photo = true, hints = [], permissions = [] }) {
+export function developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions = [], understanding, photo = true, hints = [], permissions = [], previous = null, patchFields = null }) {
   const spec = developSpec(verifiedFacts.map((f) => f.id));
   const system = [
     'You are the Nordla creative director. ' + SEEN(photo) + ' and what you understood of it and of the public (user.understanding). Write everything in French (fr-BE), in the voice of the brand (brief.merchant_voice).',
@@ -75,11 +75,12 @@ export function developInstruction({ brief, productFacts, verifiedFacts, scenePr
     'Each proposal also says from which rapprochement it comes (or that it comes from none), why it comes from THIS product, and why it speaks to the public of the campaign.',
     'headline: the headline you imagine is reused as written by the composition: in French (fr-BE), at most 8 words and 60 characters, no figure, exact on the facts. A longer headline is refused here.',
     compositionConstraints({ permissions }), PRODUCT_UNCHANGEABLE, VERIFIED_FACTS_ONLY,
-    OUTPUT_LINE, ...renderContract(spec, 'answer'),
+    patchFields ? 'The fields of the answer are described by these lines; a patch value must respect the line of its field:' : OUTPUT_LINE, ...renderContract(spec, 'answer'),
     'how_they_differ says how the four differ in kind. Be concise: respect the lengths, an answer that is cut off is refused.',
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
+    ...(hints.length && previous && patchFields ? ['THIS IS A CORRECTION OF A REFUSED ANSWER (user.previous_answer). Answer with patches ONLY, for the fields named in the refusals above and in the answer format at the end: you do not return the other fields, you do not change them and you do not touch the other fields of the same proposal, Nordla keeps them exactly as they are. A refused headline is rewritten in French, at most 8 words and 60 characters, no figure, no number, and no promise that the verified facts do not give (a duration, an autonomy, a number of charges); a refused text keeps its meaning.'] : []),
   ].join('\n');
-  return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts, scene_prohibitions: sceneProhibitions, understanding }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.develop };
+  return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts, scene_prohibitions: sceneProhibitions, understanding, ...(hints.length && previous && patchFields ? { previous_answer: previous } : {}) }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.develop };
 }
 
 export function compareInstruction({ brief, productFacts, sceneProhibitions = [], proposals, photo = true, hints = [], permissions = [] }) {
@@ -124,20 +125,24 @@ export const runUnderstand = ({ complete, brief, productFacts, verifiedFacts, ph
 });
 
 /** What the proposals must already respect at the step where they are written (so a defect is repaired where it is born, not after the choice): the headline rules and the device limit, in the proposal's OWN texts. */
-export const developViolations = (v, { permissions = [] } = {}) => {
+export const developViolations = (v, { permissions = [], verifiedFacts = [] } = {}) => {
   const out = [];
   (v?.proposals ?? []).forEach((p, i) => {
     const hp = headlineProblem(p?.headline, { personalisation_offered: false });
     if (hp) out.push({ field: `proposals[${i}].headline`, rule: hp, message: `the headline is refused (${hp}): at most 8 words and 60 characters, no figure, no invented claim` });
-    for (const f of ['idea', 'visible_cues', 'cable_role', 'need']) for (const v of sceneLimitViolations(p?.[f], { permissions })) out.push({ field: `proposals[${i}].${f}`, rule: v.rule, message: `${f}: ${v.message}` });
+    const dur = unverifiedDurationIn(p?.headline, verifiedFacts);
+    if (dur) out.push({ field: `proposals[${i}].headline`, rule: 'HEADLINE_PROMISES_A_DURATION', message: `the headline promises "${dur}": no verified fact gives a duration or an autonomy` });
+    // the scene texts only: a need may speak of devices ("three devices to charge")
+    for (const f of ['idea', 'visible_cues', 'cable_role']) for (const v of sceneLimitViolations(p?.[f], { permissions })) out.push({ field: `proposals[${i}].${f}`, rule: v.rule, message: `${f}: ${v.message}` });
   });
   return out;
 };
 
 // enforce (default false): the headline limit and the scene limits are held at this step only when the caller asks (the AD route does); the trial scripts keep what they always had
 export const runDevelop = ({ complete, brief, productFacts, verifiedFacts, sceneProhibitions, understanding, photo = true, maxRepairs = 1, permissions = [], enforce = false }) => ask({
-  complete, stage: 'IDEAS_DEVELOP', spec: developSpec(verifiedFacts.map((f) => f.id)), maxRepairs,
-  build: (hints) => developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions, understanding, photo, hints, permissions }), violationsOf: (v) => (enforce ? developViolations(v, { permissions }) : []),
+  // patchRepair (only when enforced, i.e. the AD route): a repair answers patches for the refused fields ONLY, and only those fields (no sibling text of the same proposal)
+  complete, stage: 'IDEAS_DEVELOP', spec: developSpec(verifiedFacts.map((f) => f.id)), maxRepairs, patchRepair: enforce, patchSiblings: false,
+  build: (hints, previous, patchFields) => developInstruction({ brief, productFacts, verifiedFacts, sceneProhibitions, understanding, photo, hints, permissions, previous, patchFields }), violationsOf: (v) => (enforce ? developViolations(v, { permissions, verifiedFacts }) : []),
 });
 
 /** Structure only: each id is scored exactly once. */

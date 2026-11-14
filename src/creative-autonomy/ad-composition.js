@@ -11,7 +11,7 @@ import { collectArtDirectionGuard, assertHeadlineGuard } from './brand-guard.js'
 import { headlineProblem } from './stage-contract.js';
 import { PALETTE_ROLES, DECISIONS, paletteVocabulary, ask } from './reference-direction.js';
 import { SEEN } from './concept-route.js';
-import { compositionConstraints, displayedFiguresOf, foreignFigures } from './scene-permissions.js';
+import { compositionConstraints, displayedFiguresOf, foreignFigures, unverifiedDurationIn } from './scene-permissions.js';
 
 export const STARTING_POINTS = Object.freeze({ BENEFIT: 'BENEFIT', PRODUCT_NATURE: 'PRODUCT_NATURE', ABSTRACT_INTENTION: 'ABSTRACT_INTENTION' });
 export const RELATIONS = Object.freeze({ FUNCTIONAL: 'FUNCTIONAL', VISUAL: 'VISUAL', EMOTIONAL: 'EMOTIONAL' });
@@ -73,7 +73,7 @@ export function adInstruction({ kit, brief, productFacts, verifiedFacts, placeme
 }
 
 /** What is DETECTED: the generic checks that exist + the rules of a headline that exist. No rule specific to a scene. */
-export function adViolations(c, { placementOptions, facts = null, profile = null, sheet = null, permissions = [], displayed = null }) {
+export function adViolations(c, { placementOptions, facts = null, profile = null, sheet = null, permissions = [], displayed = null, verifiedFacts = [] }) {
   const out = [...sceneGlobalViolations(c, { placementOptions, structureRules: false, cableRule: false, reserveSideRule: false }), ...visibleSceneViolations(c, { permissions, strict: true })]; // strict: the limits of scene-permissions.js apply to every text of THIS route only
   // the display of the product shows what the photograph shows (protected pixels): no text of the scene may describe another figure on it
   if (displayed && displayed.size) for (const [field, t] of [['idea', c?.idea], ['structure', c?.structure], ['setting', c?.setting], ['visible_link', c?.visible_link], ['materials', c?.materials]]) { const f = foreignFigures(t, displayed); if (f.length) out.push({ field, rule: 'DISPLAY_VALUE_CHANGED', message: `${field} describes ${f.join(', ')} on the product's display, but the photograph shows ${[...displayed].join(', ')} and its pixels never change` }); }
@@ -83,6 +83,7 @@ export function adViolations(c, { placementOptions, facts = null, profile = null
   if (c?.starting_point === STARTING_POINTS.BENEFIT && !(c.supported_by ?? []).length) out.push({ field: 'supported_by', rule: 'BENEFIT_WITHOUT_FACT', message: 'a composition that starts from a benefit must cite, in supported_by, the verified fact(s) it rests on' });
   const hp = headlineProblem(c?.headline, { personalisation_offered: Boolean(facts?.personalisation_offered), profile, headlineCheck: facts && profile ? (h) => assertHeadlineGuard(h, facts, profile) : null });
   if (hp) out.push({ field: 'headline', rule: hp, message: `the headline is refused (${hp}): at most 8 words and 60 characters, no figure, no invented claim, only what the verified facts allow` });
+  else { const dur = unverifiedDurationIn(c?.headline, verifiedFacts); if (dur) out.push({ field: 'headline', rule: 'HEADLINE_PROMISES_A_DURATION', message: `the headline promises "${dur}": no verified fact gives a duration or an autonomy` }); } // the existing headline rules keep their priority
   if (profile && facts) {
     const art = { atmosphere: c.atmosphere, material_language: c.materials, lighting_intent: c.light, rationale: c.idea, narrative_elements: (c.elements ?? []).map((e) => ({ element: e.element, reason: 'direction', zone: e.zone })), permitted_secondary_elements: [], forbidden_decorative_noise: ['hands'] };
     for (const v of collectArtDirectionGuard(art, facts, profile, { productVisible: false })) if (v.detail?.problem !== 'GENERATOR_TEXT_NOT_ENGLISH') out.push({ field: v.field, rule: v.detail?.problem ?? v.code, message: v.message });
@@ -97,5 +98,5 @@ export const runAdComposition = ({ complete, kit, brief, productFacts, verifiedF
   // patchRepair: a repair answers ONLY the refused fields (patches); Nordla applies them to the refused answer, so every other field is conserved by construction (repair-patch.js)
   complete, stage: 'DIRECTION_AD', spec: adSpec(kit, verifiedFacts.map((f) => f.id), { concept: Boolean(concept) }), maxRepairs, keepUnrefused: true, patchRepair: true,
   build: (hints, previous, patchFields) => adInstruction({ kit, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept, revision, photo, hints, previous, permissions, patchFields }),
-  violationsOf: (v) => adViolations(v, { placementOptions, facts, profile, sheet, permissions, displayed: displayedFiguresOf(productFacts) }),
+  violationsOf: (v) => adViolations(v, { placementOptions, facts, profile, sheet, permissions, displayed: displayedFiguresOf(productFacts), verifiedFacts }),
 });

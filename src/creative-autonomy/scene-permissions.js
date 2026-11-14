@@ -34,22 +34,20 @@ export function compositionConstraints({ permissions = [] } = {}) {
     + 'the headline is added afterwards by Nordla, so the scene holds no text.';
 }
 
-// ---- the devices: the words of the substitute lexicon that name an object, checked in every TEXT of a proposal or of a composition (not only in the list of elements)
-const DEVICE_RE = /(?<![\p{L}])(phones?|smartphones?|handsets?|telephones?|t[ée]l[ée]phones?|devices?|appareils?|gadgets?|tablets?|tablettes?)(?![\p{L}])/giu;
+// ---- the devices: the words that name an object, checked in every TEXT of a proposal or of a composition (not only in the list of elements)
+// A French "tablette" is a shelf unless it is qualified (tactile, numérique...): only the qualified phrase is a device. A "montre connectée" is a device (a smartwatch), not a cable that is connected.
+const DEVICE_RE = /(?<![\p{L}])(phones?|smartphones?|handsets?|telephones?|t[ée]l[ée]phones?|devices?|appareils?|gadgets?|tablets?|laptops?|computers?|ordinateurs?|smartwatch(?:es)?|headphones?|earphones?|earbuds?|[ée]couteurs?)(?![\p{L}])/giu;
+const DEVICE_PHRASE = /(?<![\p{L}])(montres?\s+connect[ée]es?|montres?\s+intelligentes?|connected\s+watch(?:es)?|tablettes?\s+(?:tactiles?|num[ée]riques?|graphiques?|[ée]lectroniques?)|ordinateurs?\s+portables?)(?![\p{L}])/giu;
 const NEGATION = /(?<![\p{L}])(without|never|no|not|nor|neither|sans|pas|aucun|aucune|jamais|non|ni)(?![\p{L}])/iu;
 const clauses = (t) => String(t ?? '').replace(/[‘’ʼ]/g, "'").split(/[.;:!?]|\s[—–-]\s|—|–/).map((s) => s.trim()).filter(Boolean);
-const singular = (w) => w.toLowerCase().replace(/s$/, '');
+const singular = (w) => w.toLowerCase().replace(/\s+/g, ' ').replace(/s$/, '');
+const withoutDevicePhrases = (cl) => cl.replace(DEVICE_PHRASE, ' ');
 
 /** The device words found in a text, except those a permission lets through and those that a negation excludes ("no phone", "pas de téléphone"). */
 export function deviceWordsIn(text, permissions = []) {
   const ok = new Set([...liftedWords(permissions)].map(singular)); const found = new Set();
-  for (const cl of clauses(text)) {
-    for (const m of cl.matchAll(DEVICE_RE)) {
-      const w = singular(m[1]); if (ok.has(w)) continue;
-      if (NEGATION.test(cl.slice(Math.max(0, m.index - 40), m.index))) continue; // "no phone", "without any device", "pas de téléphone": the text EXCLUDES the object
-      found.add(w);
-    }
-  }
+  const scan = (re, cl, plain) => { for (const m of cl.matchAll(re)) { const w = singular(m[1]); if (ok.has(w)) continue; if (NEGATION.test(cl.slice(Math.max(0, m.index - 40), m.index))) continue; found.add(plain ?? w); } };
+  for (const cl of clauses(text)) { scan(DEVICE_PHRASE, cl); scan(DEVICE_RE, withoutDevicePhrases(cl)); }
   return [...found];
 }
 
@@ -61,17 +59,21 @@ const SCREEN_ON = [
   /(?<![\p{L}])(smartphones?|phones?|t[ée]l[ée]phones?)\s+(?:is\s+|est\s+)?(on|lit|glowing|turned on|allum[ée]e?s?|active)(?![\p{L}])/iu,
 ];
 const CABLE_ISH = /(?<![\p{L}])(cables?|c[âa]bles?|cords?|leads?|connectors?|connecteurs?|plugs?|prises?|usb)(?![\p{L}])/iu;
-const CONNECTED = /(?<![\p{L}])(plugged|connected|attached\s+to|linked|hooked\s+up|branch[ée]e?s?|connect[ée]e?s?|reli[ée]e?s?|raccord[ée]e?s?)(?![\p{L}])|(?<![\p{L}])(charging|recharg\w+)\s+(the\s+|a\s+|le\s+|un\s+)?(smartphones?|phones?|t[ée]l[ée]phones?)(?![\p{L}])|(?<![\p{L}])(smartphones?|phones?|t[ée]l[ée]phones?)\s+(?:is\s+|est\s+)?(charging|en\s+charge)(?![\p{L}])/iu;
+const CONNECTED = /(?<![\p{L}])(plugged|branch[ée]e?s?|attached\s+to|linked\s+(?:to|with)|hooked\s+up|reli[ée]e?s?|raccord[ée]e?s?|connected\s+(?:to|with|via)|connect[ée]e?s?\s+(?:[àa]|au|aux|avec|par))(?![\p{L}])|(?<![\p{L}])(charging|recharg\w+)\s+(the\s+|a\s+|le\s+|un\s+)?(smartphones?|phones?|t[ée]l[ée]phones?)(?![\p{L}])|(?<![\p{L}])(smartphones?|phones?|t[ée]l[ée]phones?)\s+(?:is\s+|est\s+)?(charging|en\s+charge)(?![\p{L}])/iu;
+// "ready to be plugged", "prêt à être branché": a possibility, not a connection
+const POTENTIAL = /(?:pr[êe]t(?:e|s|es)?\s+[àa](?:\s+[êe]tre)?|ready\s+to(?:\s+be)?|can\s+be|could\s+be|peut(?:\s+[êe]tre)?|pour\s+[êe]tre|designed\s+to\s+be|con[çc]u(?:e|s|es)?\s+pour\s+[êe]tre|waiting\s+to\s+be)\s*$/iu;
 
 /** Every limit of the scene in one place, for ONE text: a device word (unless the campaign allows it), the permitted smartphone's screen ON, a cable that is CONNECTED to something. A negation excludes ("not plugged", "sans être branché"). */
 export function sceneLimitViolations(text, { permissions = [], devices = true } = {}) {
   const out = [];
-  if (devices) for (const w of deviceWordsIn(text, permissions)) out.push({ rule: 'DEVICE_IN_THE_SCENE', message: `the text puts ${w} in the scene: this campaign does not allow it (see WHAT THE COMPOSITION WILL ENFORCE)` });
+  const dw = devices ? deviceWordsIn(text, permissions) : []; // ONE finding per text, naming every device word
+  if (dw.length) out.push({ rule: 'DEVICE_IN_THE_SCENE', message: `the text puts ${dw.join(', ')} in the scene: this campaign does not allow it (see WHAT THE COMPOSITION WILL ENFORCE)` });
   const phoneAllowed = permissions.some((id) => PERMISSIONS[id]?.lifts_words?.includes('smartphone'));
-  for (const cl of clauses(text)) {
+  for (let cl of clauses(text)) {
+    cl = withoutDevicePhrases(cl); // "montre connectée" is a device, never a connection
     const before = (re) => { const m = cl.match(re); return m ? cl.slice(Math.max(0, m.index - 40), m.index) : ''; };
     if (phoneAllowed && PHONE_RE.test(cl)) { const hit = SCREEN_ON.map((re) => ({ re, m: cl.match(re) })).find((x) => x.m); if (hit && !NEGATION.test(cl.slice(Math.max(0, hit.m.index - 40), hit.m.index))) out.push({ rule: 'PERMITTED_DEVICE_SCREEN_ON', message: `the text shows the smartphone with its screen on (${cl.slice(0, 80)}): this campaign allows it only with the screen OFF or out of the frame` }); }
-    if ((CABLE_ISH.test(cl) || PHONE_RE.test(cl)) && CONNECTED.test(cl) && !NEGATION.test(before(CONNECTED))) out.push({ rule: 'CABLE_CONNECTED', message: `the text connects something to the product's cable (${cl.slice(0, 80)}): the cable stays unplugged, in its photographed pose` });
+    if ((CABLE_ISH.test(cl) || PHONE_RE.test(cl)) && CONNECTED.test(cl) && !NEGATION.test(before(CONNECTED)) && !POTENTIAL.test(before(CONNECTED))) out.push({ rule: 'CABLE_CONNECTED', message: `the text connects something to the product's cable (${cl.slice(0, 80)}): the cable stays unplugged, in its photographed pose` });
   }
   return out;
 }
@@ -86,3 +88,13 @@ export function displayedFiguresOf(productFacts) {
 }
 /** The percentages of a text that the display does NOT show. */
 export const foreignFigures = (text, displayed) => (displayed && displayed.size ? figuresIn(text).filter((f) => !displayed.has(f)) : []);
+
+// ---- a headline never promises a duration or an autonomy that no verified fact gives ("toute la journée", "all day", "24 h", several charges)
+const DURATION_PROMISE = /(?<![\p{L}])(toute\s+la\s+(?:journ[ée]e|semaine|nuit)|journ[ée]e\s+enti[èe]re|all\s+(?:day|week|night)|(?:one|a)\s+whole\s+day|\d+\s?(?:h|heures?|hours?|jours?|days?)|plusieurs\s+(?:recharges?|charges?)|(?:several|multiple)\s+charges?)(?![\p{L}])/iu;
+const DURATION_FACT = /(autonom|dur[ée]e|heures?|hours?|journ[ée]e|all\s+day|jours?|days?|recharges?)/iu;
+/** The duration promise a text makes, unless a VERIFIED fact states a duration or an autonomy (verifiedFacts: [{ id, claim }]). */
+export function unverifiedDurationIn(text, verifiedFacts = []) {
+  const m = String(text ?? '').match(DURATION_PROMISE);
+  if (!m) return null;
+  return (verifiedFacts ?? []).some((f) => DURATION_FACT.test(String(f?.claim ?? ''))) ? null : m[0];
+}
