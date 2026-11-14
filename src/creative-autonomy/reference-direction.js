@@ -7,6 +7,7 @@
 import { obj, text, word, list, renderContract } from '../creative-brain/contract.js';
 import { askAndNormalize } from '../creative-brain/model-port.js';
 import { unrefusedChanges } from './repair-integrity.js';
+import { patchInstruction, patchable, mergeScoped } from './repair-patch.js';
 import { validateSpec } from '../creative-brain/contract.js';
 import { BrainError } from '../creative-brain/validation.js';
 import { SCENE_GLOBAL_SPEC, sceneGlobalViolations, GLOBAL_LIMITS } from './scene-clarify.js';
@@ -122,16 +123,25 @@ export function compositionViolations(c, { placementOptions, shownIds = [], fact
   return out;
 }
 
-export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs, keepUnrefused = false }) {
+export async function ask({ complete, build, stage, spec, violationsOf, maxRepairs, keepUnrefused = false, patchRepair = false }) {
   const history = []; let hints = []; let previous = null; let refused = [];
   for (let attempt = 0; attempt <= maxRepairs; attempt += 1) {
-    const instruction = build(hints, previous); let value = null; let violations = [];
+    let value = null; let violations = []; let completeNow = complete; let patchReject = null;
+    // PATCH REPAIR: the model answers only the refused fields; Nordla applies them to the refused answer (every other field is conserved by construction). The builder is told the fields (third argument) so that its repair
+    // instruction asks for patches ONLY: no "return the complete answer" sentence, no full-answer format.
+    const all = [...new Set(refused)]; const fields = all.filter((f) => !all.some((g) => g !== f && (f.startsWith(`${g}.`) || f.startsWith(`${g}[`)))); // a refused list is patched as a whole, not item by item as well
+    const patching = patchRepair && previous && attempt > 0 && patchable(previous, fields);
+    let instruction = build(hints, previous, patching ? fields : null);
+    if (patching) {
+      instruction = { ...instruction, system: instruction.system + patchInstruction(fields, true, true) };
+      completeNow = async (i) => { const r = await complete(i); const m = mergeScoped(previous, r.text, fields); if (!m.applied) { patchReject = m.reject; throw new BrainError('REPAIR_REJECTED', 'the repair does not follow the patch contract', 'repair', m.reject); } return { ...r, text: m.text }; };
+    }
     try {
-      ({ value } = await askAndNormalize({ complete, instruction, stage, spec, normalize: (raw) => validateSpec(spec, raw, stage.toLowerCase()) }));
+      ({ value } = await askAndNormalize({ complete: completeNow, instruction, stage, spec, normalize: (raw) => validateSpec(spec, raw, stage.toLowerCase()) }));
       violations = violationsOf(value);
       // a repair that was told to change only the refused fields is checked: any other field that moved refuses the repair (the code does not rely on the instruction alone)
       if (keepUnrefused && previous && attempt > 0) for (const p of unrefusedChanges(previous, value, refused)) violations.push({ field: p, rule: 'REPAIR_CHANGED_UNREFUSED_FIELD', message: `${p} was not refused and must stay as it was, but the repair changed it` });
-    } catch (e) { if (!(e instanceof BrainError)) throw e; violations = [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
+    } catch (e) { if (!(e instanceof BrainError)) throw e; violations = patchReject ? [{ field: 'repair', rule: patchReject.code ?? 'REPAIR_REJECTED', message: `the repair was rejected and nothing of it was applied (${patchReject.code ?? 'REJECTED'} ${JSON.stringify(patchReject.detail ?? {}).slice(0, 160)}): it must answer exactly the refused fields` }] : [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
     history.push({ attempt, violations });
     if (!violations.length) return { value, history };
     refused = violations.filter((v) => v.rule !== 'REPAIR_CHANGED_UNREFUSED_FIELD').map((v) => v.field); hints = violations.map((v) => `${v.field}: ${v.message}`); previous = value; // the refused answer, for builders that correct it instead of starting again

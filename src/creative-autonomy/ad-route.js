@@ -4,8 +4,9 @@
 // Every artistic decision is Nordla's (the model's): the code writes no scene, no theme and no default depth, mood or support. The records it builds for the delivered pipeline carry the model's own words.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { runUnderstand, runDevelop, runCompare, blindList, shownProposal, interpretationsOnly, CRITERIA } from './concept-route.js';
+import { runUnderstand, runDevelop, runCompare, blindList, shownProposal, interpretationsOnly, CRITERIA, NONE_CHOICE } from './concept-route.js';
 import { runAdComposition } from './ad-composition.js';
+import { permissionsOf, displayedFiguresOf, foreignFigures } from './scene-permissions.js';
 
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 export const AD_ROUTE_ID = 'AD_V1';
@@ -30,12 +31,22 @@ export function productFactsForAd({ sheet, exam = null, variant = null, referenc
 /** The brief the text calls receive: what the merchant gave (campaign) and what the brand is. Missing audience stays null: nothing is invented. */
 export const adBriefOf = (brief) => {
   const pf = brief?.public_facts ?? {};
-  return { visual_prohibitions: pf.visual_prohibitions, merchant: pf.merchant, objective: pf.objective, audience: pf.audience ?? null, occasion: pf.occasion ?? null, merchant_identity: pf.merchant_identity, merchant_voice: pf.merchant_voice, facts_rule: pf.facts_rule, verified_selling_points: pf.verified_selling_points };
+  return { ...(Array.isArray(pf.scene_permissions) && pf.scene_permissions.length ? { scene_permissions: pf.scene_permissions } : {}), visual_prohibitions: pf.visual_prohibitions, merchant: pf.merchant, objective: pf.objective, audience: pf.audience ?? null, occasion: pf.occasion ?? null, merchant_identity: pf.merchant_identity, merchant_voice: pf.merchant_voice, facts_rule: pf.facts_rule, verified_selling_points: pf.verified_selling_points };
 };
 
 /** The measured placements of the product in the frame (python, local, free). */
 export function placementOptionsOf({ python, scriptsDir, rgbaPath, examenPath }) {
   return JSON.parse(execFileSync(python, [`${scriptsDir}/placement_options.py`, rgbaPath, examenPath], { encoding: 'utf8' }));
+}
+
+/** A proposal that describes another figure on the product's display than the one the photograph shows is not usable (the pixels never change): it is withheld BEFORE the choice, with its reason. */
+export function withholdProposals(proposals, displayed) {
+  const withheld = []; const kept = [];
+  proposals.forEach((source, index) => {
+    const figures = [...new Set(['idea', 'visible_cues', 'cable_role', 'need'].flatMap((f) => foreignFigures(source[f], displayed)))];
+    if (figures.length) withheld.push({ index, name: source.name, rule: 'DISPLAY_VALUE_CHANGED', figures, displayed: [...(displayed ?? [])] }); else kept.push({ origin: 'NEW', index, source });
+  });
+  return { withheld, kept };
 }
 
 export const conceptIdOf = (proposal) => `cnc_${sha(JSON.stringify([proposal.name, proposal.idea])).slice(0, 32)}`;
@@ -76,32 +87,37 @@ export async function runAdDecisions({ complete, step = null, brief, productFact
   const S = step ?? (async (_rec, fn) => (await fn()).value);
   const rec = (name, component, module) => ({ step: name, component, module, kind: 'LLM', provider });
   const adBrief = adBriefOf(brief);
+  const permissions = permissionsOf(adBrief); // what THIS campaign allows beyond the default rules (none unless the campaign says so)
+  const displayed = displayedFiguresOf(productFacts); // the figure(s) the product's display shows on the photograph
   const u = await S(rec('AD_UNDERSTAND', 'understand the product and the public (interpretations, rapprochements)', 'src/creative-autonomy/concept-route.js'), async () => {
     const r = await runUnderstand({ complete, brief: adBrief, productFacts, verifiedFacts, photo, maxRepairs });
     return { outcome: 'UNDERSTOOD', detail: { rapprochements: r.value.rapprochements.map((x) => x.domain), repairs: r.history.length - 1 }, value: r };
   });
   const d = await S(rec('AD_DEVELOP', 'develop four proposals from its own rapprochements', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), photo, maxRepairs });
-    return { outcome: 'FOUR_PROPOSALS', detail: r.value.proposals.map((p) => ({ name: p.name, from_rapprochement: p.from_rapprochement, headline: p.headline })), value: r };
+    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), photo, maxRepairs, permissions, enforce: true });
+    return { outcome: 'FOUR_PROPOSALS', detail: { proposals: r.value.proposals.map((p) => ({ name: p.name, from_rapprochement: p.from_rapprochement, need: p.need, headline: p.headline })), withheld: withholdProposals(r.value.proposals, displayed).withheld }, value: r };
   });
-  const entries = d.value.proposals.map((source, index) => ({ origin: 'NEW', index, source }));
+  const { withheld, kept: entries } = withholdProposals(d.value.proposals, displayed);
+  if (!entries.length) throw Object.assign(new Error('AD_ALL_PROPOSALS_WITHHELD: every proposal describes another figure than the one the display of the product shows'), { code: 'AD_ALL_PROPOSALS_WITHHELD', detail: { withheld } });
   const blind = blindList(entries, sha(JSON.stringify(adBrief))); const shown = blind.map((e) => shownProposal(e.id, e.source));
   const cmp = await S(rec('AD_COMPARE', 'compare the four proposals blind on five criteria and choose one', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runCompare({ complete, brief: adBrief, productFacts, sceneProhibitions, proposals: shown, photo, maxRepairs });
-    return { outcome: 'CHOSEN', detail: { choice: r.value.choice, scores: r.value.scores.map((s) => ({ id: s.id, ...Object.fromEntries(CRITERIA.map((c) => [c, s[c]])) })) }, value: r };
+    const r = await runCompare({ complete, brief: adBrief, productFacts, sceneProhibitions, proposals: shown, photo, maxRepairs, permissions });
+    const none = r.value.choice === NONE_CHOICE; // no proposal answers the brief: the route ends cleanly below, before the composition
+    return { outcome: none ? 'NO_PROPOSAL_ANSWERS_THE_BRIEF' : 'CHOSEN', detail: { choice: r.value.choice, ...(none ? { why: r.value.why_this_one } : {}), scores: r.value.scores.map((s) => ({ id: s.id, ...Object.fromEntries(CRITERIA.map((c) => [c, s[c]])), cues_in_scene: s.cues_in_scene, brief_fit: s.brief_fit })) }, value: r };
   });
+  if (cmp.value.choice === NONE_CHOICE) throw Object.assign(new Error(`AD_NO_PROPOSAL_ANSWERS_THE_BRIEF: ${cmp.value.why_this_one}`), { code: 'AD_NO_PROPOSAL_ANSWERS_THE_BRIEF', detail: { proposals: d.value.proposals, comparison: cmp.value, blind: blind.map((e) => ({ id: e.id, name: e.source.name })) } }); // no retry, no composition, nothing paid after this point
   const chosen = blind.find((e) => e.id === cmp.value.choice)?.source;
   if (!chosen) throw Object.assign(new Error('AD_CHOICE_NOT_FOUND: the comparison chose an id that is not a proposal'), { code: 'AD_CHOICE_NOT_FOUND' });
   const comp = await S(rec('AD_COMPOSE', 'compose the advertisement FROM the chosen proposal (placement, light, decor, calm area, headline)', 'src/creative-autonomy/ad-composition.js'), async () => {
-    const r = await runAdComposition({ complete, kit, brief: adBrief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: chosen, photo, facts, profile, sheet, maxRepairs });
+    const r = await runAdComposition({ complete, kit, brief: adBrief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: chosen, photo, facts, profile, sheet, maxRepairs, permissions });
     return { outcome: 'COMPOSED', detail: { concept_conserve: r.value.concept_conserve, concept_changes: r.value.concept_changes, headline: r.value.headline, placement: `${r.value.product_position}/${r.value.product_framing}`, repairs: r.history.length - 1 }, value: r };
   });
   const concepts = d.value.proposals.map((p) => conceptOf(p, { howTheyDiffer: d.value.how_they_differ }));
   const chosenId = conceptIdOf(chosen);
   const byOrigin = new Map(blind.map((e) => [e.id, conceptIdOf(e.source)]));
-  const evaluations = cmp.value.scores.map((s) => ({ concept_id: byOrigin.get(s.id), blind_id: s.id, ...Object.fromEntries(CRITERIA.map((c) => [c, s[c]])), note: s.note }));
+  const evaluations = cmp.value.scores.map((s) => ({ concept_id: byOrigin.get(s.id), blind_id: s.id, ...Object.fromEntries(CRITERIA.map((c) => [c, s[c]])), cues_in_scene: s.cues_in_scene, brief_fit: s.brief_fit, note: s.note }));
   const selection = { selection: { concept_id: chosenId, outcome: 'SELECT', order: [chosenId], reasons: cmp.value.why_this_one, source: AD_ROUTE_ID }, evaluations };
-  return { understanding: u.value, develop: d.value, comparison: cmp.value, blind: blind.map((e) => ({ id: e.id, concept_id: conceptIdOf(e.source) })), composition: comp.value, chosen_proposal: chosen, concepts, selection, chosen_concept_id: chosenId,
+  return { understanding: u.value, develop: d.value, withheld, comparison: cmp.value, blind: blind.map((e) => ({ id: e.id, concept_id: conceptIdOf(e.source) })), composition: comp.value, chosen_proposal: chosen, concepts, selection, chosen_concept_id: chosenId,
     history: { understand: u.history, develop: d.history, compare: cmp.history, composition: comp.history } };
 }
 
@@ -109,7 +125,7 @@ export async function runAdDecisions({ complete, step = null, brief, productFact
 export async function runAdRecomposition({ complete, step = null, brief, productFacts, verifiedFacts, placementOptions, sceneProhibitions, kit, facts, profile, sheet, previous, note, provider = 'REAL', maxRepairs = 1 }) {
   const S = step ?? (async (_rec, fn) => (await fn()).value);
   const comp = await S({ step: 'AD_RECOMPOSE', component: 'make the composition again for the owner\'s revision (same proposal)', module: 'src/creative-autonomy/ad-composition.js', kind: 'LLM', provider }, async () => {
-    const r = await runAdComposition({ complete, kit, brief: adBriefOf(brief), productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: previous.chosen_proposal, revision: { note, previous_composition: previous.composition }, photo: false, facts, profile, sheet, maxRepairs });
+    const r = await runAdComposition({ complete, kit, brief: adBriefOf(brief), productFacts, verifiedFacts, placementOptions, sceneProhibitions, concept: previous.chosen_proposal, revision: { note, previous_composition: previous.composition }, photo: false, facts, profile, sheet, maxRepairs, permissions: permissionsOf(adBriefOf(brief)) });
     return { outcome: 'RECOMPOSED', detail: { concept_conserve: r.value.concept_conserve, concept_changes: r.value.concept_changes, headline: r.value.headline, repairs: r.history.length - 1 }, value: r };
   });
   return comp;

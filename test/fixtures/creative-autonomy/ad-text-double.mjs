@@ -7,12 +7,13 @@ export function adAnswerFor(system, user) {
   if (system.includes('you UNDERSTAND')) {
     return { stage: 'UNDERSTAND', body: { characteristics: lines(3, 'Caractéristique').map((characteristic) => ({ characteristic, basis: 'VISIBLE_ON_PHOTO', why_it_can_interest: 'Parce que.' })), public_needs: lines(3, 'Besoin'), standing: 'Rien d\'exceptionnel.', rapprochements: lines(6, 'Domaine').map((domain) => ({ domain, link: 'Un lien.' })) } };
   }
-  if (system.includes('the four that give the most DIFFERENT universes')) {
-    return { stage: 'DEVELOP', body: { proposals: [1, 2, 3, 4].map((i) => ({ name: `Proposition ${i}`, from_rapprochement: `Domaine ${i}`, starting_point: 'PRODUCT_NATURE', idea: `Idée développée numéro ${i}.`, link_to_product: 'Lien avec le produit.', speaks_to_the_public: 'Parle au public.', headline: `Titre ${i}`, supported_by: [] })), how_they_differ: 'Ils diffèrent par nature.' } };
+  if (system.includes('Each proposal STARTS from a situation of use')) {
+    return { stage: 'DEVELOP', body: { proposals: [1, 2, 3, 4].map((i) => ({ name: `Proposition ${i}`, from_rapprochement: `Domaine ${i}`, starting_point: 'PRODUCT_NATURE', need: `Besoin ${i}`, idea: `Idée développée numéro ${i}.`, visible_cues: `Indice visible ${i}`, cable_role: `Rôle du câble ${i}`, link_to_product: 'Lien avec le produit.', speaks_to_the_public: 'Parle au public.', headline: `Titre ${'abcd'[i - 1]}`, supported_by: [] })), how_they_differ: 'Ils diffèrent par nature.' } };
   }
   if (system.includes('You do not know where they come from')) {
     const ids = user.proposals.map((p) => p.id);
-    return { stage: 'COMPARE', body: { scores: ids.map((id) => ({ id, harmony: 'HIGH', relevance: 'MEDIUM', desirability: 'HIGH', originality: 'MEDIUM', feasibility: 'HIGH', note: `Note ${id}.` })), choice: ids[1], why_this_one: 'La plus forte des quatre.' } };
+    // the placeholder judge keeps the ONE retained proposal at brief_fit HIGH (a retained proposal must fit the brief) and the others at MEDIUM: proof of the PATH, never a judgment
+    return { stage: 'COMPARE', body: { scores: ids.map((id) => ({ id, harmony: 'HIGH', relevance: 'MEDIUM', desirability: 'HIGH', originality: 'MEDIUM', feasibility: 'HIGH', cues_in_scene: 'ALL', brief_fit: id === ids[1] ? 'HIGH' : 'MEDIUM', note: `Note ${id}.` })), choice: ids[1], why_this_one: 'La plus forte des quatre.' } };
   }
   if (system.includes('You compose ONE advertisement')) {
     const o = user.placement_options.options.find((x) => x.fits_in_frame) ?? user.placement_options.options[0];

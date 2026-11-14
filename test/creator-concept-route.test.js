@@ -12,19 +12,19 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const kit = JSON.parse(readFileSync(join(ROOT, 'config', 'creator', 'palette-habb.json'), 'utf8'));
 const FACTS = [{ id: 'capacity', claim: '20 000 mAh' }, { id: 'integrated_cables', claim: 'deux câbles intégrés' }];
 const BRIEF = { merchant: 'HABB, Namur', objective: 'x', audience: 'un public', occasion: null, merchant_identity: 'une boutique', merchant_voice: 'directe' };
-const proposal = (i) => ({ name: `Nom ${i}`, from_rapprochement: `Domaine ${i}`, starting_point: 'PRODUCT_NATURE', idea: `Idée ${i}.`, link_to_product: 'Lien.', speaks_to_the_public: 'Public.', headline: 'Un titre', supported_by: [] });
+const proposal = (i) => ({ name: `Nom ${i}`, from_rapprochement: `Domaine ${i}`, starting_point: 'PRODUCT_NATURE', need: `Besoin ${i}`, idea: `Idée ${i}.`, visible_cues: `Indice ${i}`, cable_role: 'AUCUN', link_to_product: 'Lien.', speaks_to_the_public: 'Public.', headline: 'Un titre', supported_by: [] });
 const UNDERSTAND = { characteristics: [1, 2, 3].map((i) => ({ characteristic: `Caractéristique ${i}`, basis: 'VISIBLE_ON_PHOTO', why_it_can_interest: 'Parce que.' })), public_needs: ['a', 'b', 'c'], standing: 'Rien d\'exceptionnel.', rapprochements: [1, 2, 3, 4, 5, 6].map((i) => ({ domain: `Domaine ${i}`, link: 'Lien.' })) };
-const scoreRow = (id) => ({ id, ...Object.fromEntries(CRITERIA.map((c) => [c, 'MEDIUM'])), note: 'Une note.' });
+const scoreRow = (id, fit = 'MEDIUM') => ({ id, ...Object.fromEntries(CRITERIA.map((c) => [c, 'MEDIUM'])), cues_in_scene: 'ALL', brief_fit: fit, note: 'Une note.' });
 
 test('CR-1 the three instructions ask for what was decided, write no scene, no theme and no example, and keep the physical limits and the verified facts', () => {
   const u = understandInstruction({ brief: BRIEF, productFacts: {}, verifiedFacts: FACTS });
   for (const w of ['you do not imagine any scene yet', 'VERIFIED_FACT', 'VISIBLE_ON_PHOTO', 'INTERPRETATION', 'places are not needs', 'Do NOT claim that it is unique', 'nothing sets it apart', 'Never compare it to a named competitor', 'DIFFERENT field', 'Do not describe a scene']) assert.ok(u.system.includes(w), w);
   const d = developInstruction({ brief: BRIEF, productFacts: {}, verifiedFacts: FACTS, sceneProhibitions: ['hands'], understanding: UNDERSTAND });
-  for (const w of ['the four that give the most DIFFERENT universes', 'a familiar universe is allowed if the idea is strong', 'THE PRODUCT IS REAL AND UNCHANGEABLE', 'Verified facts only']) assert.ok(d.system.includes(w), w);
+  for (const w of ['Each proposal STARTS from a situation of use', 'a familiar universe is allowed if the idea is strong', 'WHAT THE COMPOSITION WILL ENFORCE', 'THE PRODUCT IS REAL AND UNCHANGEABLE', 'Verified facts only']) assert.ok(d.system.includes(w), w);
   assert.deepEqual(Object.keys(JSON.parse(d.user)), ['brief', 'product_facts', 'verified_facts', 'scene_prohibitions', 'understanding']);
   assert.deepEqual(JSON.parse(d.user).understanding, UNDERSTAND, 'the understanding reaches the second call word for word');
   const ids = ['P1', 'P2']; const c = compareInstruction({ brief: BRIEF, productFacts: {}, sceneProhibitions: [], proposals: ids.map((id) => shownProposal(id, proposal(1))) });
-  for (const w of ['You do not know where they come from', 'harmony', 'relevance', 'desirability', 'originality', 'feasibility', 'do not be generous', 'because of the kind of universe it uses', 'comparing it with the closest alternative']) assert.ok(c.system.includes(w), w);
+  for (const w of ['You do not know where they come from', 'harmony', 'relevance', 'desirability', 'originality', 'feasibility', 'brief_fit', 'cues_in_scene', 'do not be generous', 'because of the kind of universe it uses', 'comparing it with the closest alternative']) assert.ok(c.system.includes(w), w);
   assert.doesNotMatch(u.system + d.system + c.system, /\b(bag|backpack|café|coffee|tram|train|metro|subway|desk|studio|kitchen|forest|beach|city)\b/i, 'no scene, place or theme is written by the code');
 });
 
@@ -34,7 +34,7 @@ test('CR-2 the contracts: six rapprochements at least, four proposals, every pro
   const dev = { proposals: [1, 2, 3, 4].map(proposal), how_they_differ: 'Ils diffèrent.' };
   assert.doesNotThrow(() => validateSpec(developSpec(['capacity']), dev, 'd'));
   assert.throws(() => validateSpec(developSpec(['capacity']), { ...dev, proposals: dev.proposals.slice(0, 3) }, 'd'));
-  const ids = ['P1', 'P2', 'P3']; const ok = { scores: ids.map(scoreRow), choice: 'P2', why_this_one: 'Parce que.' };
+  const ids = ['P1', 'P2', 'P3']; const ok = { scores: ids.map((id) => scoreRow(id, id === 'P2' ? 'HIGH' : 'MEDIUM')), choice: 'P2', why_this_one: 'Parce que.' };
   assert.doesNotThrow(() => validateSpec(compareSpec(ids), ok, 'c'));
   assert.throws(() => validateSpec(compareSpec(ids), { ...ok, choice: 'P9' }, 'c'));
   const sent = []; const complete = (answers) => async (instr) => { sent.push(instr); return { text: JSON.stringify(answers[Math.min(sent.length - 1, answers.length - 1)]), model: 'test-double', request_id: null, cost_eur: 0 }; };
@@ -55,6 +55,7 @@ test('CR-3 the comparison is blind: same input, same order, ids P1..Pn, archived
   const shown = a.map((e) => shownProposal(e.id, e.source));
   for (const s of shown) assert.deepEqual(Object.keys(s), ['id', ...SHOWN], 'the same fields for a new and for an archived proposal');
   assert.doesNotMatch(JSON.stringify(shown), /from_rapprochement|product_trait|ARCHIVED|"NEW"/, 'neither the origin nor a field that betrays it is shown');
+  for (const hidden of ['name', 'headline', 'link_to_product', 'speaks_to_the_public']) assert.ok(!SHOWN.includes(hidden), `${hidden} is not shown to the comparison`);
 });
 
 test('CR-4 a GIVEN concept reaches the composition word for word; the composition no longer explores three intentions; without a concept nothing changes', async () => {

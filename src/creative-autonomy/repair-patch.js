@@ -145,7 +145,25 @@ export function applyPatches(original, patches) {
 }
 
 /** The instruction appended to the stage's own: the patch format, exact paths, one per listed field. */
-export function patchInstruction(fields, siblingsAllowed = true) {
+export function patchInstruction(fields, siblingsAllowed = true, standalone = false) {
   const list = fields.map((f) => `"${f}"`).join(', ');
-  return ` ANSWER FORMAT OF THIS REPAIR (it replaces the format above): return ONLY this JSON object, nothing else: {"patches":[{"path":"<field exactly as listed>","value":<the corrected value>}]} with EXACTLY one patch for each of these ${fields.length} field(s): ${list}.${siblingsAllowed ? ' You may also patch the text sibling (for example "reason") of a listed array item when the correction makes it untrue.' : ''}  For a listed key that must simply be REMOVED answer {"path":"<field>","delete":true}. Never return a whole answer, never add, remove, reorder or duplicate an item, never answer a field without its value. A patch missing, extra or malformed stops the run.`;
+  return ` ANSWER FORMAT OF THIS REPAIR${standalone ? '' : ' (it replaces the format above)'}: return ONLY this JSON object, nothing else: {"patches":[{"path":"<field exactly as listed>","value":<the corrected value>}]} with EXACTLY one patch for each of these ${fields.length} field(s): ${list}.${siblingsAllowed ? ' You may also patch the text sibling (for example "reason") of a listed array item when the correction makes it untrue.' : ''}  For a listed key that must simply be REMOVED answer {"path":"<field>","delete":true}. Never return a whole answer, never add, remove, reorder or duplicate an item, never answer a field without its value. A patch missing, extra or malformed stops the run.`;
+}
+
+/** "elements[0].element" -> ["elements", 0, "element"] (the field names the violations use). */
+export const pathOfField = (field) => String(field).split('.').flatMap((part) => { const m = part.match(/^([^\[\]]+)((?:\[\d+\])*)$/); if (!m) return [part]; return [m[1], ...[...m[2].matchAll(/\[(\d+)\]/g)].map((x) => Number(x[1]))]; });
+
+/** True when every listed field names a precise place of the previous answer whose container exists (a repair can then be a patch). */
+export function patchable(previous, fields) {
+  if (!previous || typeof previous !== 'object' || !fields.length) return false;
+  return fields.every((f) => { const p = pathOfField(f); const parent = getAt(previous, p.slice(0, -1)); return p.length > 0 && parent !== null && typeof parent === 'object' && (!Array.isArray(parent) || p.at(-1) < parent.length) && getAt(previous, p) !== undefined; });
+}
+
+/** The repaired answer as TEXT: the previous answer with ONLY the listed fields replaced, through validated patches. A reply that breaks the repair contract is REJECTED (applied: false), never half-applied. */
+export function mergeScoped(previous, replyText, fields) {
+  const reply = parseReply(replyText);
+  if (!reply.ok) return { applied: false, text: replyText, reject: { code: PATCH_REJECT.UNPARSEABLE } };
+  const plan = planPatches({ original: previous, reply: reply.value, required: fields.map((f) => ({ field: f, path: pathOfField(f) })), resolve: pathOfField });
+  if (!plan.ok) return { applied: false, text: replyText, reject: plan.reject };
+  return { applied: true, text: JSON.stringify(applyPatches(previous, plan.patches)), form: plan.form, patched: plan.patches.map((p) => p.field) };
 }

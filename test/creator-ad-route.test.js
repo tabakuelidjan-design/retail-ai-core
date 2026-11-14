@@ -105,7 +105,7 @@ test('ADR-7 a replay world never reserves budget for a call that cannot leave th
   const open = createTextReplay({ dir: mkdtempSync(join(tmpdir(), 'rp-')) })(port); await open({ system: 'a', user: 'b' }); assert.equal(reached, 1, 'a real world still reaches its port');
 });
 
-test('ADR-8 a repair may change only what was refused: checked on the two archived Remax answers (first answer, then the model\'s own repair that also changed framing, palette and reserve)', async () => {
+test('ADR-8 a repair may change only what was refused: checked on the two archived Remax answers (first answer, then the model\'s own repair that also changed framing, palette and reserve; the repair is now applied as a patch to the refused fields only)', async () => {
   const { runAdComposition, adViolations } = await import('../src/creative-autonomy/ad-composition.js');
   const { unrefusedChanges } = await import('../src/creative-autonomy/repair-integrity.js');
   const dir = join(ROOT, 'test', 'fixtures', 'creative-autonomy', 'ad-compose-archive');
@@ -119,13 +119,15 @@ test('ADR-8 a repair may change only what was refused: checked on the two archiv
   const moved = unrefusedChanges(a, b, refused);
   for (const f of ['product_framing', 'palette_roles[0].colour', 'choices[0].why', 'intention']) assert.ok(moved.includes(f), `the model's repair moved ${f} without being asked`);
   assert.ok(!moved.includes('headline') && !moved.includes('product_position'), 'what it kept is not reported');
-  // the delivered path: the first answer is refused, the model's repair is then REFUSED too (it changed fields that were not refused), nothing is accepted
+  // the delivered path (patch repair, 2026-11-14): the first answer is refused; the model's repair is applied ONLY to the refused fields, so what it also rewrote (framing, palette, reserve) is discarded and the first answer's fields stay
   const seq = (...texts) => { let i = 0; return async () => ({ text: texts[i++] }); };
-  await assert.rejects(() => runAdComposition({ ...args, complete: seq(first, repair) }), (e) => e.code === 'DIRECTION_AD_REFUSED' && /product_framing REPAIR_CHANGED_UNREFUSED_FIELD/.test(e.message) && e.history.length === 2);
-  // a faithful repair (FIXTURE built from the two archives: the refused fields taken from the repair, everything else from the first answer) is accepted
-  const faithful = { ...a }; for (const f of ['idea', 'atmosphere', 'light', 'setting', 'structure', 'materials', 'resolution', 'elements']) faithful[f] = b[f]; faithful.text_reserve = { ...a.text_reserve, description: b.text_reserve.description };
-  const ok = await runAdComposition({ ...args, complete: seq(first, JSON.stringify(faithful)) });
-  assert.equal(ok.history.length, 2); assert.equal(ok.value.product_framing, a.product_framing); assert.deepEqual(ok.value.palette_roles, a.palette_roles); assert.equal(ok.value.headline, a.headline);
+  const ok = await runAdComposition({ ...args, complete: seq(first, repair) });
+  assert.equal(ok.history.length, 2); assert.ok(ok.history[0].violations.length > 0 && ok.history[1].violations.length === 0);
+  for (const f of ['product_position', 'product_framing', 'headline', 'intention']) assert.deepEqual(ok.value[f], a[f], `${f} was not refused: conserved word for word`);
+  assert.deepEqual(ok.value.palette_roles, a.palette_roles, 'the palette the model changed in its repair is NOT applied'); assert.deepEqual(ok.value.choices, a.choices);
+  assert.equal(ok.value.materials, b.materials, 'a refused field takes the repaired text');
+  // a repair that follows neither the patch form nor an answer is rejected as a whole, never half applied
+  await assert.rejects(() => runAdComposition({ ...args, complete: seq(first, '{"nonsense": 1}') }), (e) => e.code === 'DIRECTION_AD_REFUSED' && e.history.length === 2 && /REPAIR_/.test(e.history[1].violations[0].rule));
 });
 
 test('ADR-9 the composition instruction states that the measured box is fixed and that the described support must agree with it', async () => {

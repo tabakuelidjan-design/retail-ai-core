@@ -8,6 +8,7 @@
 // Nothing is ever published from here: an accepted result is recorded as accepted, `published: false`.
 // Real provider calls stay refused by the hub under NDR-D02, EXCEPT in the owner-authorised LIVE_LOCAL mode (this file, `live` option): local loopback, HABB administrator only, every paid phase
 // shown and authorised BEFORE it runs, the 0,60 EUR ceiling covering the WHOLE attempt. Hosted and demo servers never pass `live`: they stay SIMULATED / DEMO.
+import { permissionsOf } from '../scene-permissions.js';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -135,7 +136,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
       }, { product_id: c.product.product_id });
       try {
         const out = await integration.call(MODULE.CREATIVE, 'produce_product_visual',
-          { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: campaignObjective(c), run_id: c.id, ...(staged ? { staged_media: staged } : {}), ...(live.route ? { campaign: { audience: c.campaign?.audience ?? null, occasion: c.campaign?.occasion ?? null, route: live.route, ...(c.resume ? { adResume: c.resume } : {}) } } : {}) },
+          { product_id: c.product.product_id, variant_id: c.variant.variant_id, expected_variant_title: c.variant.title || null, objective: campaignObjective(c), run_id: c.id, ...(staged ? { staged_media: staged } : {}), ...(live.route ? { campaign: { audience: c.campaign?.audience ?? null, occasion: c.campaign?.occasion ?? null, permissions: c.campaign?.permissions ?? [], route: live.route, ...(c.resume ? { adResume: c.resume } : {}) } } : {}) },
           { workflow_id: `creator:${c.id}`, initiated_by: { kind: 'HUMAN', id: actor.id, role: actor.role } });
         if (out.ok && out.result?.results?.length) { c.result = out.result; c.status = 'READY'; }
         else if (out.ok) {
@@ -214,7 +215,7 @@ export function createCreatorApp({ integration, catalog, mode = 'SIMULATED', act
         const objective = typeof b.objective === 'string' ? b.objective.trim().slice(0, 500) : '';
         if (!objective) return json(res, 400, { error: { code: 'OBJECTIVE_REQUIRED' } });
         const short = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
-        const campaign = { audience: short(b.audience), occasion: short(b.occasion), offer: short(b.offer), audience_unknown: b.audience_unknown === true };
+        const campaign = { audience: short(b.audience), occasion: short(b.occasion), offer: short(b.offer), audience_unknown: b.audience_unknown === true, permissions: permissionsOf({ scene_permissions: Array.isArray(b.permissions) ? b.permissions : [] }) }; // a permission is a campaign choice, from the registry only
         // AD route (explicit mode): the public is part of the campaign the merchant provides; without it Nordla would have to invent one
         if (isLive && live.route && !campaign.audience && !campaign.audience_unknown) return json(res, 400, { error: { code: 'AUDIENCE_REQUIRED', reason: 'define the public of the campaign (or state that it is not defined)' } });
         if (isLive && typeof b.upload_id === 'string' && live.route) return json(res, 422, { error: { code: 'AD_ROUTE_NEEDS_A_CATALOGUE_PRODUCT' } });

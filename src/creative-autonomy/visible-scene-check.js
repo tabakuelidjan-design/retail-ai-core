@@ -4,6 +4,7 @@
 // does not give); a title to draw (an inscription or a typeface in the reserve: the title is added later, the reserve describes a zone). Digits and units stay refused by the contract itself.
 // Lexical and conservative like every detection of Nordla: it flags, it never writes a decision. Reuses the substitute lexicon (without the bare word "product") and the cable vocabulary of the scene checks.
 import { substituteWordsIn } from '../creative-brain/substitutes.js';
+import { sceneLimitViolations, liftedWords } from './scene-permissions.js';
 
 const CABLE_WORDS = /(?<![\p{L}])(cables?|cords?|wires?|ropes?|strings?|leads?|threads?|yarns?|strands?|cordons?|c[âa]bles?|fils?)(?![\p{L}])/iu;
 const OWN = /(?<![\p{L}])(its|his|her|the product'?s|integrated|built-in|built in|attached|own|existing|photographed|visible|hanging|pendant|the cable of)(?![\p{L}])|(?<![\p{L}])the\s+(\p{L}+\s+){0,2}(cables?|c[âa]bles?)(?![\p{L}])/iu; // "the cable" (definite) is the product's one: the request has a single product and it carries its own cable
@@ -24,14 +25,18 @@ const clauses = (t) => plain(t).split(/[.;:!?,]|\s[—–-]\s|—|–/).map((s) 
 export const transmittedTexts = (c) => [['idea', c?.idea], ['setting', c?.setting], ['atmosphere', c?.atmosphere], ['materials', c?.materials], ['light', c?.light], ['structure', c?.structure], ['text_reserve.description', c?.text_reserve?.description], ['resolution', c?.resolution], ...(c?.elements ?? []).map((e, i) => [`elements[${i}].element`, e?.element])]
   .filter(([, t]) => typeof t === 'string').map(([f, t]) => [f, plain(t)]);
 
-export function visibleSceneViolations(c) {
+// strict (default false): the limits of scene-permissions.js (devices in every text, a permitted smartphone's screen, a connected cable). Only the AD route asks for it: the other routes keep the checks they always had.
+export function visibleSceneViolations(c, { permissions = [], strict = false } = {}) {
   const out = []; const add = (field, rule, message) => out.push({ field, rule, message });
+  const lifted = liftedWords(permissions); // the words a CAMPAIGN permission lets through (none by default)
   (c?.elements ?? []).forEach((e, i) => {
-    const words = substituteWordsIn(e?.element).filter((w) => w !== 'product');
+    const words = substituteWordsIn(e?.element).filter((w) => w !== 'product' && !lifted.has(w));
     if (words.length) add(`elements[${i}].element`, 'ELEMENT_SUBSTITUTES_THE_PRODUCT', `elements[${i}] holds ${words.join(', ')}: a scene element never names the product's kind or stands in for it (it may say what the product rests on or the shadow it casts)`);
   });
   // `resolution` is the model's own reasoning: it is never sent to the generator, so the scene rules (second product, cable, inscription) are not applied to it
   for (const [field, t] of transmittedTexts(c).filter(([f]) => f !== 'resolution')) {
+    // the limits apply to EVERY text that goes to the generator (the idea, the structure, the setting...), not only to the list of elements (checked above, with the substitute lexicon)
+    if (strict) for (const v of sceneLimitViolations(t, { permissions, devices: !field.startsWith('elements[') })) add(field, v.rule, `${field}: ${v.message}`);
     if (ADDED_PRODUCT.test(t)) add(field, 'ADDED_PRODUCT', `${field} adds a second product: the request has one product, the real one`);
     for (const cl of clauses(t)) {
       if (!CABLE_WORDS.test(cl) || WIRELESS.test(cl)) continue; // a wireless / cable-free promise is flagged once, below

@@ -52,7 +52,7 @@ export function verifiedFacts({ product, variantTitle = null, readAt }) {
  * The Brain brief. owner input: { product (Shopify snapshot), variantTitle?, objective, audience?, occasion?, brand, format (key of FORMATS), photo: { bytes, media_type, width_px, height_px, origin, rights_class }, merchant }
  * Returns { brief, facts }.
  */
-export function buildAutonomousBrief({ product, variantTitle = null, readAt, objective, audience = null, occasion = null, brand, format, photo, merchant = null, route = null }) {
+export function buildAutonomousBrief({ product, variantTitle = null, readAt, objective, audience = null, occasion = null, scenePermissions = [], brand, format, photo, merchant = null, route = null }) {
   const profile = resolveBrandProfile(brand);
   merchant = merchant ?? profile.merchant_display; // the ACTIVE tenant's name, never another merchant's
   if (!FORMATS[format]) throw new Error(`unknown format ${format}`);
@@ -68,6 +68,7 @@ export function buildAutonomousBrief({ product, variantTitle = null, readAt, obj
       objective,
       ...(audience ? { audience } : {}),
       ...(occasion ? { occasion } : {}),
+      ...(scenePermissions.length ? { scene_permissions: scenePermissions } : {}), // what THIS campaign allows beyond the default scene rules (scene-permissions.js)
       personalisation: facts.personalisation_offered ? 'offerte pour ce produit (fiche Shopify)' : 'NON offerte pour ce produit : aucune promesse de personnalisation',
       // who the merchant is and what it never shows or claims (its creative profile), given to the Brain from the FRAME on
       ...(brand.expression ? brandBriefFacts(brand, profile) : {}),

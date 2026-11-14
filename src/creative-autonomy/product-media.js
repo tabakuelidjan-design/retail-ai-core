@@ -388,7 +388,7 @@ export async function runAutonomousWithShopifyMedia({
     result = await run({ input: { product: staged.snapshot.product, variantTitle: staged.identity.variant_title, readAt: staged.snapshot.read_at,
       objective, brand, format, photoPath: staged.photoPath, photoMeta: staged.photoMeta, ...(staged.ownerCopy ? { ownerCopy: staged.ownerCopy } : {}),
       // the campaign the merchant defined (public, occasion) and the explicit route, when chosen: never a default, never invented
-      ...(campaign?.audience ? { audience: campaign.audience } : {}), ...(campaign?.occasion ? { occasion: campaign.occasion } : {}), ...(campaign?.route ? { route: campaign.route } : {}), ...(campaign?.adResume ? { adResume: campaign.adResume } : {}) },
+      ...(campaign?.audience ? { audience: campaign.audience } : {}), ...(campaign?.occasion ? { occasion: campaign.occasion } : {}), ...(campaign?.permissions?.length ? { scenePermissions: campaign.permissions } : {}), ...(campaign?.route ? { route: campaign.route } : {}), ...(campaign?.adResume ? { adResume: campaign.adResume } : {}) },
       ports: runPorts, engines: runEngines, workdir, produce: 'SELECTED' });
   } catch (e) { failure = e; }
   const spent = guard?.snapshot ? guard.snapshot() : null;
