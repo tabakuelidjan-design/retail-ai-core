@@ -117,7 +117,7 @@ test('PM-5 REPLAY of P1, P2, P3 (and P4) through the route: P2 and P3 are withhe
   // the same archived proposals WITHOUT the permission (another campaign): the smartphone is refused at the develop step, before anything else
   const other = harness({ DEVELOP: shortHeads });
   await assert.rejects(() => other.run([]), (e) => e.code === 'IDEAS_DEVELOP_REFUSED' && /DEVICE_IN_THE_SCENE/.test(e.message));
-  assert.deepEqual(other.calls, ['UNDERSTAND', 'DEVELOP', 'DEVELOP'], 'one repair, then a clean refusal; no comparison, no composition');
+  assert.deepEqual(other.calls, ['UNDERSTAND', 'DEVELOP', 'DEVELOP', 'DEVELOP'], 'two repairs (the second and last one at this step), then a clean refusal; no comparison, no composition');
   // every proposal describes another figure: stop before the comparison
   const none = harness({ DEVELOP: () => ({ proposals: DEV.proposals.map((p) => ({ ...p, headline: 'Un titre court', idea: p.idea.replace(/100%|« ?\d+ ?% ?»|\d+%/g, '').replace(/smartphone éteint/g, '') + ' L’écran indique « 78% ».' })), how_they_differ: 'x' }) });
   await assert.rejects(() => none.run(SMART), (e) => e.code === 'AD_ALL_PROPOSALS_WITHHELD'); assert.deepEqual(none.calls, ['UNDERSTAND', 'DEVELOP']);

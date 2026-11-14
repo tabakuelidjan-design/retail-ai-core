@@ -9,3 +9,7 @@ No raw trace, no brain-calls folder, no private data: only the answers' own text
 ## Real run cr-1ce3ccd4c444 (2026-11-14, from commit 5011946b), develop step only
 - `remax-cr-1ce3ccd4c444-develop-first-answer.json`: the four proposals of the first answer (refused: a shelf read as a device, a smartwatch and a laptop in the scene, a connected-cable false positive, a headline of eleven words).
 - `remax-cr-1ce3ccd4c444-develop-whole-answer-repair.json`: the model's repair, a WHOLE new answer (the repair was not a patch at that time); its only refusal was the headline of proposal 3 ("20 000 mAh pour toute la journée": a figure and a duration promise).
+
+## Real run cr-2f3e5240fe12 (2026-11-15, from commit 4893561f), develop step only
+- `remax-cr-2f3e5240fe12-develop-first-answer.json`: the four proposals of the first answer (refused: the generic word "appareil" in the idea of proposal 1, a figure and "toute la journée" in the title of proposal 4).
+- `remax-cr-2f3e5240fe12-develop-first-patch-repair.json`: the model's repair, a VALID PATCH reply (two patches). It removed the duration but wrote a title that still carries a figure, and kept "l'appareil" in the idea.

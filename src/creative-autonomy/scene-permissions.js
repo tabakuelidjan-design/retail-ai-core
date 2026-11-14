@@ -43,13 +43,48 @@ const clauses = (t) => String(t ?? '').replace(/[‘’ʼ]/g, "'").split(/[.;:!?
 const singular = (w) => w.toLowerCase().replace(/\s+/g, ' ').replace(/s$/, '');
 const withoutDevicePhrases = (cl) => cl.replace(DEVICE_PHRASE, ' ');
 
-/** The device words found in a text, except those a permission lets through and those that a negation excludes ("no phone", "pas de téléphone"). */
-export function deviceWordsIn(text, permissions = []) {
-  const ok = new Set([...liftedWords(permissions)].map(singular)); const found = new Set();
-  const scan = (re, cl, plain) => { for (const m of cl.matchAll(re)) { const w = singular(m[1]); if (ok.has(w)) continue; if (NEGATION.test(cl.slice(Math.max(0, m.index - 40), m.index))) continue; found.add(plain ?? w); } };
-  for (const cl of clauses(text)) { scan(DEVICE_PHRASE, cl); scan(DEVICE_RE, withoutDevicePhrases(cl)); }
-  return [...found];
+const sentencesOf = (t) => String(t ?? '').split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean); // the ORIGINAL sentences: a passage is cited exactly as written
+const plainApostrophes = (x) => x.replace(/[‘’ʼ]/g, "'"); // same length: the positions are the same in the original and in the plain text
+const GENERIC = /^(appareil|device)$/; // the singular generic words; a plural ("des appareils") is never a reference to the one smartphone
+const DEFINITE_BEFORE = /(?:^|[\s(«"“'])(?:l'|le\s+|la\s+|cet\s+|cette\s+|ce\s+|the\s+|this\s+|that\s+)$/iu;
+const PHONE_WORD = /(?<![\p{L}])(phones?|smartphones?|handsets?|telephones?|t[ée]l[ée]phones?)(?![\p{L}])/giu;
+// anything that could ALSO be what "l'appareil" refers to: the product and its parts, a cable, another device, another reference
+const OTHER_REFERENT = /(?<![\p{L}])(batter(?:y|ies)|batteries?|power\s?banks?|produit|product|bo[iî]tier|casing|c[âa]bles?|cables?|cordons?|affichage|display|chargeurs?|chargers?|remax|ordinateurs?|computers?|laptops?|montres?|watch(?:es)?|tablets?|tablettes?|casques?|headphones?|[ée]couteurs?|earbuds?|appareils?|devices?)(?![\p{L}])/iu;
+
+/** "l'appareil" / "the device" is accepted ONLY when it clearly designates the smartphone that is already named: a definite reference, the smartphone named in the same sentence or the one just before, and NOTHING between
+ *  the smartphone and the word that could also be the referent (the product, a cable, the display, another device). The mere presence of the word "smartphone" somewhere in the text is not enough. */
+function designatesThePhone(sentences, si, pos) {
+  const s = sentences[si]; const before = s.slice(0, pos);
+  if (!DEFINITE_BEFORE.test(before)) return false; // "un appareil", "un autre appareil", "another device": not a reference
+  const last = (str) => [...str.matchAll(PHONE_WORD)].at(-1);
+  let m = last(before); let between;
+  if (m) between = before.slice(m.index + m[0].length);
+  else { const prev = sentences[si - 1]; m = prev ? last(prev) : null; if (!m) return false; between = `${prev.slice(m.index + m[0].length)} ${before}`; }
+  return !OTHER_REFERENT.test(between);
 }
+
+/** The device findings of a text: [{ word, passage }] (the passage is the exact sentence), except the words a permission lets through, those a negation excludes ("no phone", "pas de téléphone")
+ *  and the generic "l'appareil" that clearly designates the permitted smartphone. */
+export function deviceFindingsIn(text, permissions = []) {
+  const ok = new Set([...liftedWords(permissions)].map(singular)); const phoneAllowed = ok.has('smartphone'); const found = new Map();
+  const original = sentencesOf(text); const sentences = original.map(plainApostrophes);
+  sentences.forEach((s, si) => {
+    for (const cl of clauses(s)) {
+      const clean = withoutDevicePhrases(cl); const off = s.indexOf(cl);
+      const add = (w) => { const exact = original[si]; if (!found.has(w)) found.set(w, { word: w, passage: exact.length > 220 ? `${exact.slice(0, 217)}...` : exact }); };
+      for (const m of cl.matchAll(DEVICE_PHRASE)) { if (!NEGATION.test(cl.slice(Math.max(0, m.index - 40), m.index))) add(singular(m[1])); }
+      for (const m of clean.matchAll(DEVICE_RE)) {
+        const w = singular(m[1]); if (ok.has(w)) continue;
+        if (NEGATION.test(clean.slice(Math.max(0, m.index - 40), m.index))) continue; // "no phone", "without any device", "pas de téléphone": the text EXCLUDES the object
+        if (phoneAllowed && GENERIC.test(m[1].toLowerCase()) && off >= 0 && designatesThePhone(sentences, si, off + cl.indexOf(m[0]))) continue;
+        add(w);
+      }
+    }
+  });
+  return [...found.values()];
+}
+/** The device words found in a text (see deviceFindingsIn). */
+export const deviceWordsIn = (text, permissions = []) => deviceFindingsIn(text, permissions).map((f) => f.word);
 
 // ---- what the permission does NOT allow, and what the cable rule forbids: checked in every text of a proposal or of a composition (opt-in: the AD route)
 const PHONE_RE = /(?<![\p{L}])(phones?|smartphones?|handsets?|telephones?|t[ée]l[ée]phones?)(?![\p{L}])/iu;
@@ -66,14 +101,14 @@ const POTENTIAL = /(?:pr[êe]t(?:e|s|es)?\s+[àa](?:\s+[êe]tre)?|ready\s+to(?:\
 /** Every limit of the scene in one place, for ONE text: a device word (unless the campaign allows it), the permitted smartphone's screen ON, a cable that is CONNECTED to something. A negation excludes ("not plugged", "sans être branché"). */
 export function sceneLimitViolations(text, { permissions = [], devices = true } = {}) {
   const out = [];
-  const dw = devices ? deviceWordsIn(text, permissions) : []; // ONE finding per text, naming every device word
-  if (dw.length) out.push({ rule: 'DEVICE_IN_THE_SCENE', message: `the text puts ${dw.join(', ')} in the scene: this campaign does not allow it (see WHAT THE COMPOSITION WILL ENFORCE)` });
+  const df = devices ? deviceFindingsIn(text, permissions) : []; // ONE finding per text, naming every device word and the exact passage
+  if (df.length) out.push({ rule: 'DEVICE_IN_THE_SCENE', passage: [...new Set(df.map((f) => f.passage))].join(' / '), message: `the text puts ${df.map((f) => f.word).join(', ')} in the scene: this campaign does not allow it (see WHAT THE COMPOSITION WILL ENFORCE)` });
   const phoneAllowed = permissions.some((id) => PERMISSIONS[id]?.lifts_words?.includes('smartphone'));
   for (let cl of clauses(text)) {
     cl = withoutDevicePhrases(cl); // "montre connectée" is a device, never a connection
     const before = (re) => { const m = cl.match(re); return m ? cl.slice(Math.max(0, m.index - 40), m.index) : ''; };
-    if (phoneAllowed && PHONE_RE.test(cl)) { const hit = SCREEN_ON.map((re) => ({ re, m: cl.match(re) })).find((x) => x.m); if (hit && !NEGATION.test(cl.slice(Math.max(0, hit.m.index - 40), hit.m.index))) out.push({ rule: 'PERMITTED_DEVICE_SCREEN_ON', message: `the text shows the smartphone with its screen on (${cl.slice(0, 80)}): this campaign allows it only with the screen OFF or out of the frame` }); }
-    if ((CABLE_ISH.test(cl) || PHONE_RE.test(cl)) && CONNECTED.test(cl) && !NEGATION.test(before(CONNECTED)) && !POTENTIAL.test(before(CONNECTED))) out.push({ rule: 'CABLE_CONNECTED', message: `the text connects something to the product's cable (${cl.slice(0, 80)}): the cable stays unplugged, in its photographed pose` });
+    if (phoneAllowed && PHONE_RE.test(cl)) { const hit = SCREEN_ON.map((re) => ({ re, m: cl.match(re) })).find((x) => x.m); if (hit && !NEGATION.test(cl.slice(Math.max(0, hit.m.index - 40), hit.m.index))) out.push({ rule: 'PERMITTED_DEVICE_SCREEN_ON', passage: cl, message: `the text shows the smartphone with its screen on (${cl.slice(0, 80)}): this campaign allows it only with the screen OFF or out of the frame` }); }
+    if ((CABLE_ISH.test(cl) || PHONE_RE.test(cl)) && CONNECTED.test(cl) && !NEGATION.test(before(CONNECTED)) && !POTENTIAL.test(before(CONNECTED))) out.push({ rule: 'CABLE_CONNECTED', passage: cl, message: `the text connects something to the product's cable (${cl.slice(0, 80)}): the cable stays unplugged, in its photographed pose` });
   }
   return out;
 }

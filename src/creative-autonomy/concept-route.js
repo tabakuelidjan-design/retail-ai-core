@@ -9,7 +9,7 @@ import { ask } from './reference-direction.js';
 import { compositionConstraints, sceneLimitViolations, unverifiedDurationIn } from './scene-permissions.js';
 import { headlineProblem } from './stage-contract.js';
 
-export const ROUTE_MAX_OUTPUT_TOKENS = Object.freeze({ understand: 2400, develop: 4800, compare: 3000 }); // develop and compare carry three and two more fields per proposal (use situation, brief fit)
+export const ROUTE_MAX_OUTPUT_TOKENS = Object.freeze({ understand: 2400, develop: 4800, develop_patch: 2400, compare: 3000 }); // develop_patch: a repair answers a few patches, not four proposals // develop and compare carry three and two more fields per proposal (use situation, brief fit)
 const free = (max) => text({ max, fit: true });
 export const BASIS = Object.freeze({ VERIFIED_FACT: 'VERIFIED_FACT', VISIBLE_ON_PHOTO: 'VISIBLE_ON_PHOTO', INTERPRETATION: 'INTERPRETATION' });
 export const LEVEL = Object.freeze({ VERY_LOW: 'VERY_LOW', LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', VERY_HIGH: 'VERY_HIGH' });
@@ -80,7 +80,7 @@ export function developInstruction({ brief, productFacts, verifiedFacts, scenePr
     ...(hints.length ? ['A previous answer was refused for these reasons: fix exactly these, keep the rest:', ...hints.map((h) => `- ${h}`)] : []),
     ...(hints.length && previous && patchFields ? ['THIS IS A CORRECTION OF A REFUSED ANSWER (user.previous_answer). Answer with patches ONLY, for the fields named in the refusals above and in the answer format at the end: you do not return the other fields, you do not change them and you do not touch the other fields of the same proposal, Nordla keeps them exactly as they are. A refused headline is rewritten in French, at most 8 words and 60 characters, no figure, no number, and no promise that the verified facts do not give (a duration, an autonomy, a number of charges); a refused text keeps its meaning.'] : []),
   ].join('\n');
-  return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts, scene_prohibitions: sceneProhibitions, understanding, ...(hints.length && previous && patchFields ? { previous_answer: previous } : {}) }), max_output_tokens: ROUTE_MAX_OUTPUT_TOKENS.develop };
+  return { system, user: JSON.stringify({ brief, product_facts: productFacts, verified_facts: verifiedFacts, scene_prohibitions: sceneProhibitions, understanding, ...(hints.length && previous && patchFields ? { previous_answer: previous } : {}) }), max_output_tokens: patchFields ? ROUTE_MAX_OUTPUT_TOKENS.develop_patch : ROUTE_MAX_OUTPUT_TOKENS.develop };
 }
 
 export function compareInstruction({ brief, productFacts, sceneProhibitions = [], proposals, photo = true, hints = [], permissions = [] }) {
@@ -125,15 +125,17 @@ export const runUnderstand = ({ complete, brief, productFacts, verifiedFacts, ph
 });
 
 /** What the proposals must already respect at the step where they are written (so a defect is repaired where it is born, not after the choice): the headline rules and the device limit, in the proposal's OWN texts. */
+export const AD_DEVELOP_REPAIRS = 2; // the first repair, and a second and LAST one, each limited to the fields still refused
+const figureIn = (t) => (String(t ?? '').match(/\d[\d\s.,]*\d|\d/) ?? [''])[0];
 export const developViolations = (v, { permissions = [], verifiedFacts = [] } = {}) => {
   const out = [];
   (v?.proposals ?? []).forEach((p, i) => {
     const hp = headlineProblem(p?.headline, { personalisation_offered: false });
-    if (hp) out.push({ field: `proposals[${i}].headline`, rule: hp, message: `the headline is refused (${hp}): at most 8 words and 60 characters, no figure, no invented claim` });
+    if (hp) out.push({ field: `proposals[${i}].headline`, rule: hp, passage: hp === 'HEADLINE_HAS_A_FIGURE' ? `${p.headline} (figure: "${figureIn(p.headline)}")` : p.headline, message: `the headline is refused (${hp}): at most 8 words and 60 characters, no figure, no invented claim` });
     const dur = unverifiedDurationIn(p?.headline, verifiedFacts);
-    if (dur) out.push({ field: `proposals[${i}].headline`, rule: 'HEADLINE_PROMISES_A_DURATION', message: `the headline promises "${dur}": no verified fact gives a duration or an autonomy` });
+    if (dur) out.push({ field: `proposals[${i}].headline`, rule: 'HEADLINE_PROMISES_A_DURATION', passage: p.headline, message: `the headline promises "${dur}": no verified fact gives a duration or an autonomy` });
     // the scene texts only: a need may speak of devices ("three devices to charge")
-    for (const f of ['idea', 'visible_cues', 'cable_role']) for (const v of sceneLimitViolations(p?.[f], { permissions })) out.push({ field: `proposals[${i}].${f}`, rule: v.rule, message: `${f}: ${v.message}` });
+    for (const f of ['idea', 'visible_cues', 'cable_role']) for (const v of sceneLimitViolations(p?.[f], { permissions })) out.push({ field: `proposals[${i}].${f}`, rule: v.rule, passage: v.passage, message: `${f}: ${v.message}` });
   });
   return out;
 };

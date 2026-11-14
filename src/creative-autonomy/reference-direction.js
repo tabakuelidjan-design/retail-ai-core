@@ -144,7 +144,10 @@ export async function ask({ complete, build, stage, spec, violationsOf, maxRepai
     } catch (e) { if (!(e instanceof BrainError)) throw e; violations = patchReject ? [{ field: 'repair', rule: patchReject.code ?? 'REPAIR_REJECTED', message: `the repair was rejected and nothing of it was applied (${patchReject.code ?? 'REJECTED'} ${JSON.stringify(patchReject.detail ?? {}).slice(0, 160)}): it must answer exactly the refused fields` }] : [{ field: e.field ?? 'answer', rule: e.code, message: e.message }]; }
     history.push({ attempt, violations, ...(repairForm ? { repair_form: repairForm } : {}) }); // 'PATCHES' = the model followed the patch format; 'WHOLE_ANSWER' = the FALLBACK (only the flagged fields were extracted)
     if (!violations.length) return { value, history };
-    refused = violations.filter((v) => v.rule !== 'REPAIR_CHANGED_UNREFUSED_FIELD').map((v) => v.field); hints = violations.map((v) => `${v.field}: ${v.message}`); previous = value; // the refused answer, for builders that correct it instead of starting again
+    // the refused fields of the NEXT repair are the ones still refused by this answer; a patch rejected as a whole (field "repair") keeps the previous answer and the same fields
+    const named = violations.filter((v) => v.field !== 'repair' && v.rule !== 'REPAIR_CHANGED_UNREFUSED_FIELD').map((v) => v.field); if (named.length || !patchReject) refused = named;
+    // a violation that carries its passage is cited with the EXACT passage and the rule
+    hints = violations.map((v) => (v.passage ? `${v.field} [${v.rule}] — passage: « ${v.passage} » — ${v.message}` : `${v.field}: ${v.message}`)); previous = value ?? previous; // the refused answer, for builders that correct it instead of starting again
   }
   throw Object.assign(new Error(`${stage}_REFUSED: ${history.at(-1).violations.map((v) => `${v.field} ${v.rule}`).join('; ')}`), { code: `${stage}_REFUSED`, history });
 }

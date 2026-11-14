@@ -4,7 +4,7 @@
 // Every artistic decision is Nordla's (the model's): the code writes no scene, no theme and no default depth, mood or support. The records it builds for the delivered pipeline carry the model's own words.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { runUnderstand, runDevelop, runCompare, blindList, shownProposal, interpretationsOnly, CRITERIA, NONE_CHOICE } from './concept-route.js';
+import { runUnderstand, runDevelop, runCompare, blindList, shownProposal, interpretationsOnly, CRITERIA, NONE_CHOICE, AD_DEVELOP_REPAIRS } from './concept-route.js';
 import { runAdComposition } from './ad-composition.js';
 import { permissionsOf, displayedFiguresOf, foreignFigures } from './scene-permissions.js';
 
@@ -94,7 +94,7 @@ export async function runAdDecisions({ complete, step = null, brief, productFact
     return { outcome: 'UNDERSTOOD', detail: { rapprochements: r.value.rapprochements.map((x) => x.domain), repairs: r.history.length - 1 }, value: r };
   });
   const d = await S(rec('AD_DEVELOP', 'develop four proposals from its own rapprochements', 'src/creative-autonomy/concept-route.js'), async () => {
-    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), photo, maxRepairs, permissions, enforce: true });
+    const r = await runDevelop({ complete, brief: adBrief, productFacts, verifiedFacts, sceneProhibitions, understanding: interpretationsOnly(u.value), photo, maxRepairs: maxRepairs > 0 ? AD_DEVELOP_REPAIRS : 0, permissions, enforce: true }); // a second and last repair at this step only
     return { outcome: 'FOUR_PROPOSALS', detail: { proposals: r.value.proposals.map((p) => ({ name: p.name, from_rapprochement: p.from_rapprochement, need: p.need, headline: p.headline })), withheld: withholdProposals(r.value.proposals, displayed).withheld }, value: r };
   });
   const { withheld, kept: entries } = withholdProposals(d.value.proposals, displayed);
