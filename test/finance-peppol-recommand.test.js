@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { createRecommandProvider, recommandConfigStatus, RECOMMAND_INVOICE_DOCTYPE_ID, RECOMMAND_API } from '../src/finance/peppol-recommand.js';
+import { createRecommandProvider, recommandConfigStatus, RECOMMAND_INVOICE_DOCTYPE_ID, RECOMMAND_CREDIT_NOTE_DOCTYPE_ID, RECOMMAND_API } from '../src/finance/peppol-recommand.js';
 import { ProviderError } from '../src/finance/peppol-provider.js';
 
 // SIMULATED transport: the fetch stub records requests and answers as the documented API would. No network, no real company.
@@ -42,12 +42,20 @@ test('invoice XML: POST /send with Basic auth, the documented doctypeId, raw XML
   assert.equal((await p.findByIdempotencyKey('msg-1')).found, true);
 });
 
-test('CREDIT NOTE: refused before any request, because its doctypeId is not confirmed (never sent with a guessed type)', async () => {
-  const f = stub(reply(200, { success: true, deliveries: [{ id: 'x' }] }));
+test('CREDIT NOTE: sent as XML with the credit-note doctypeId given by the owner (to be confirmed in the Playground)', async () => {
+  const f = stub(reply(200, { success: true, deliveries: [{ id: 'cn_dlv_1' }] }));
   const p = createRecommandProvider({ ...cfg, fetchImpl: f });
-  await assert.rejects(p.submit({ idempotencyKey: 'cn-1', payload: CREDIT, receiver: RECEIVER }), (e) => e.outcome === 'REJECTED' && e.code === 'CREDIT_NOTE_DOCTYPE_NOT_CONFIRMED');
-  assert.equal(f.calls.length, 0);
-  assert.equal((await p.findByIdempotencyKey('cn-1')).found, false, 'a definite refusal: a resend is safe');
+  const r = await p.submit({ idempotencyKey: 'cn-1', payload: CREDIT, receiver: RECEIVER });
+  assert.equal(r.providerMessageId, 'cn_dlv_1');
+  const body = JSON.parse(f.calls[0].init.body);
+  assert.equal(body.doctypeId, RECOMMAND_CREDIT_NOTE_DOCTYPE_ID);
+  assert.match(body.doctypeId, /CreditNote-2::CreditNote##/);
+});
+
+test('CREDIT NOTE refused by Recommand: the exact error is kept and a resend is safe (definite refusal)', async () => {
+  const p = createRecommandProvider({ ...cfg, fetchImpl: stub(reply(422, { success: false, errors: { doctypeId: ['unknown document type'] } })) });
+  await assert.rejects(p.submit({ idempotencyKey: 'cn-2', payload: CREDIT, receiver: RECEIVER }), (e) => e.outcome === 'REJECTED' && e.detail?.doctypeId?.[0] === 'unknown document type');
+  assert.equal((await p.findByIdempotencyKey('cn-2')).found, false);
 });
 
 test('timeout: UNKNOWN, and the anti-duplicate answer is HOLD (found: null), never a resend', async () => {
