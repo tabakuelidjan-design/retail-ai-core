@@ -14,7 +14,7 @@ import { issueTicket, ANALYTICS_SSO_AUDIENCE } from '../finance/sso-ticket.js';
 import { issueHandoff, HANDOFF_DESTINATIONS, HANDOFF_MIN_SECRET_LENGTH } from '../identity/handoff.js';
 import { validateConversation } from './field-context.js';
 import { creativeCapability } from './campaign.js';
-import { decideModuleOpen } from '../identity/module-catalog.js';
+import { decideModuleOpen, refusalFor } from '../identity/module-catalog.js';
 
 const ID = '([A-Za-z0-9_-]{1,80})';
 const MAX = 64 * 1024;
@@ -51,7 +51,8 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
   const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
   // ACTIVE module codes of THIS merchant, read on each call. No reader, or a failed read: nothing is active (default deny).
   async function activeModules() { if (typeof entitlements !== 'function') return new Set(); try { const s = await entitlements(); return s instanceof Set ? s : new Set(); } catch { return new Set(); } }
-  const refusalOf = (decision) => ({ status: 403, body: { error: decision.code, message: 'Ce module n’est pas ouvert pour votre compte ou votre rôle.' } });
+  // one refusal vocabulary for every module door (module-catalog.js): the state tells the panel and the person why
+  const refusalOf = (decision) => { const r = refusalFor(decision.code); return { status: r.status, body: { error: decision.code, state: r.state, message: r.message } }; };
   async function body(req, max = MAX) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > max) throw new CoreError('BODY_TOO_LARGE', 'requête trop grande', 413); chunks.push(c); }
@@ -95,7 +96,8 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         const conversation = 'conversation' in b ? validateConversation(b.conversation) : undefined; // opt-in; client state is rebuilt, never trusted
         // Parle à Nordla reads Finance and Analyses figures only for a person who may open that module (role) and for a merchant where it is ACTIVE (default deny)
         const active = await activeModules(); const may = (key) => decideModuleOpen({ key, role: actor?.role ?? null, activeCodes: active }).ok;
-        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance: may('finance') ? finance : null, analytics: may('analytics') ? analytics : null, procurement, conversation }));
+        const deniedStates = (...keys) => Object.fromEntries(keys.filter((k) => ((k === 'finance' ? finance : analytics)) && !may(k)).map((k) => [k, refusalFor(decideModuleOpen({ key: k, role: actor?.role ?? null, activeCodes: active }).code).state]));
+        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance: may('finance') ? finance : null, analytics: may('analytics') ? analytics : null, procurement, conversation, denied: deniedStates('finance', 'analytics') }));
         return true;
       }
       if (p === '/api/core/finance/open' && m === 'POST') { // a one-time ticket to open the Finance dashboard on its own domain with THIS session: no token typed, no secret sent
@@ -128,8 +130,8 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
       }
       if (p === '/api/core/finance/inbox' && m === 'GET') { // read-only list of the Finance supplier-invoice inbox of THIS server's merchant; owner, administrator and accountant only
         if (!finance?.inbox) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; }
-        if (!decideModuleOpen({ key: 'finance', role: actor?.role ?? null, activeCodes: await activeModules() }).ok) { json(res, 403, { error: 'FORBIDDEN', message: 'the Finance module is not open for this person or merchant' }); return true; }
-        if (!['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(String(actor?.role ?? ''))) { json(res, 403, { error: 'FORBIDDEN', message: 'the Finance inbox is for the owner, an administrator or the accountant' }); return true; }
+        const fdec = decideModuleOpen({ key: 'finance', role: actor?.role ?? null, activeCodes: await activeModules() }); if (!fdec.ok) { const r = refusalOf(fdec); json(res, r.status, r.body); return true; } // same refusal vocabulary as the module doors
+
         json(res, 200, await finance.inbox()); return true;
       }
       if (p === '/api/core/modules' && m === 'GET') { json(res, 200, await modules()); return true; }

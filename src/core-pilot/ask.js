@@ -36,7 +36,10 @@ const decisionSource = (v) => ({ kind: 'core_journal', ref: v.entry.id, case: v.
  * @param {{ text: string, caseId?: string|null }} q
  * @param {{ runtime: object|null, getCase: (id)=>Promise<object|null>, externals?: object, actor: object, now?: Date }} ctx
  */
-export async function askNordla({ text, caseId = null }, { runtime, getCase, externals = {}, actor, now = new Date(), finance = null, analytics = null, procurement = null, conversation }) {
+const REFUSED_ANSWER = Object.freeze({ finance: 'Vos données Finance ne sont pas accessibles avec votre rôle ou pour ce module. Demandez au propriétaire.', analytics: 'Vos données Analyses ne sont pas accessibles avec votre rôle ou pour ce module. Demandez au propriétaire.' });
+
+export async function askNordla({ text, caseId = null }, { runtime, getCase, externals = {}, actor, now = new Date(), finance = null, analytics = null, procurement = null, conversation, denied = {} }) {
+  // denied: { finance?: state, analytics?: state } - the module exists but this person or merchant may not read it (step 4): said as such, never as "not connected"
   const t = norm(text);
   if (!t) return { status: 'ASK', answer: 'Posez votre question par écrit.', sources: [], limits: [] };
   const limits = [];
@@ -94,13 +97,15 @@ ${out.answer}`; }
   }
   // ---- Finance (read-only reader over Finance's own engines) and Analytics (its Tool Layer); without a reader: said NOT connected
   const notConnected = (mod) => ({ status: 'MODULE_NOT_CONNECTED', module: mod, answer: NOT_CONNECTED[mod], sources: [], limits: [NOT_CONNECTED[mod]] });
-  if (/(factur|invoice)/.test(t) && /(fournisseur|supplier)/.test(t) && /(pay|regl|echean|due|doi|ouvert|reste)/.test(t) || /(echeanc|a payer|payables)/.test(t)) return finance ? payablesAnswer(await finance.payables()) : notConnected(M.FINANCE);
-  if (/(tresorerie|liquidit|solde bancaire|position de caisse|\bcash\b)/.test(t)) return finance ? treasuryAnswer(await finance.treasury()) : notConnected(M.FINANCE);
+  const unreadable = (mod, key) => ({ status: 'MODULE_REFUSED', module: mod, state: denied[key], answer: REFUSED_ANSWER[key], sources: [], limits: [REFUSED_ANSWER[key]] });
+  const notReadable = (mod, key) => (denied[key] ? unreadable(mod, key) : notConnected(mod));
+  if (/(factur|invoice)/.test(t) && /(fournisseur|supplier)/.test(t) && /(pay|regl|echean|due|doi|ouvert|reste)/.test(t) || /(echeanc|a payer|payables)/.test(t)) return finance ? payablesAnswer(await finance.payables()) : notReadable(M.FINANCE, 'finance');
+  if (/(tresorerie|liquidit|solde bancaire|position de caisse|\bcash\b)/.test(t)) return finance ? treasuryAnswer(await finance.treasury()) : notReadable(M.FINANCE, 'finance');
   if (/(depense|achats? (du|de ce|ce) mois|combien.*(achete|depense))/.test(t)) {
-    if (!finance) return notConnected(M.FINANCE);
+    if (!finance) return notReadable(M.FINANCE, 'finance');
     const today = finance.today(); return purchasesAnswer(await finance.purchases({ from: `${today.slice(0, 8)}01`, to: today }));
   }
-  if (/(vente|ventes|chiffre d.affaires|\bca\b|sales|performance)/.test(t) && !/(prix de vente|selling price)/.test(t)) return analytics ? salesAnswer(await analytics.salesEvolution()) : notConnected(M.ANALYTICS);
+  if (/(vente|ventes|chiffre d.affaires|\bca\b|sales|performance)/.test(t) && !/(prix de vente|selling price)/.test(t)) return analytics ? salesAnswer(await analytics.salesEvolution()) : notReadable(M.ANALYTICS, 'analytics');
 
   if (/(dois.?je|faut.?il|devrais.?je|peut.?on|should i).*(achet|command|buy|order)|(analys).*(dossier|produit|achat)/.test(t)) {
     if (!runtime) return notConfigured();
