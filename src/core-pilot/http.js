@@ -93,7 +93,9 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
       if (p === '/api/core/ask' && m === 'POST') {
         const b = await body(req);
         const conversation = 'conversation' in b ? validateConversation(b.conversation) : undefined; // opt-in; client state is rebuilt, never trusted
-        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance, analytics, procurement, conversation }));
+        // Parle à Nordla reads Finance and Analyses figures only for a person who may open that module (role) and for a merchant where it is ACTIVE (default deny)
+        const active = await activeModules(); const may = (key) => decideModuleOpen({ key, role: actor?.role ?? null, activeCodes: active }).ok;
+        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance: may('finance') ? finance : null, analytics: may('analytics') ? analytics : null, procurement, conversation }));
         return true;
       }
       if (p === '/api/core/finance/open' && m === 'POST') { // a one-time ticket to open the Finance dashboard on its own domain with THIS session: no token typed, no secret sent
@@ -126,6 +128,7 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
       }
       if (p === '/api/core/finance/inbox' && m === 'GET') { // read-only list of the Finance supplier-invoice inbox of THIS server's merchant; owner, administrator and accountant only
         if (!finance?.inbox) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; }
+        if (!decideModuleOpen({ key: 'finance', role: actor?.role ?? null, activeCodes: await activeModules() }).ok) { json(res, 403, { error: 'FORBIDDEN', message: 'the Finance module is not open for this person or merchant' }); return true; }
         if (!['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(String(actor?.role ?? ''))) { json(res, 403, { error: 'FORBIDDEN', message: 'the Finance inbox is for the owner, an administrator or the accountant' }); return true; }
         json(res, 200, await finance.inbox()); return true;
       }

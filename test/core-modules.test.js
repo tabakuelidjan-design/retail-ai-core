@@ -70,9 +70,14 @@ test('Nordla single entry: 7 modules with their REAL state, Finance / Analytics 
     assert.match(mods.find((m) => m.key === 'creative').detail, /Génération IA : aucun fournisseur connecté/, 'AI generation stays said as not connected');
     assert.deepEqual(mods.filter((m) => m.offline).map((m) => m.key), ['sourcing'], 'only Sourcing is said to work offline');
     // Finance and Analytics through Parle à Nordla, with sources
-    const fin = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?' } })).body;
+    // A COLLABORATOR (not OWNER / ADMIN / ACCOUNTANT) gets no Finance or Analyses figure; the owner gets them, with sources
+    const finBuyer = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?' } })).body;
+    assert.doesNotMatch(finBuyer.answer, /Yiwu Greenline/, 'no Finance figure for a collaborator');
+    const salesBuyer = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'comment évoluent mes ventes ?' } })).body;
+    assert.doesNotMatch(salesBuyer.answer, /489,25/, 'no Analyses figure for a collaborator');
+    const fin = (await w.call('POST', '/api/core/ask', { who: owner, body: { text: 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?' } })).body;
     assert.match(fin.answer, /EN RETARD de 5 j — Yiwu Greenline/); assert.equal(fin.sources[0].source, 'Finance · données de test isolées');
-    const sales = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'comment évoluent mes ventes ?' } })).body;
+    const sales = (await w.call('POST', '/api/core/ask', { who: owner, body: { text: 'comment évoluent mes ventes ?' } })).body;
     assert.match(sales.answer, /Chiffre d’affaires net HT : 489,25 €/); assert.equal(sales.sources[0].kind, 'analytics');
     // Branding: proposal, preview (not official), collaborator cannot approve, owner approves -> official verdicts
     assert.equal((await w.call('GET', '/api/core/branding', { who: buyer })).body.status, 'PROPOSED_NOT_APPROVED');
