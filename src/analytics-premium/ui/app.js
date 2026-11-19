@@ -190,11 +190,17 @@ async function refreshSyncPill() {
   } catch (e) { /* the pill simply keeps its neutral text */ }
 }
 
+// "← Accueil Nordla": hidden until /api/app-config gives the Nordla home (https only); no link when none is configured.
+async function loadNordlaHomeLink() {
+  try { const r = await fetch('/api/app-config'); if (!r.ok) return; const c = await r.json(); const el = document.querySelector('[data-nordla-home]'); if (el && c && c.homeUrl) { el.setAttribute('href', c.homeUrl); el.hidden = false; } } catch { /* no link: the dashboard works without it */ }
+}
+
 function topbar(brief, onLangChange, opts = {}) {
-  setTimeout(refreshSyncPill, 0);
+  setTimeout(refreshSyncPill, 0); setTimeout(loadNordlaHomeLink, 0);
   return h('div', { class: 'topbar' },
     h('div', { class: 'topbar-title' }, t('topbar.title')),
     h('div', { class: 'topbar-right' },
+      h('a', { class: 'back-nordla', href: '#', hidden: true, 'data-nordla-home': '', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla'),
       h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, t('topbar.syncUnknown'))),
       h('span', { class: 'sync-pill' }, h('span', { class: 'sync-dot' }), t('topbar.reportGenerated', brief ? fmtAgo(brief.generatedAt) : t('common.dash'))),
       // Explorer / Produits / Clients get the real period selector; Brief and Ce qui a changé stay on the report's fixed 30 days and say so.

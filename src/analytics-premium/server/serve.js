@@ -25,6 +25,9 @@ const REPORTS_DIR = new URL('../../../reports/', import.meta.url);
  * Starts Analytics for ONE tenant. Everything external is injectable (tests).
  * @returns {Promise<{ server: http.Server, tenant: object, refresher: object|null }>}
  */
+/** NORDLA_HOME_URL: the https origin of the Nordla home (no path, no credentials), or null: no link is shown. Same rule as the Finance dashboard. */
+export function nordlaHomeOf(env = process.env) { try { const u = new URL(String(env.NORDLA_HOME_URL ?? '').trim()); return u.protocol === 'https:' && !u.username && !u.password && (u.pathname === '/' || u.pathname === '') ? u.origin : null; } catch { return null; } }
+
 export async function startAnalyticsServer({ env = process.env, supabase: injectedSupabase, reportsDir = REPORTS_DIR, log = console.log, runReport = null, createClient = null } = {}) {
   const hosting = resolveHosting(env); // fails fast, before anything is served
   let guard; // built after the tenant is known (the single-sign-on ticket is bound to this merchant)
@@ -47,7 +50,8 @@ export async function startAnalyticsServer({ env = process.env, supabase: inject
   const { status: providerStatus, provider } = loadAssistantProvider(env);
   const ask = createAssistant({ reportsDir, provider, providerStatus });
   let refresher = null;
-  const handler = createAnalyticsPremiumApp({ reportsDir, guard, syncStatus, reportStatus: () => ({ ...reportRefreshState }), ask, onDatasetMissing: () => { if (refresher) refresher.tick(); } });
+  const handler = createAnalyticsPremiumApp({ reportsDir, guard, syncStatus, reportStatus: () => ({ ...reportRefreshState }), ask, onDatasetMissing: () => { if (refresher) refresher.tick(); }, homeUrl: nordlaHomeOf(env) });
+
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(hosting.port, hosting.host, resolve));
   if (hosting.hosted) log(`Analytics Premium (hosted): listening on ${hosting.host}:${hosting.port}, serving ${hosting.allowedHosts.join(', ')} only, access token required.`);

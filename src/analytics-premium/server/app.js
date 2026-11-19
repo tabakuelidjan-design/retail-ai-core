@@ -36,7 +36,8 @@ const STATIC = {
   '/lang-en.js': ['lang-en.js', 'text/javascript; charset=utf-8'],
 };
 
-export function createAnalyticsPremiumApp({ reportsDir, guard, syncStatus, reportStatus, ask, now = () => new Date(), onDatasetMissing = null }) {
+export function createAnalyticsPremiumApp({ reportsDir, guard, syncStatus, reportStatus, ask, now = () => new Date(), onDatasetMissing = null, homeUrl = null }) {
+  // "← Accueil Nordla": the Nordla home origin (https, from NORDLA_HOME_URL) or null. Public configuration only: no secret, no merchant data.
   /** Explorer / Produits / Clients accept ?period=<preset>|custom&from=&to=. With no period parameter the fixed-30-day report is served as before. */
   async function periodGiven(url) {
     const period = url.searchParams.get('period'); const from = url.searchParams.get('from'); const to = url.searchParams.get('to');
@@ -78,6 +79,7 @@ export function createAnalyticsPremiumApp({ reportsDir, guard, syncStatus, repor
         const r = await ask({ question: body?.question, lang: ['fr', 'nl', 'en'].includes(body?.lang) ? body.lang : 'fr', selected: sel, history: Array.isArray(body?.history) ? body.history.slice(-6).map((h) => ({ role: h?.role, text: typeof h?.text === 'string' ? h.text.slice(0, 300) : '' })) : [] });
         return json(r.status, r.body);
       }
+      if (req.method === 'GET' && url.pathname === '/api/app-config') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ homeUrl })); return; }
       if (req.method === 'GET' && url.pathname === '/api/sync-status') {
         // Two separate facts, never mixed: the last Shopify -> Supabase SYNCHRONISATION, and the last REPORT generation from the synced data.
         let sync = { available: false, reason: 'NOT_CONFIGURED' };
