@@ -45,7 +45,8 @@ export function createBrandingService({ merchantId, proposal, file, now = () => 
     const a = await state();
     return {
       status: a ? 'APPROVED' : 'PROPOSED_NOT_APPROVED', approvedAt: a?.approvedAt ?? null, approvedBy: a?.approvedBy ?? null,
-      positioning: proposal.decisions.positioning, voice: proposal.decisions.voice, exclusions: proposal.decisions.exclusions,
+      positioning: proposal.decisions.positioning, valueProposition: proposal.decisions.value_proposition ?? null, personality: proposal.decisions.personality ?? [], voiceTraits: proposal.decisions.voice?.traits ?? [],
+      voice: proposal.decisions.voice, exclusions: proposal.decisions.exclusions,
       rules: proposal.hard_rules.map((r) => ({ id: r.id, forbidden: r.value, severity: r.severity, why: r.why })),
       questions: proposal.questions_for_owner, evidence: proposal.evidence.map((e) => e.source),
     };
