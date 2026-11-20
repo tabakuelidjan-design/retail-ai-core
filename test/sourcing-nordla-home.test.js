@@ -89,5 +89,14 @@ test('redesign: the visible label is Sourcing, never China Sourcing; no unbuilt 
   assert.ok(html.includes('>Sourcing<') || html.includes('>Sourcing</h3>'), 'Sourcing shown');
   for (const name of ['Ventes &amp; CRM', 'Ventes & CRM', 'Publications', 'Agents &amp; Automatisations', 'Conformité']) assert.ok(!html.includes(name), name);
   assert.ok(html.includes('class="nx-home-side"'), 'common menu present');
-  assert.ok(html.includes('--mc:'), 'one colour per module');
+  for (const c of Object.values(MODULE_COLOURS)) assert.ok(html.includes('background:' + c), 'colour ' + c);
+});
+
+test('no duplicate module list: the content has no module cards and no grid, only Core content', () => {
+  const html = nordlaHomeHtml({ modules: SERVER, online: true });
+  assert.ok(!html.includes('Mes modules'));
+  assert.ok(!html.includes('nx-home-grid'));
+  assert.ok(!html.includes('data-module='));
+  assert.ok(html.includes('Ce que Core offre'));
+  assert.ok(html.includes('Analyses') && !html.includes('>Analytics<'));
 });

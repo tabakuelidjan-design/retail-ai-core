@@ -10,7 +10,7 @@ export const MODULE_COLOURS = Object.freeze({
 });
 
 const SAFE_HTTPS = /^https:\/\/[^\s"'<>]+$/;
-const SHORT = { sourcing: 'Sourcing', procurement: 'Stock / Achats' };
+const SHORT = { sourcing: 'Sourcing', analytics: 'Analyses', procurement: 'Stock / Achats' };
 
 /** The module entries, in the server's order, each with its single action when the server confirms one. Pure: no DOM, no network. */
 export function homeCards(modules, { online = true } = {}) {
@@ -66,19 +66,6 @@ function offerHtml(o, online) {
   return `<li class="nx-home-offer-row"><div><b>${esc(o.title)}</b> ${badge}<p>${esc(o.text)}</p></div><button type="button" class="nx-home-btn" data-act="nx-open-panel"${online ? '' : ' disabled'}>${esc(o.label)}</button></li>`;
 }
 
-function cardHtml(c) {
-  const a = c.action;
-  const act = !a ? '' : a.type === 'local' ? `<button type="button" class="nx-home-btn" data-act="sl-nav" data-key="home">${esc(a.label)}</button>`
-    : a.type === 'nx' && a.href ? `<a class="nx-home-btn" href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${esc(a.label)}</a>`
-    : a.type === 'nx' ? `<button type="button" class="nx-home-btn" data-act="${esc(a.act)}">${esc(a.label)}</button>`
-    : `<a class="nx-home-btn" href="${esc(a.href)}">${esc(a.label)}</a>`;
-  return `<article class="nx-home-card" id="nx-m-${esc(c.key)}" data-module="${esc(c.key)}" style="--mc:${esc(c.colour)}">
-    <div class="nx-home-card-head"><span class="nx-home-icon" aria-hidden="true">${esc(c.label.charAt(0))}</span><div><h3>${esc(c.label)}</h3><span class="nx-home-badge ${tone(c.state)}">${esc(c.state)}</span></div></div>
-    ${c.detail ? `<p class="nx-home-detail">${esc(c.detail)}</p>` : ''}
-    ${act ? `<div class="nx-home-card-foot">${act}</div>` : ''}
-  </article>`;
-}
-
 /** The Core home. `modules` is null while loading. */
 export function nordlaHomeHtml({ modules, online = true, error = '', connections = false } = {}) {
   const loading = online && modules === null && !error; // a failed load shows its error, never an endless "Chargement"
@@ -94,12 +81,11 @@ export function nordlaHomeHtml({ modules, online = true, error = '', connections
   if (connections) rows.push('<li class="nx-home-offer-row"><div><b>Connexions</b><p>Services externes (boutique, réseaux, banque). Lecture seule : Nordla ne publie, ne modifie et ne paie rien depuis ces connexions.</p></div><a class="nx-home-btn" href="/settings/connections">Ouvrir</a></li>');
   return `<section class="nx-home" aria-label="Nordla Core">
     <header class="nx-home-top"><button type="button" class="nx-home-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button><b>Nordla Core</b>${status}</header>
-    <aside class="nx-home-side" aria-label="Menu Nordla"><div class="nx-home-brand"><b>Nordla</b></div><ul><li class="nx-home-current">Tableau de bord</li>${cards.map((c) => `<li>${navHtml(c)}</li>`).join('')}</ul></aside>
+    <aside class="nx-home-side" aria-label="Menu Nordla"><div class="nx-home-brand"><b>Nordla</b></div><ul><li class="nx-home-current">Tableau de bord</li>${[...cards.filter((c) => c.key !== 'sourcing'), ...cards.filter((c) => c.key === 'sourcing')].map((c) => `<li>${navHtml(c)}</li>`).join('')}</ul></aside>
     <div class="nx-home-main">
       <header class="nx-home-head"><div><h1>Nordla Core</h1><p>Votre entreprise, un accueil commun pour chaque module.</p></div>${status}</header>
       ${note}${err}
-      <div class="nx-home-cols">
-        <section class="nx-home-modules"><h2 class="nx-home-title">Mes modules</h2><div class="nx-home-grid">${cards.map(cardHtml).join('')}</div></section>
+      <div class="nx-home-cols nx-home-cols-one">
         <section class="nx-home-offer-col"><h2 class="nx-home-title">Ce que Core offre</h2><ul class="nx-home-offers">${rows.join('')}</ul></section>
       </div>
     </div>

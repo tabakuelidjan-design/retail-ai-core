@@ -55,7 +55,7 @@
   .nx-home-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #efe6d8; color: #8b5e34; font-size: 20px; cursor: pointer; }
   .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; }
   .nx-home.nx-menu-open .nx-home-side { display: block; }
-  .nx-home-main { padding: 16px 14px 28px; }
+  .nx-home-main { padding: 16px 14px 110px; }
   .nx-home-head { display: none; }
   .nx-home-cols { grid-template-columns: 1fr; gap: 20px; margin-top: 16px; }
   .nx-home-grid { grid-template-columns: 1fr; gap: 10px; }
@@ -64,3 +64,6 @@
   .nx-home-offer-row { flex-direction: column; align-items: stretch; }
   .nx-home-offer-row .nx-home-btn { width: 100%; }
 }
+
+/* Single column: Core content only (the modules live in the left menu). */
+.nx-home-cols-one { grid-template-columns: minmax(0, 760px); }
