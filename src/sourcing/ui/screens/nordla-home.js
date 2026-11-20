@@ -72,7 +72,7 @@ export function salesModel(sales) {
   const orders = val(sales.values, 'order_count');
   const delta = (key) => { const r = (sales.comparison?.rows ?? []).find((x) => x?.key === key); return typeof r?.delta_pct === 'number' ? r.delta_pct : null; };
   const weekly = (sales.weekly ?? []).slice(-7).map((w) => ({
-    label: dayLabel(w.week_start), net: typeof w.net_sales_ex_tax === 'number' ? w.net_sales_ex_tax : null,
+    label: isoWeekLabel(w.week_start), net: typeof w.net_sales_ex_tax === 'number' ? w.net_sales_ex_tax : null,
     orders: typeof w.order_count === 'number' ? w.order_count : null,
     basket: typeof w.net_sales_ex_tax === 'number' && w.order_count > 0 ? w.net_sales_ex_tax / w.order_count : null,
   }));
@@ -101,7 +101,7 @@ export function connectionRows(overview) {
 const DECIDED = { APPROVED: 'Validée', APPROVED_ALTERNATIVE: 'Validée (alternative)', REJECTED: 'Refusée', DEFERRED: 'Reportée' };
 const dateFr = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
 const dayLabel = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? String(iso ?? '') : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
-const money = (v, cur = 'EUR') => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur }).format(v);
+const money = (v, cur = 'EUR', digits = 2) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
 const pct = (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1).replace('.', ',')} %`;
 const bars = (values) => { const max = Math.max(...values.map((v) => (v ?? 0)), 0); return values.map((v) => (max > 0 && v != null ? Math.max(4, Math.round((v / max) * 100)) : 0)); };
 const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -114,12 +114,28 @@ const PILLARS = [
   { key: 'bottom', name: 'Règles', sub: 'et validations', icon: '<path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>' },
 ];
 
-/** A commercial indicator card. `spark` = bar heights (0-100) from the real weekly series, drawn only when it exists. */
-function kpiCard({ title, value, delta, spark, caption, demo }) {
+/** A commercial indicator card. `spark` = values (0-100) from the real weekly series, drawn only when it exists; `line` draws a line (Ventes), otherwise bars. */
+function kpiCard({ title, value, delta, spark, colour = '#C9A24A', line = false, caption, demo }) {
   const v = value == null ? `<b class="nx-h-kpi-v na">Indisponible</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`;
-  const d = typeof delta === 'number' ? `<span class="nx-h-delta ${delta < 0 ? 'down' : 'up'}">${esc(pct(delta))}</span>` : '';
-  const s = spark ? `<div class="nx-h-spark" aria-hidden="true">${spark.map((h) => `<span style="height:${h}%"></span>`).join('')}</div>` : '';
+  const d = typeof delta === 'number' ? `<span class="nx-h-delta ${delta < 0 ? 'down' : 'up'}">${delta < 0 ? '↘' : '↗'} ${esc(pct(delta))}</span>` : '';
+  const s = !spark ? '' : line ? sparkLine(spark, colour) : `<div class="nx-h-spark" aria-hidden="true">${spark.map((h) => `<span style="height:${h}%;background:${colour}"></span>`).join('')}</div>`;
   return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header>${v}${d}${s}<small>${esc(caption)}</small></article>`;
+}
+
+/** A line through the values (0-100 heights), drawn in the card's colour. Pure SVG, no data invented. */
+function sparkLine(values, colour) {
+  const n = values.length; const lo = Math.min(...values), hi = Math.max(...values);
+  const pts = values.map((h, i) => `${n > 1 ? ((i * 120) / (n - 1)).toFixed(1) : 60},${(43 - ((h - lo) / (hi - lo || 1)) * 37).toFixed(1)}`).join(' ');
+  return `<svg class="nx-h-line" viewBox="0 0 120 46" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
+}
+
+/** ISO week label of a Monday (S40 for the week of 28 September 2026). */
+function isoWeekLabel(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return String(iso ?? '');
+  const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day + 3);
+  const first = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  return `S${1 + Math.round(((d - first) / 86400000 - 3 + ((first.getUTCDay() + 6) % 7)) / 7)}`;
 }
 
 /** The mobile and PC ring: the four pillars around Nordla. Same content in both layouts. */
@@ -159,7 +175,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
   const cards = homeCards(Array.isArray(shown) ? shown : [], { online: online && !demo });
   const sum = coreSummary(dec);
   const sm = salesModel(sh);
-  const status = demo ? 'Démonstration' : online ? 'Connecté au serveur' : 'Hors connexion';
+  const status = demo ? 'Système opérationnel' : online ? 'Connecté au serveur' : 'Hors connexion';
   const statusClass = demo || online ? 'ok' : 'off';
   const note = !online && !demo ? '<p class="nx-h-note warn">Hors connexion : seul Sourcing fonctionne. Les autres fonctions reprendront avec la connexion au serveur.</p>' : loading ? '<p class="nx-h-note">Chargement…</p>' : '';
   const salesNote = !demo && sh?.status === 'UNAVAILABLE' ? '<p class="nx-h-note warn">' + esc(NO_DATA) + ' : Analytics ne répond pas pour le moment. Les autres fonctions restent disponibles.</p>' : '';
@@ -171,13 +187,13 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
 
   // ---- commercial indicators (left on PC, top on phone)
   const ventes = sm.available
-    ? kpiCard({ title: 'Ventes', value: money(sm.net, sm.currency), delta: sm.deltas.net, spark: bars(sm.weekly.map((w) => w.net)), caption: caption(`Ventes nettes HT, 30 derniers jours · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Ventes', value: money(sm.net, sm.currency, 0), delta: sm.deltas.net, spark: bars(sm.weekly.map((w) => w.net)), line: true, colour: '#E8891C', caption: caption(`Ventes nettes HT, 30 derniers jours · ${sm.source}`), demo })
     : kpiCard({ title: 'Ventes', value: null, caption: waitOr(false), demo });
   const commandes = sm.available
-    ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: bars(sm.weekly.map((w) => w.orders)), caption: caption(`30 derniers jours · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: bars(sm.weekly.map((w) => w.orders)), colour: '#3FA58A', caption: caption(`30 derniers jours · ${sm.source}`), demo })
     : kpiCard({ title: 'Commandes', value: null, caption: waitOr(false), demo });
   const panier = sm.available && sm.basket != null
-    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), colour: '#8FA7C6', caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
     : kpiCard({ title: 'Panier moyen', value: null, caption: waitOr(false), demo });
 
   // ---- charts: evolution (weekly bars) and split by channel (donut)
@@ -186,10 +202,13 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
     ? `<div class="nx-h-chart" role="img" aria-label="Ventes par semaine">${bars(sm.weekly.map((w) => w.net)).map((h, i) => `<div class="nx-h-cbar"><span style="height:${h}%" title="${esc(money(sm.weekly[i].net, sm.currency))}"></span><small>${esc(sm.weekly[i].label)}</small></div>`).join('')}</div>`
     : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
   const split = sm.available && sm.channels.length
-    ? `<div class="nx-h-split"><div class="nx-h-donut" style="background:conic-gradient(${sm.channels.reduce((acc, c) => { const from = acc.at; const to = from + c.share * 100; acc.parts.push(`${c.colour} ${from.toFixed(2)}% ${to.toFixed(2)}%`); acc.at = to; return acc; }, { at: 0, parts: [] }).parts.join(', ')})" role="img" aria-label="Répartition des ventes par canal"><span>${esc(money(sm.net, sm.currency))}</span></div>
-        <ul class="nx-h-legend">${sm.channels.map((c) => `<li><i style="background:${c.colour}"></i><span>${esc(c.label)}</span><b>${Math.round(c.share * 100)} %</b></li>`).join('')}</ul></div>`
+    ? `<div class="nx-h-split"><div class="nx-h-donut" style="background:conic-gradient(${sm.channels.reduce((acc, c) => { const from = acc.at; const to = from + c.share * 100; acc.parts.push(`${c.colour} ${from.toFixed(2)}% ${to.toFixed(2)}%`); acc.at = to; return acc; }, { at: 0, parts: [] }).parts.join(', ')})" role="img" aria-label="Répartition des ventes par canal"><span>${esc(money(sm.net, sm.currency, 0))}</span></div>
+        <ul class="nx-h-legend">${sm.channels.map((c) => `<li><i style="background:${c.colour}"></i><span>${esc(c.label)}</span>${demo ? DEMO_TAG : ''}<b>${Math.round(c.share * 100)} %</b></li>`).join('')}<li class="nx-h-total"><i></i><span>Total</span>${demo ? DEMO_TAG : ''}<b>100 %</b></li></ul></div>`
     : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
-  const evoCard = `<article class="nx-h-panel nx-h-chart-card"><header class="nx-h-ph"><h2>Évolution des ventes</h2>${demo ? DEMO_TAG : ''}</header>${evo}<small>${esc(caption('Ventes nettes HT par semaine, rapport Analyses'))}</small></article>`;
+  const evoHead = sm.available
+    ? `<b class="nx-h-kpi-v nx-h-evo-v">${esc(money(sm.net, sm.currency, 0))}</b>${typeof sm.deltas.net === 'number' ? `<span class="nx-h-delta ${sm.deltas.net < 0 ? 'down' : 'up'}">${sm.deltas.net < 0 ? '↘' : '↗'} ${esc(pct(sm.deltas.net))}</span>` : ''}`
+    : '';
+  const evoCard = `<article class="nx-h-panel nx-h-chart-card"><header class="nx-h-ph"><h2>Évolution des ventes</h2>${demo ? DEMO_TAG : ''}</header>${evoHead}${evo}<small>${esc(caption('Ventes nettes HT par semaine, rapport Analyses'))}</small></article>`;
   const splitCard = `<article class="nx-h-panel nx-h-chart-card"><header class="nx-h-ph"><h2>Répartition des ventes</h2>${demo ? DEMO_TAG : ''}</header>${split}<small>${esc(caption('Canaux tels qu’enregistrés dans votre boutique'))}</small></article>`;
 
   // ---- four Core functions (bottom)
@@ -198,17 +217,25 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
     : `<ul class="nx-h-list">${sum.pending.slice(0, 3).map((d) => `<li><span>${esc(d.subject?.title ?? 'Décision d’achat')}</span></li>`).join('')}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les validations</button>`;
   const connBody = conn === null ? '<p class="nx-h-quiet-line">Chargement…</p>'
     : conn === 'UNAVAILABLE' ? `<p class="nx-h-quiet-line">${esc(NO_DATA)} : l’état des connexions ne répond pas.</p>`
-    : `<ul class="nx-h-conn">${conn.map((c) => `<li><span class="nx-h-cdot${c.connected ? ' ok' : ''}" aria-hidden="true"></span><b>${esc(c.label)}</b><em>${esc(c.statusLabel)}</em></li>`).join('')}</ul>${linkConnections && !demo ? '<a class="nx-h-link" href="/settings/connections">Voir les connexions</a>' : ''}`;
+    : `<ul class="nx-h-conn">${conn.map((c) => `<li><span class="nx-h-cdot${c.connected ? ' ok' : ''}" aria-hidden="true"></span><b>${esc(c.label)}</b><em class="nx-h-pill${c.connected ? ' ok' : ''}">${esc(c.statusLabel)}</em></li>`).join('')}</ul>${linkConnections && !demo ? '<a class="nx-h-link" href="/settings/connections">Voir les connexions</a>' : ''}`;
   const act = sum.available && sum.recent.length
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
     : `<li class="nx-h-empty">${sum.available ? 'Les dernières actions enregistrées apparaîtront ici.' : 'Le journal des décisions est indisponible.'}</li>`;
+  const CHECK = '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>';
+  const CHAT = '<path d="M4 5h16v11H9l-5 4z"/>';
+  const LINK = '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>';
+  const TIMELINE = '<circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M12 8.5v7"/>';
+  const CHEV = '<path d="M9 6l6 6-6 6"/>';
+  const SEARCH = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>';
+  const ARROW = '<path d="M5 12h14M13 6l6 6-6 6"/>';
+  const fnHead = (title, paths, extra = '') => `<header class="nx-h-ph"><span class="nx-h-fn-ico">${icon(paths, 18)}</span><h2>${esc(title)}</h2>${extra}<span class="nx-h-chev" aria-hidden="true">${icon(CHEV, 16)}</span></header>`;
   const bottom = `<section class="nx-h-bottom" aria-label="Fonctions Core">
-      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>À traiter pour vous</h2>${demo ? DEMO_TAG : ''}</header>${todo}</article>
-      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>Parle à Nordla</h2><span class="nx-h-readonly">Lecture seule</span></header>
-        <div class="nx-h-ask"><input id="nx-home-q" maxlength="1000" placeholder="Posez une question sur vos données…" aria-label="Votre question"><button type="button" class="nx-h-btn" data-act="nx-home-ask">Demander</button></div>
+      <article class="nx-h-panel nx-h-fn">${fnHead('À traiter pour vous', CHECK, demo ? DEMO_TAG : '')}${todo}</article>
+      <article class="nx-h-panel nx-h-fn">${fnHead('Parle à Nordla', CHAT, '<span class="nx-h-readonly">Lecture seule</span>')}
+        <div class="nx-h-ask"><span class="nx-h-ask-ico">${icon(SEARCH, 15)}</span><input id="nx-home-q" maxlength="1000" placeholder="Posez une question sur vos données…" aria-label="Votre question"><button type="button" class="nx-h-ask-go" data-act="nx-home-ask" aria-label="Demander">${icon(ARROW, 16)}</button></div>
         <small>Nordla répond sur vos données, sans exécuter aucune action.</small></article>
-      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>Connexions</h2>${demo ? DEMO_TAG : ''}</header>${connBody}</article>
-      <article class="nx-h-panel nx-h-fn nx-h-activity"><header class="nx-h-ph"><h2>Activité récente</h2></header><ul class="nx-h-acts">${act}</ul></article>
+      <article class="nx-h-panel nx-h-fn">${fnHead('Connexions', LINK, demo ? DEMO_TAG : '')}${connBody}</article>
+      <article class="nx-h-panel nx-h-fn nx-h-activity">${fnHead('Activité récente', TIMELINE)}<ul class="nx-h-acts">${act}</ul></article>
     </section>`;
 
   // ---- ring (PC SVG + phone grid, the same four elements)

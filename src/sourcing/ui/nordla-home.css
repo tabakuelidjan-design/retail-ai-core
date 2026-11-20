@@ -177,3 +177,66 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nx-h-hero h1 { font-size: 38px; }
 }
+
+/* ---- round 2: per-card colours of the reference, function headers with icons, pills, two columns for the four functions on phone */
+.nx-h-line { display: block; width: 100%; height: 46px; margin-top: 8px; overflow: visible; }
+.nx-h-fn-ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; background: #EEF2F7; color: var(--nx-gold); display: inline-flex; align-items: center; justify-content: center; }
+.nx-h-fn .nx-h-ph { justify-content: flex-start; }
+.nx-h-fn .nx-h-ph h2 { flex: 1; min-width: 0; }
+.nx-h-chev { display: inline-flex; color: #9CA3AF; }
+.nx-h-pill { font-style: normal; font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #EEF2F7; color: #4B5563; white-space: nowrap; }
+.nx-h-pill.ok { background: #E6F6EE; color: #15803D; }
+.nx-h-conn li em.nx-h-pill { font-size: 11px; color: #4B5563; }
+.nx-h-conn li em.nx-h-pill.ok { color: #15803D; }
+.nx-h-ask { position: relative; display: block; margin-top: 10px; }
+.nx-h-ask input { width: 100%; padding: 0 36px 0 34px; }
+.nx-h-ask-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #9CA3AF; display: inline-flex; }
+.nx-h-ask-go { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; color: #4B5563; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+
+@media (max-width: 899px) {
+  .nx-h-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .nx-h-ccol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .nx-h-chart { height: 120px; gap: 5px; }
+  .nx-h-cbar small { font-size: 9px; }
+  .nx-h-chart-card { padding: 12px; }
+  .nx-h-split { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
+  .nx-h-donut { width: 110px; height: 110px; }
+  .nx-h-donut span { font-size: 11px; }
+  .nx-h-legend li { font-size: 11px; grid-template-columns: 10px minmax(0, 1fr) auto; }
+  .nx-h-fn { padding: 12px; min-height: 0; }
+  .nx-h-fn .nx-h-ph h2 { font-size: 13px; }
+  .nx-h-fn-ico { width: 26px; height: 26px; }
+  .nx-h-list li, .nx-h-conn li, .nx-h-acts li { font-size: 12px; }
+  .nx-h-conn li { grid-template-columns: 8px minmax(0, 1fr); }
+  .nx-h-conn li em.nx-h-pill { grid-column: 2; justify-self: start; margin-top: 2px; }
+  .nx-h-ask input { font-size: 12px; }
+}
+@media (max-width: 339px) {
+  .nx-h-bottom { grid-template-columns: minmax(0, 1fr); }
+  .nx-h-ccol { grid-template-columns: minmax(0, 1fr); }
+}
+
+.nx-h-evo-v { display: inline-block; margin: 2px 8px 0 0; font-size: 26px; }
+.nx-h-legend li.nx-h-total { border-top: 1px solid #E6E9EF; padding-top: 6px; margin-top: 2px; font-weight: 700; grid-template-columns: 10px minmax(0, 1fr) auto auto; }
+.nx-h-legend li.nx-h-total i { background: transparent; }
+.nx-h-legend li .nx-h-demo-tag { font-size: 10px; padding: 1px 6px; }
+
+/* ---- round 3: phone fixes for the functions and the split legend (no colour or chart change) */
+@media (max-width: 899px) {
+  .nx-h-legend li { grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 6px; }
+  .nx-h-legend li > span { min-width: 0; overflow-wrap: anywhere; }
+  .nx-h-legend b { white-space: nowrap; }
+  .nx-h-legend .nx-h-demo-tag { font-size: 9px; padding: 1px 5px; }
+  .nx-h-legend li.nx-h-total { grid-template-columns: 10px minmax(0, 1fr) auto auto; }
+  .nx-h-fn .nx-h-ph { flex-wrap: wrap; row-gap: 4px; align-items: flex-start; }
+  .nx-h-fn .nx-h-ph h2 { flex: 1 1 60px; font-size: 13px; line-height: 1.2; }
+  .nx-h-fn .nx-h-ph .nx-h-demo-tag, .nx-h-fn .nx-h-ph .nx-h-readonly { font-size: 9px; padding: 1px 6px; }
+  .nx-h-fn .nx-h-ph .nx-h-chev { display: none; }
+  .nx-h-fn .nx-h-ph .nx-h-fn-ico { margin-top: 1px; }
+  .nx-h-conn li em.nx-h-pill { font-size: 10px; }
+}
+@media (max-width: 899px) {
+  .nx-h-legend li { grid-template-columns: 10px minmax(0, 1fr) auto; }
+  .nx-h-legend .nx-h-demo-tag { display: none; }
+  .nx-h-legend li.nx-h-total { grid-template-columns: 10px minmax(0, 1fr) auto; }
+}

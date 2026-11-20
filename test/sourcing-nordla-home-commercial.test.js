@@ -64,7 +64,7 @@ test('production, loading: sales not answered yet say Chargement, never a zero',
 
 test('production, live sales: the figures shown are the server\'s, formatted in euros, with the source named', () => {
   const html = nordlaHomeHtml({ modules: SERVER, decisions: [], sales: LIVE_SALES, connections: null });
-  assert.ok(/1\s000,00\s€/.test(html), 'ventes');
+  assert.ok(/1\s000\s€/.test(html), 'ventes');
   assert.ok(/250,00\s€/.test(html), 'panier moyen = 1000 / 4');
   assert.ok(html.includes('>4<'), 'commandes');
   assert.ok(html.includes('Analytics · test'));
