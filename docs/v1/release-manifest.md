@@ -46,6 +46,25 @@ Conclusion : seul Sourcing est conforme au manifeste. Finance, Analyses et Growt
 - **Non réalisé** : connexion Core, états des modules avec compte, accès et retour Finance / Analyses / Sourcing / Growth, rôles, suspension, politique MFA, Brand / Marketing / Creator en session.
 - Aucune écriture, aucune migration, aucune modification de variable.
 
+### Contrôle visuel connecté (2026-11-20, compte propriétaire de recette, lecture seule)
+
+Méthode : connexion par `POST /api/auth/login` depuis un script local (mot de passe lu dans `~/.nordla-recette/staging-accounts.env`, jamais affiché), cookies injectés dans Microsoft Edge (Playwright), ouvertures par les routes `/api/core/{finance,analytics,growth}/open`. Aucune écriture métier : seules les sessions et tickets d'ouverture ont été créés, comme le parcours normal. Captures dans `scratchpad/visual/` (desktop 1366 px, mobile 375 px).
+
+| Parcours | Ordinateur | 375 px | Constat |
+|---|---|---|---|
+| Core (Sourcing, page d'accueil) | rendu, pas de défilement horizontal | rendu, pas de défilement horizontal | **Le tableau des modules n'est pas visible sur cette page** : l'accueil affiche l'application Sourcing ; les états des modules existent par API (`GET /api/core/modules` → 200) et n'ont pas été vérifiés à l'écran |
+| Finance | ouverture 200, page rendue (1171 caractères), aucune erreur de page | ouverture 200, page rendue, pas de défilement horizontal | OK |
+| Analyses | ouverture 200, page rendue (1642 caractères), aucune erreur de page | ouverture 200, page rendue, pas de défilement horizontal | OK |
+| Growth | ouverture 200, rôle OWNER affiché, page rendue (343 caractères) | ouverture 200, page rendue (299 caractères) | OK ; le rendu est lent, un délai de 4 s était trop court lors d'un premier essai |
+| Sourcing / Achats / Stock | — | — | **Non ouvert à l'écran** ; état par API : Achats DISPONIBLE, Sourcing DISPONIBLE |
+| Brand | — | — | non vérifié à l'écran ; état par API : DISPONIBLE (règles approuvées) |
+| Marketing | — | — | non vérifié à l'écran ; état par API : LIMITÉ |
+| Creator (Création) | — | — | non vérifié à l'écran ; état par API : LIMITÉ |
+
+États par API (`GET /api/core/modules`, 2026-11-20) : core DISPONIBLE, finance LECTURE SEULE, analytics LECTURE SEULE, procurement DISPONIBLE, sourcing DISPONIBLE, branding DISPONIBLE, marketing LIMITÉ, creative LIMITÉ, growth DISPONIBLE.
+
+Non vérifié : retour vers Core depuis chaque module (le lien « Accueil Nordla » est présent sur Finance, Analyses et Growth, mais le clic n'a pas été joué) ; actions fermées (écritures) ; tableau Core à l'écran ; Sourcing/Achats/Stock et Brand/Marketing/Creator à l'écran.
+
 ### Recette API staging, 19 contrôles (2026-11-20, `scripts/recette-staging.mjs` sans `NORDLA_RECETTE_SERVICE_KEY`)
 
 - **19/19 conformes.** Propriétaire : Core, Finance et Analyses ouverts, données lues (200/200). Comptable : Finance et Analyses ouverts, données lues. Lecture seule : ouverture Finance et Analyses refusée (403), écriture Core refusée (403), refus retrouvé par `requestId`. Suspendu : connexion et statut refusés (401). Autre commerce : refusé (401). Sans session : 401.
