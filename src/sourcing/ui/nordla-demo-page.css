@@ -228,3 +228,5 @@ body:has(.nxd-page) #tabs { display: none !important; }
 /* Pass 10: Sécurité & Guardian looks like the other menu entries, at the bottom of the main menu. */
 .nxd-guard-btn { border: 0; background: transparent; color: #111827; padding: 10px 10px; margin: auto 0 14px; border-radius: 10px; font-size: 15px; gap: 14px; }
 .nxd-guard-btn:hover { background: #F3F4F6; }
+.nxd-guard-btn > span:not(.nxd-ico) { white-space: nowrap; }
+.nxd-guard-btn .dot { flex: 0 0 8px; }
