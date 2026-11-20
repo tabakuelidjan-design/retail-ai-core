@@ -264,3 +264,23 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-legend b { white-space: nowrap; }
 }
 .nx-h-nav-off { color: #1F2937; }
+/* ---- open point: no empty band under the ring. The columns beside the ring are more compact; the ring and its box do not move. */
+@media (min-width: 900px) {
+  .nx-h-kpi-card { padding: 12px 14px; }
+  .nx-h-kpi-v { font-size: 24px; }
+  .nx-h-spark { height: 28px; }
+  .nx-h-line { height: 34px; }
+  .nx-h-kcol, .nx-h-ccol { gap: 10px; }
+  .nx-h-chart { height: 126px; }
+  .nx-h-chart-card { padding: 12px 14px; }
+  .nx-h-chart-card .nx-h-kpi-v.nx-h-evo-v { font-size: 22px; }
+}
+@media (min-width: 900px) {
+  .nx-h-kpi-card { padding: 10px 14px; }
+  .nx-h-kpi-v { font-size: 22px; margin-top: 2px; }
+  .nx-h-delta { margin-top: 5px; }
+  .nx-h-spark { height: 24px; margin-top: 4px; }
+  .nx-h-line { height: 30px; margin-top: 4px; }
+  .nx-h-kpi-card > small { margin-top: 4px; }
+  .nx-h-bottom { margin-top: 12px; }
+}
