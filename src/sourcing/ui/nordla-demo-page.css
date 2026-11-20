@@ -186,3 +186,7 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .nxd-models-body li b { min-width: 46px; text-align: right; }
 .nxd-donut { width: 150px; height: 150px; }
 .nxd-donut-c { width: 150px; }
+
+/* Pass 5: banner and ring sit on the page background (transparent, no frame). */
+.nxd-hero { background: transparent; border-color: transparent; }
+.nxd-ring { background: transparent; border-color: transparent; }
