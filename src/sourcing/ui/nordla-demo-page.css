@@ -243,3 +243,90 @@ body:has(.nxd-page) #tabs { display: none !important; }
 /* Pass 13: the status pill sits to the right of the title, top-aligned with it, as in the mockup. */
 .nxd-hero-txt { position: relative; }
 .nxd-hero-txt .nxd-status { position: absolute; left: 592px; top: 30px; z-index: 2; }
+
+/* Pass 14: mobile layout of the demonstration page (under 900 px): menu behind the burger, one column, compact indicators, no module grid. */
+.nxd-mtop { display: none; }
+@media (max-width: 899px) {
+  .nxd-mtop { display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; padding: 8px 10px; }
+  .nxd-mtop-logo { height: 34px; width: auto; flex: 1; min-width: 0; object-fit: contain; object-position: left center; }
+  .nxd-mtop-r { display: flex; align-items: center; gap: 8px; }
+  .nxd-mtop-r .nxd-bell, .nxd-mtop-r .nxd-avatar { width: 38px; height: 38px; }
+  .nxd-top { display: none; }
+  .nxd-banner { font-size: 12px; }
+  .nxd-main { padding: 10px 12px 26px; gap: 12px; }
+  .nxd-hero { flex-direction: column; min-height: 0; }
+  .nxd-hero-txt { padding: 16px 16px 6px; }
+  .nxd-hero-txt h1 { font-size: 30px; }
+  .nxd-hero-txt p { font-size: 15px; }
+  .nxd-hero-txt .nxd-status { position: static; min-width: 0; margin-top: 4px; }
+  .nxd-hero-art { position: relative; width: 100%; height: 120px; right: auto; top: auto; bottom: auto; }
+  .nxd-hero-claim { right: 14px; bottom: 8px; font-size: 16px; }
+  .nxd-row1 { grid-template-columns: 1fr; gap: 12px; }
+  .nxd-col-l { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .nxd-col-l .nxd-card { padding: 10px; }
+  .nxd-col-l .nxd-kpi-row b { font-size: 22px; }
+  .nxd-kpi-top span { font-size: 12px; }
+  .nxd-spark { width: 100%; height: 36px; }
+  .nxd-tag { font-size: 9px; padding: 2px 6px; }
+  .nxd-ring { min-height: 400px; order: 2; }
+  .nxd-ring-core { width: 118px; height: 118px; }
+  .nxd-ring-core span { font-size: 64px; }
+  .nxd-pillar { width: 132px; padding: 10px; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .nxd-p-ico { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; }
+  .nxd-pillar b { font-size: 14px; }
+  .nxd-pillar span { font-size: 12px; }
+  .p-top { top: 2%; } .p-bottom { bottom: 2%; } .p-left { left: 0; } .p-right { right: 0; }
+  .nxd-ring::before { width: 64%; }
+  .nxd-ring::after { width: 74%; }
+  .nxd-col-r { display: flex; flex-direction: column; gap: 12px; }
+  .nxd-models-body { grid-template-columns: 120px 1fr; }
+  .nxd-donut { width: 120px; height: 120px; }
+  .nxd-donut-c { width: 120px; }
+  .nxd-modules { display: none; }
+  .nxd-row2 { grid-template-columns: 1fr; }
+  .nxd-agents li { padding: 8px 0; }
+  .nxd-role { display: none; }
+}
+
+/* Pass 15: mobile ring as a 3x3 grid (core in the centre, pillars around it), no overlap and no sideways overflow. */
+@media (max-width: 899px) {
+  .nxd-ring { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 12px 8px; align-items: center; justify-items: center; min-height: 0; background: transparent; border: 0; padding: 6px 0; width: 100%; box-sizing: border-box; overflow: hidden; }
+  .nxd-ring::before, .nxd-ring::after, .nxd-ring-dots { display: none; }
+  .nxd-ring > .nxd-tag-ring { display: none; }
+  .nxd-ring-core { position: relative; left: auto; top: auto; transform: none; grid-column: 2; grid-row: 2; width: 104px; height: 104px; box-shadow: 0 0 0 8px rgba(168,121,50,.10); }
+  .nxd-ring-core span { font-size: 56px; }
+  .nxd-pillar { position: relative; left: auto; right: auto; top: auto; bottom: auto; transform: none; width: 100%; max-width: 128px; box-sizing: border-box; min-width: 0; }
+  .p-top { grid-column: 2; grid-row: 1; }
+  .p-left { grid-column: 1; grid-row: 2; }
+  .p-right { grid-column: 3; grid-row: 2; }
+  .p-bottom { grid-column: 2; grid-row: 3; }
+  .nxd-pillar b { white-space: nowrap; }
+  .nxd-hero-art { height: 150px; }
+  .nxd-hero-claim { font-size: 15px; }
+  .nxd-ring-core span { line-height: 1; }
+  .nxd-main, .nx-home.nxd-page { overflow-x: hidden; }
+}
+
+/* Pass 16: mobile is one static column; nothing is absolutely positioned and nothing overflows sideways. */
+@media (max-width: 899px) {
+  .nx-home.nxd-page { display: block; position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; }
+  .nxd-main { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 28px; box-sizing: border-box; width: 100%; min-width: 0; }
+  .nxd-hero, .nxd-hero-txt, .nxd-hero-txt .nxd-status { position: static; }
+  .nxd-hero { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #FFFFFF; }
+  .nxd-hero-txt { position: static; }
+  .nxd-hero-art { position: relative; left: auto; right: auto; top: auto; bottom: auto; width: 100%; height: 130px; }
+  .nxd-hero-img { position: absolute; inset: 0; }
+  .nxd-row1 { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .nxd-col-l { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+  .nxd-col-l .nxd-card { min-width: 0; overflow: hidden; }
+  .nxd-col-l .nxd-kpi-row { flex-direction: column; align-items: flex-start; }
+  .nxd-spark { width: 100%; }
+  .nxd-ring { order: 0; }
+  .nxd-col-r { min-width: 0; }
+  .nxd-models-body { grid-template-columns: 110px minmax(0, 1fr); }
+  .nxd-row2 { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .nxd-agents { min-width: 0; }
+  .nxd-modules { display: none; }
+  .nxd-role { display: none; }
+  .nxd-banner { display: block; }
+}

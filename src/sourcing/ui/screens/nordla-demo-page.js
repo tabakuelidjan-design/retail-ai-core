@@ -88,7 +88,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
   <div class="nxd-banner">Affichage de démonstration : valeurs d’exemple, non réelles.</div>
   <aside class="nxd-side"><div class="nxd-brand"><img class="nxd-logo-img" src="/assets/nordla-logo.png" alt="Nordla - Vos données en action"></div><ul>${menu}</ul>
     <button type="button" class="nxd-guard-btn" aria-disabled="true"><span class="nxd-ico">${svg('shield', 20, '#087A4B')}</span><span>Sécurité &amp; Guardian</span><i class="dot"></i></button></aside>
-  <div class="nxd-main">
+  <div class="nxd-main"><div class="nxd-mtop"><button type="button" class="nxd-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button><img class="nxd-mtop-logo" src="/assets/nordla-logo.png" alt="Nordla"><span class="nxd-mtop-r"><span class="nxd-bell">${svg('bell', 18, '#374151')}<i></i></span><span class="nxd-avatar">JD</span></span></div>
     <div class="nxd-top"><button type="button" class="nxd-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button><div class="nxd-search">${svg('search', 18, '#9CA3AF')}<span>Rechercher dans Nordla…</span></div>
       <div class="nxd-top-r"><span class="nxd-bell">${svg('bell', 20, '#374151')}<i></i></span><span class="nxd-avatar">JD</span></div></div>
     <header class="nxd-hero">
