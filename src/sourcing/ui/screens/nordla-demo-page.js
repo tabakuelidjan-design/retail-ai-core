@@ -70,14 +70,14 @@ function donut() {
   return `<svg class="nxd-donut" viewBox="0 0 100 100" aria-hidden="true">${arcs}</svg>`;
 }
 const spark = (h, c) => `<div class="nxd-spark" aria-hidden="true">${h.map((v) => `<i style="height:${v}%;background:${c}"></i>`).join('')}</div>`;
-const kpi = (label, value, delta, up, colour, heights) => `<div class="nxd-card nxd-kpi"><div class="nxd-kpi-top"><span>${esc(label)}</span>${DEMO}</div><div class="nxd-kpi-row"><div><b>${esc(value)}</b><em class="${up ? 'up' : 'down'}">${esc(delta)}</em></div>${spark(heights, colour)}</div></div>`;
+const kpi = (label, value, delta, up, colour, heights) => `<div class="nxd-card nxd-kpi"><div class="nxd-kpi-top"><span>${esc(label)}</span>${DEMO}</div><div class="nxd-kpi-row"><div><b>${esc(value)}</b><em class="nxd-pill ${up ? 'up' : 'down'}">${esc(delta)}</em></div>${spark(heights, colour)}</div></div>`;
 
 /** The demonstration page (desktop and mobile), reproducing the client mockup. */
 export function demoPageHtml({ role = 'OWNER' } = {}) {
   const menu = MENU.map(([k, l, c, cur]) => `<li class="${cur ? 'cur' : ''}"><span class="nxd-ico">${svg(k, 20, c)}</span><span>${esc(l)}</span></li>`).join('');
   const mods = MODULES.map(([k, t, s, c]) => `<div class="nxd-card nxd-mod"><span class="nxd-mod-ico" style="background:${c}">${svg(k, 22, '#FFFFFF')}</span><div><b>${esc(t)}</b><span>${esc(s)}</span></div><span class="nxd-chev">›</span></div>`).join('');
-  const acts = ACTIVITY.map(([k, m, t, when, c]) => `<li><span class="nxd-mod-ico sm" style="background:${c}">${svg(k, 16, '#FFFFFF')}</span><div><b>${esc(m)}</b><span>${esc(t)}</span></div><em>${esc(when)}</em></li>`).join('');
-  const pillar = (k, name, sub, cls) => `<div class="nxd-pillar ${cls}"><span class="nxd-p-ico">${svg(k, 22, '#FFFFFF')}</span><div><b>${esc(name)}</b><span>${esc(sub)}</span></div></div>`;
+  const acts = ACTIVITY.map(([k, m, t, when, c]) => `<li><span class="nxd-mod-ico sm" style="background:${c}">${svg(k, 16, '#FFFFFF')}</span><div><b>${esc(m)}</b><span>${esc(t)}</span></div><em>${esc(when)}</em><i class="nxd-live"></i></li>`).join('');
+  const pillar = (k, name, sub, cls) => `<div class="nxd-pillar ${cls}"><span class="nxd-p-ico">${svg(k, 26, '#FFFFFF')}</span><div><b>${esc(name)}</b><span>${esc(sub)}</span></div></div>`;
   const ringDots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<i style="left:${(50 + 47 * Math.cos(a)).toFixed(2)}%;top:${(50 + 47 * Math.sin(a)).toFixed(2)}%"></i>`; }).join('');
   return `<section class="nx-home nxd-page" aria-label="Nordla Core (démonstration)">
   <div class="nxd-banner">Affichage de démonstration : valeurs d’exemple, non réelles.</div>
@@ -88,7 +88,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
       <div class="nxd-top-r"><span class="nxd-bell">${svg('bell', 20, '#374151')}<i></i></span><span class="nxd-avatar">JD</span></div></div>
     <header class="nxd-hero">
       <div class="nxd-hero-txt"><h1>Nordla Core</h1><p>Votre entreprise, augmentée par l’IA</p><span class="nxd-status"><i class="dot"></i> Système opérationnel</span> ${DEMO}</div>
-      <div class="nxd-hero-art" aria-hidden="true"><svg viewBox="0 0 520 170" preserveAspectRatio="xMaxYMid slice"><path d="M0 150 L90 95 L150 118 L235 52 L330 118 L410 70 L520 128 L520 170 L0 170Z" fill="#E7E9EE"/><path d="M0 165 L120 130 L200 150 L300 112 L420 150 L520 126 L520 170 L0 170Z" fill="#D9DEE6"/><path d="M235 52 L255 78 M410 70 L430 96" stroke="#A87932" stroke-width="1.2" fill="none"/></svg><span class="nxd-hero-claim">Des idées<br>des résultats.</span></div>
+      <div class="nxd-hero-art" aria-hidden="true"><svg viewBox="0 0 520 170" preserveAspectRatio="xMaxYMid slice"><path d="M0 150 L90 95 L150 118 L235 52 L330 118 L410 70 L520 128 L520 170 L0 170Z" fill="#EFE7D6"/><path d="M0 165 L120 130 L200 150 L300 112 L420 150 L520 126 L520 170 L0 170Z" fill="#D9C7A4"/><path d="M235 52 L255 78 M410 70 L430 96" stroke="#A87932" stroke-width="1.2" fill="none"/></svg><span class="nxd-hero-mark">N</span><span class="nxd-hero-claim">Des idées<br>des résultats.</span></div>
     </header>
     <div class="nxd-row1">
       <div class="nxd-col-l">${kpi('Tâches en cours', '12', '+3', true, '#D8B36F', [22, 28, 35, 42, 50, 62, 90])}${kpi('Actions validées', '28', '+12 %', true, '#6EADA2', [18, 24, 30, 40, 52, 68, 84])}${kpi('Temps moyen', '2 min', '−40 %', false, '#D9C29F', [80, 70, 60, 50, 40, 35, 28])}</div>
@@ -102,7 +102,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
         <span class="nxd-tag nxd-tag-ring">DÉMO</span>
       </div>
       <div class="nxd-col-r">
-        <div class="nxd-card nxd-spend"><div class="nxd-kpi-top"><span>Dépenses IA (ce mois)</span>${DEMO}</div><div class="nxd-kpi-row"><div><b>€ 24,50</b><em class="down">−18 %</em></div>${spark([30, 34, 40, 46, 52, 60, 70, 82, 95], '#D8B36F')}</div></div>
+        <div class="nxd-card nxd-spend"><div class="nxd-kpi-top"><span class="nxd-gold">Dépenses IA (ce mois)</span>${DEMO}</div><div class="nxd-kpi-row"><div><b>€ 24,50</b><em class="nxd-pill down">−18 %</em></div>${spark([30, 34, 40, 46, 52, 60, 70, 82, 95], '#D8B36F')}</div></div>
         <div class="nxd-card nxd-models"><div class="nxd-kpi-top"><span>Utilisation des modèles</span>${DEMO}</div><div class="nxd-models-body">${donut()}<div class="nxd-donut-c"><b>128K</b><span>tokens</span></div><ul>${MODELS.map(([n, p, c]) => `<li><i style="background:${c}"></i><span>${esc(n)}</span><b>${p} %</b></li>`).join('')}</ul></div></div>
       </div>
     </div>

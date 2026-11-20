@@ -123,3 +123,53 @@ body:has(.nxd-page) #tabs { display: none !important; }
 }
 
 .nxd-search span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* Pass 2 : mockup details. */
+.nxd-hero { min-height: 128px; }
+.nxd-hero-txt h1 { font-size: 46px; }
+.nxd-hero-txt p { font-size: 18px; }
+.nxd-hero-art { width: 50%; }
+.nxd-hero-mark { position: absolute; right: 26%; top: 18px; font-family: Georgia, serif; font-size: 42px; color: #A87932; }
+.nxd-hero-claim { font-size: 22px; color: #A87932; right: 22px; bottom: 16px; }
+.nxd-side li { font-size: 15px; padding: 10px 12px; gap: 14px; }
+.nxd-side li.cur { background: #F3EEE5; color: #805C2D; }
+.nxd-ico svg { width: 22px; height: 22px; }
+.nxd-kpi-row b { font-size: 36px; }
+.nxd-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+.nxd-pill.up { background: #E1F4EA; color: #087A4B; }
+.nxd-pill.down { background: #FDF0E4; color: #B45309; }
+.nxd-spark { height: 70px; width: 120px; }
+.nxd-gold { color: #A87932 !important; }
+.nxd-ring-core { box-shadow: 0 0 0 14px rgba(168,121,50,.10), 0 0 46px rgba(168,121,50,.28); }
+.nxd-p-ico { width: 48px; height: 48px; flex: 0 0 48px; border-radius: 14px; }
+.nxd-pillar b { font-size: 17px; }
+.nxd-pillar span { font-size: 14px; }
+.nxd-donut { width: 160px; height: 160px; }
+.nxd-donut-c { width: 160px; }
+.nxd-models-body { grid-template-columns: 160px 1fr; }
+.nxd-models-body ul { font-size: 14px; gap: 9px; }
+.nxd-models-body li b { font-size: 14px; }
+.nxd-modules { background: #F5F6F8; border: 1px solid #E5E7EB; padding: 12px 14px; }
+.nxd-sec-h h2 { font-family: Georgia, serif; font-size: 22px; font-weight: 700; color: #111827; }
+.nxd-mod { padding: 10px 12px; }
+.nxd-link { color: #A87932; font-weight: 600; }
+.nxd-live { width: 8px; height: 8px; border-radius: 50%; background: #087A4B; flex: 0 0 8px; display: inline-block; }
+.nxd-agents li { padding: 7px 0; }
+.nxd-ring { min-height: 430px; }
+.nxd-row1 { gap: 14px; }
+.nxd-main { gap: 12px; padding: 14px 20px 18px; }
+.nxd-banner { padding: 5px 16px; }
+.nxd-row2 { gap: 14px; }
+
+/* Pass 3 : no broken lines in figures, legend and titles. */
+.nxd-kpi-row b { white-space: nowrap; font-size: 32px; }
+.nxd-models-body { grid-template-columns: 140px minmax(0, 1fr); }
+.nxd-donut { width: 140px; height: 140px; }
+.nxd-donut-c { width: 140px; }
+.nxd-models-body li { white-space: nowrap; }
+.nxd-models-body ul { font-size: 13px; }
+.nxd-models-body li b { white-space: nowrap; }
+.nxd-sec-h { flex-wrap: nowrap; }
+.nxd-sec-h h2 { white-space: nowrap; font-size: 19px; }
+.nxd-sec-h .nxd-link { white-space: nowrap; }
+.nxd-row2 { grid-template-columns: minmax(0, 1fr) 340px; }
