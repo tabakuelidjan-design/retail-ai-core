@@ -76,7 +76,11 @@ const PILLARS = [
 
 const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
-/** The Core dashboard. `modules` and `decisions` are null while loading; `decisions` is 'UNAVAILABLE' when Core cannot answer. */
+/** Decorative mountain banner (not data): soft layered hills in the client accents. */
+const MOUNTAIN = `<svg class="nx-h-mountain" viewBox="0 0 600 160" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M0 140 L120 70 L200 110 L300 40 L420 100 L520 60 L600 110 L600 160 L0 160 Z" fill="#DDE1E7"/><path d="M0 150 L140 100 L260 130 L380 80 L500 120 L600 95 L600 160 L0 160 Z" fill="#F1F3F6"/><path d="M300 40 L330 70 M120 70 L150 100" stroke="#A87932" stroke-width="1" fill="none"/></svg>`;
+
+/** The Core dashboard, as the client mockup: top bar, mountain banner, title, state pill, three columns (indicators, Nordla ring, right panels).
+ *  `modules` and `decisions` are null while loading; `decisions` is 'UNAVAILABLE' when Core cannot answer. Empty panels say so in one quiet line. */
 export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null } = {}) {
   const loading = online && modules === null && !error;
   const list = Array.isArray(modules) ? modules : [];
@@ -86,20 +90,18 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
   const note = !online ? '<p class="nx-h-note warn">Hors connexion : seul Sourcing fonctionne. Les autres fonctions reprendront avec la connexion au serveur.</p>' : loading ? '<p class="nx-h-note">Chargement…</p>' : '';
   const err = error ? `<p class="nx-h-note warn">${esc(error)}</p>` : '';
   const roleChip = role ? `<span class="nx-h-chip">Rôle : ${esc(role)}</span>` : '';
-  const pillarIcon = (k) => PILLARS.find((p) => p.key === k).icon;
-  // Desktop ring (SVG): outer gold ring with dots, Nordla in the centre, four pillar cards joined to it by lines.
   const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#A87932"/>`; }).join('');
   const card = (p, cx, cy) => `<g class="nx-h-svg-node">
-      <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#fff" stroke="#E5E7EB"/>
+      <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
       <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#A87932"/>
-      <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
+      <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
       <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#111827">${esc(p.name)}</text>
       <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#566170">${esc(p.sub)}</text>
     </g>`;
   const svgRing = `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
       ${dots}
-      <circle cx="320" cy="230" r="150" fill="#fff" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
-      <circle cx="320" cy="230" r="108" fill="#fff" stroke="#A87932" stroke-width="2.5"/>
+      <circle cx="320" cy="230" r="150" fill="none" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
+      <circle cx="320" cy="230" r="108" fill="#FFFFFF" stroke="#A87932" stroke-width="2.5"/>
       <text x="320" y="256" text-anchor="middle" font-family="Georgia, serif" font-size="96" fill="#A87932">N</text>
       <line x1="320" y1="130" x2="320" y2="90" stroke="#A87932" stroke-width="2"/>
       <line x1="212" y1="230" x2="120" y2="230" stroke="#A87932" stroke-width="2"/>
@@ -110,18 +112,15 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       ${card(PILLARS[2], 520, 230)}
       ${card(PILLARS[3], 320, 410)}
     </svg>`;
-  // Mobile: the same four pillars as tiles, Nordla above them.
   const tiles = `<div class="nx-h-pillars-m"><div class="nx-h-core-m"><span>N</span></div>${PILLARS.map((p) => `<div class="nx-h-pillar"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`).join('')}</div>`;
   const links = connections ? '<p class="nx-h-ring-link"><a href="/settings/connections">Voir les connexions</a></p>' : '';
-  const strip = [
-    ['Tâches en cours', sum.available ? String(sum.awaiting) : null, 'Décisions d’achat en attente de votre décision'],
-    ['Actions validées', sum.available ? String(sum.approved) : null, 'Décisions validées dans le journal'],
-    ['Temps moyen', null, 'Aucune mesure de délai dans Core'],
-  ].map(([t, v, s]) => `<div class="nx-h-stat"><span>${esc(t)}</span><b${v === null ? ' class="na"' : ''}>${v === null ? esc(NO_DATA) : esc(v)}</b><small>${esc(s)}</small></div>`).join('');
+  const kpiTasks = sum.available ? String(sum.awaiting) : null;
+  const kpiDone = sum.available ? String(sum.approved) : null;
+  const indicator = (title, value, hint) => `<div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">${esc(title)}</span>${value === null ? `<b class="nx-h-empty-v">${esc(NO_DATA)}</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`}<small>${esc(hint)}</small></div>`;
   const act = sum.available && sum.recent.length
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
     : `<li class="nx-h-empty">${sum.available ? 'Aucune décision pour le moment.' : 'Journal des décisions indisponible.'}</li>`;
-  const menuIcon = (c) => `<span class="nx-h-tile" style="background:${esc(c.colour)}">${esc(c.label.charAt(0))}</span>`;
+  const searchBar = `<div class="nx-h-search" aria-hidden="true"><span class="nx-h-search-ico">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><span class="nx-h-search-txt">Rechercher dans Nordla…</span></div>`;
   return `<section class="nx-home" aria-label="Nordla Core">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
@@ -137,14 +136,35 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       </ul>
     </aside>
     <div class="nx-h-main">
-      <header class="nx-h-head"><div><h1>Nordla Core</h1><p>Votre entreprise, un accueil commun pour chaque module.</p></div>
-        <div class="nx-h-head-r"><span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span>${roleChip}</div></header>
-      ${note}${err}
-      <div class="nx-h-hero">
-        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${tiles}${links}</section>
-        <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
+      <div class="nx-h-bar">
+        ${searchBar}
+        <div class="nx-h-bar-r">
+          <button type="button" class="nx-h-iconbtn" disabled aria-label="Notifications (non disponible)">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>', 18)}</button>
+          <span class="nx-h-avatar" aria-label="Profil">${icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', 18)}</span>
+        </div>
       </div>
-      <section class="nx-h-strip" aria-label="Indicateurs">${strip}<div class="nx-h-stat nx-h-stat-note"><span>Dépenses IA et modèles</span><b class="na">Non suivis dans Core</b><small>Aucun suivi de coût ni d’usage dans le code.</small></div></section>
+      <header class="nx-h-hero">
+        ${MOUNTAIN}
+        <div class="nx-h-hero-txt">
+          <h1>Nordla Core</h1>
+          <p>Votre entreprise, augmentée par l’IA</p>
+          <span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span> ${roleChip}
+        </div>
+      </header>
+      ${note}${err}
+      <div class="nx-h-cols">
+        <div class="nx-h-col nx-h-col-l">
+          ${indicator('Tâches en cours', kpiTasks, 'Décisions d’achat en attente de votre décision')}
+          ${indicator('Actions validées', kpiDone, 'Décisions validées dans le journal')}
+          ${indicator('Temps moyen', null, 'Aucune mesure de délai dans Core')}
+        </div>
+        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${tiles}${links}</section>
+        <div class="nx-h-col nx-h-col-r">
+          <div class="nx-h-panel"><span class="nx-h-kpi-t">Dépenses IA (ce mois)</span><b class="nx-h-empty-v">${esc(NO_DATA)}</b><small>Aucun suivi de coût IA dans Core.</small></div>
+          <div class="nx-h-panel"><span class="nx-h-kpi-t">Utilisation des modèles</span><b class="nx-h-empty-v">${esc(NO_DATA)}</b><small>Aucun suivi d’usage des modèles dans Core.</small></div>
+          <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
+        </div>
+      </div>
     </div>
   </section>`;
 }
