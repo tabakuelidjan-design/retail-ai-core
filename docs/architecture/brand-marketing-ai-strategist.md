@@ -134,6 +134,18 @@ Résultat final : **29 tests, 29 réussis, 0 échec** pour `test/brand-strategis
 - **Coûts :** non chiffrés ici. Ils dépendent du fournisseur retenu et doivent être demandés à celui-ci avant activation. Aucune option n'a été choisie.
 - **Tant que ce n'est pas fait,** la recherche en direct n'est pas fonctionnelle. Les cas utilisés sont ceux saisis et sourcés à la main (rapports 2026-11-20).
 
+### 6 bis. Passerelle Web et cas comparables (conception seulement)
+
+- Le modèle n'a aucun accès réseau. La passerelle (serveur, non construite) construit la requête à partir de catégories uniquement (secteur, produit, pays, type de vente), applique une liste blanche de domaines, refuse les adresses internes (vérification DNS à la connexion et à chaque redirection), limite délai, taille et types de contenu, et journalise sans contenu de page.
+- Cache par catégories et domaine, jamais par `merchant_ref` ; quotas et plafond de coût par marchand ; absence de source = `NOT_CONNECTED`, sans résultat fabriqué.
+- Chaque affirmation Web porte source, auteur, date, date de récupération et une classe (MESURÉ, RAPPORTÉ, VISIBILITÉ, ENGAGEMENT). Sans cela, refus.
+- Comparables : score de 0 à 100 (secteur 30, produit 25, modèle de vente 15, pays 15, maturité 10, saisonnalité 5), seuil 60, une différence déclarée minimum. Poids non validés.
+- Comparaisons entre marchands : exclues sans autorisation, anonymisation et échantillon suffisant.
+- Tests de sécurité listés dans le rapport (section 3 bis.5). Les gardes purs sont codés et testés hors ligne ; la passerelle réelle ne l'est pas.
+- Modules ajoutés : `src/brand-strategist/comparables.js` (classement par niveaux : NOT_COMPARABLE, INSUFFICIENT_DATA, WEAK, USABLE, STRONG ; poids et seuils provisoires, données manquantes non comptées comme correspondances, bloqueurs secteur/produit indépendants des poids) et `src/brand-strategist/web-gateway-guards.js` (URL, adresses internes, résolution DNS, redirections, requête par codes seulement, nettoyage de page, provenance). Tests : `test/brand-strategist-comparables.test.js` (11) et `test/brand-strategist-web-guards.test.js` (12), synthétiques et hors ligne.
+- Confiance éditoriale (libellé `HUMAN_ASSIGNED_A/B/C`, `NOT_ASSESSED`) et sécurité réseau sont deux verdicts séparés : un libellé de confiance ne débloque jamais une URL refusée.
+- Détail et décisions : `rapport-integration-brand-marketing-ia-nordla.md`, sections 3 bis et 9 (décisions 12 à 16).
+
 ## 7. Raccordement au Marketing sans l'ouvrir
 
 - Le module Marketing reste `PLANNED` ; `marketingAccess` renvoie `allowed: false` pour tous les rôles tant que le statut est `PLANNED`. **C'est une règle de contrat, pas une protection serveur** (voir la limite en section 2).
