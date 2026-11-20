@@ -65,6 +65,16 @@ Méthode : connexion par `POST /api/auth/login` depuis un script local (mot de p
 
 Non vérifié : retour vers Core depuis chaque module (le lien « Accueil Nordla » est présent sur Finance, Analyses et Growth, mais le clic n'a pas été joué) ; actions fermées (écritures) ; tableau Core à l'écran ; Sourcing/Achats/Stock et Brand/Marketing/Creator à l'écran.
 
+### Vérifications avant recette ciblée (2026-11-20, `feature/nordla-home-v1` : `7f73c939` puis `c6fe9219`, base `9a65da9e`)
+
+- **Chargement des modules en session** : le garde `!S.token` ne bloque pas une session Nordla authentifiée (`S.token = 'session'`, `session.js` lignes 20 et 52). Aucun correctif nécessaire à ce niveau. En revanche, un échec de `/api/core/modules` laissait l'accueil sur « Chargement » sans fin : corrigé (`c6fe9219`, `homeFailed` dans `modules-panel.js`, message dans `salon.js` et `nordla-home.js`). Tests de régression : `test/sourcing-nordla-home-session.test.js` 4/4.
+- **Accueil → Sourcing → retour** : vérifié sur l'aperçu local (fixtures), ordinateur et 375 px : huit cartes, Sourcing ouvert, bouton « ← Accueil Nordla » présent, retour à l'accueil, pas de défilement horizontal.
+- **Tests liés à l'accueil et à l'UI** : `sourcing-nordla-home` 9/9, `sourcing-nordla-home-session` 4/4, ensemble des tests UI liés 58/58 (voir ci-dessus).
+- **Suite large hors ligne, saisie terrain et UI Sourcing** (79 fichiers) : 721 tests, 712 réussis, 9 échecs. Trois échecs étaient dus à une dépendance absente de la worktree (`pdfkit`) : corrigés par un lien vers les dépendances de la lignée contrats (même `package.json`) ; 6 de ces 8 fichiers passent alors. Les 2 échecs restants sont **antérieurs à la branche** : reproduits à l'identique sur un worktree propre à `9a65da9e` (`sourcing-case-recovery` test 8 : attend le cache `nordla-sourcing-terrain-v2-1`, le fichier porte `v3-security` ; `sourcing-field-v1-merchant-profile` : assertion sur la configuration `sourcing-fit`).
+- **`sourcing-ui-syntax.test.js` sous Linux** (`node:24-slim`, `node v24.22.0`, worktree monté en lecture seule) : **1/1 passe**. L'échec sous Windows est donc uniquement le chemin Windows du test (`/app.js`), pas un défaut de l'UI.
+- **Non vérifié** : le mode hors ligne sur un vrai serveur ; la saisie terrain sur un téléphone réel ; les retours depuis Finance / Analyses / Growth vers la nouvelle racine.
+- **Cible de recette ciblée** : service Railway `sourcing-staging` (`NORDLA_SERVICE=sourcing`), SHA `c6fe9219` (branche locale `feature/nordla-home-v1`, non poussée). Le staging sert aujourd'hui `9a65da9e`. Pour déployer, il faut pousser la branche ou créer une branche de release : **action à autoriser**, non faite. Les services Finance, Analyses et Growth ne changent pas.
+
 ### Accueil Nordla (branche locale `feature/nordla-home-v1`, commit `7f73c939`, base `9a65da9e`)
 
 - Fichiers : `src/sourcing/ui/screens/nordla-home.js` (nouveau : cartes depuis `/api/core/modules`, droits confirmés par le serveur seulement, couleur par module), `src/sourcing/ui/screens/salon.js` (vue `nordla` d'entrée après connexion session, bouton « ← Accueil Nordla » sur chaque vue module), `test/sourcing-nordla-home.test.js` (nouveau).
