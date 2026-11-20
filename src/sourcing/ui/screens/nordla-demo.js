@@ -33,12 +33,15 @@ export const DEMO_CONNECTIONS = Object.freeze([
   { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
 ]);
 
-/** The menu of the example, with the states of the demonstration. Names are the modules' own (no module is invented). */
-export const DEMO_MODULES = Object.freeze([
-  { key: 'core', label: 'Nordla Core', state: 'DISPONIBLE', detail: '' },
-  { key: 'finance', label: 'Finance', state: 'LECTURE SEULE', detail: 'Démonstration' },
-  { key: 'procurement', label: 'Stock / Achats', state: 'DISPONIBLE', detail: 'Démonstration' },
-  { key: 'analytics', label: 'Analyses', state: 'LECTURE SEULE', detail: 'Démonstration' },
-  { key: 'growth', label: 'Croissance', state: 'DISPONIBLE', detail: 'Démonstration' },
-  { key: 'creative', label: 'Création', state: 'LIMITÉ', detail: 'Démonstration' },
+/** The menu of the example, in the reference's order. Entries without a Core module are example entries of the demonstration only: they open nothing. */
+export const DEMO_MENU = Object.freeze([
+  { key: 'finance', label: 'Finance' },
+  { key: 'procurement', label: 'Stock & Achats' },
+  { key: 'ventes', label: 'Ventes & CRM' },
+  { key: 'produits', label: 'Produits' },
+  { key: 'analytics', label: 'Analyses' },
+  { key: 'fournisseurs', label: 'Fournisseurs' },
+  { key: 'conformite', label: 'Conformité' },
+  { key: 'parametres', label: 'Paramètres' },
+  { key: 'sourcing', label: 'Sourcing' },
 ]);

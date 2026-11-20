@@ -240,3 +240,27 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-legend .nx-h-demo-tag { display: none; }
   .nx-h-legend li.nx-h-total { grid-template-columns: 10px minmax(0, 1fr) auto; }
 }
+
+/* ---- round 4: menu with one icon per entry (as the reference), compact indicators, no empty space beside the ring, donut caption */
+.nx-h-navico { flex: 0 0 26px; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; }
+.nx-h-nav { font-size: 15px; padding: 10px 10px; }
+.nx-h-nav-off { cursor: default; }
+.nx-h-nav-off:hover { background: none; }
+.nx-h-kpi-card { padding: 14px 16px; }
+.nx-h-kpi-v { font-size: 26px; }
+.nx-h-spark { height: 34px; }
+.nx-h-line { height: 40px; margin-top: 6px; }
+.nx-h-kcol { gap: 12px; }
+.nx-h-donut span small { display: block; margin-top: 3px; font-size: 9px; font-weight: 400; color: #6B7280; line-height: 1.2; }
+@media (min-width: 900px) {
+  .nx-h-split { grid-template-columns: 118px minmax(0, 1fr); gap: 12px; }
+  .nx-h-donut { width: 118px; height: 118px; }
+  .nx-h-donut span { max-width: 72px; font-size: 12px; }
+  .nx-h-donut span small { font-size: 8px; }
+  .nx-h-legend li { grid-template-columns: 10px minmax(0, 1fr) auto; font-size: 12px; gap: 6px; }
+  .nx-h-legend li > span { min-width: 0; }
+  .nx-h-legend li .nx-h-demo-tag { font-size: 9px; padding: 1px 5px; }
+  .nx-h-legend li.nx-h-total { grid-template-columns: 10px minmax(0, 1fr) auto; }
+  .nx-h-legend b { white-space: nowrap; }
+}
+.nx-h-nav-off { color: #1F2937; }
