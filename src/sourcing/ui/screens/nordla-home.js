@@ -9,7 +9,7 @@ import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU } from '
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
   sourcing: '#B92335', finance: '#46778D', analytics: '#7842B8', procurement: '#E87924',
-  branding: '#C84FA4', marketing: '#F17821', creative: '#A65F35', growth: '#D1A44F',
+  branding: '#9E2F86', marketing: '#F17821', creative: '#C84FA4', growth: '#D1A44F',
 });
 // Colours of the sales split (channels), taken from the reference: green-teal, orange, blue-grey, gold, grey, navy.
 const CHANNEL_COLOURS = ['#1E5B52', '#E0822B', '#7594B5', '#C9A24A', '#9AA3AE', '#2F4A6D'];
@@ -44,7 +44,9 @@ function actionOf(m) {
   return null;
 }
 
-// Menu icons, as the reference: one line icon per entry, in its own colour (no coloured tile).
+// Menu icons and module colours, as the « Mes modules » reference: one line icon per entry, in the module's colour.
+// Every entry sets --m (its colour): the menu row takes a light tint of it, the icon and a darker shade of it carry the label, an accent bar
+// marks the module, and the active row is filled with the module colour (white text). Entries without a reference colour keep their colour.
 const NAV_PATHS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
@@ -60,24 +62,26 @@ const NAV_PATHS = {
   megaphone: '<path d="M4 10v4h3l8 4V6L7 10z"/>',
   paint: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
 };
-// Entry key -> icon and colour (module keys, and the example entries of the demonstration).
+// Entry key -> icon and colour. Module colours from the reference; the example entries of the demonstration take their reference colour too.
 const NAV_STYLE = {
-  core: ['grid', '#0F1B2D'], ask: ['chat', '#0F1B2D'], finance: ['card', '#46778D'], procurement: ['box', '#E87924'],
-  ventes: ['cart', '#2F6FB3'], produits: ['tag', '#7842B8'], analytics: ['chart', '#7842B8'], fournisseurs: ['people', '#5B7083'],
-  conformite: ['shield', '#6B7280'], parametres: ['gear', '#6B7280'], sourcing: ['globe', '#B92335'], growth: ['chart', '#D1A44F'],
-  creative: ['paint', '#A65F35'], marketing: ['megaphone', '#F17821'], branding: ['tag', '#C84FA4'],
+  core: ['grid', '#0F1B2D'], ask: ['chat', '#0F1B2D'],
+  finance: ['card', '#46778D'], procurement: ['box', '#E87924'], ventes: ['cart', '#2F6FD6'], produits: ['tag', '#5B5BD6'],
+  analytics: ['chart', '#7842B8'], fournisseurs: ['people', '#7A8699'], conformite: ['shield', '#4B5563'], parametres: ['gear', '#6B7280'],
+  sourcing: ['globe', '#B92335'], growth: ['chart', '#D1A44F'], creative: ['paint', '#C84FA4'], marketing: ['megaphone', '#F17821'],
+  branding: ['tag', '#9E2F86'],
 };
 
 function navHtml(c) {
   const [name, colour] = NAV_STYLE[c.key] ?? ['grid', '#44506a'];
-  const ico = `<span class="nx-h-navico" style="color:${esc(colour)}" aria-hidden="true">${icon(NAV_PATHS[name], 19)}</span>`;
+  const ico = `<span class="nx-h-navico" aria-hidden="true">${icon(NAV_PATHS[name], 19)}</span>`;
+  const m = ` style="--m:${esc(colour)}"`;
   const a = c.action;
   const label = `<span title="${esc(c.state ?? '')}">${esc(c.label)}</span>`;
-  if (a?.type === 'local') return `<button type="button" class="nx-h-nav" data-act="sl-nav" data-key="home">${ico}${label}</button>`;
-  if (a?.type === 'nx' && a.href) return `<a class="nx-h-nav" href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${ico}${label}</a>`;
-  if (a?.type === 'nx') return `<button type="button" class="nx-h-nav" data-act="${esc(a.act)}">${ico}${label}</button>`;
-  if (a?.type === 'link') return `<a class="nx-h-nav" href="${esc(a.href)}">${ico}${label}</a>`;
-  return `<span class="nx-h-nav nx-h-nav-off" title="${esc(c.state ?? '')}">${ico}${label}</span>`;
+  if (a?.type === 'local') return `<button type="button" class="nx-h-nav" data-key="${esc(c.key)}"${m} data-act="sl-nav">${ico}${label}</button>`;
+  if (a?.type === 'nx' && a.href) return `<a class="nx-h-nav" data-key="${esc(c.key)}"${m} href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${ico}${label}</a>`;
+  if (a?.type === 'nx') return `<button type="button" class="nx-h-nav" data-key="${esc(c.key)}"${m} data-act="${esc(a.act)}">${ico}${label}</button>`;
+  if (a?.type === 'link') return `<a class="nx-h-nav" data-key="${esc(c.key)}"${m} href="${esc(a.href)}">${ico}${label}</a>`;
+  return `<span class="nx-h-nav nx-h-nav-off" data-key="${esc(c.key)}"${m}>${ico}${label}</span>`;
 }
 
 /** The decisions journal, read as Core's activity and its pending validations. Anything that is not a list means Core could not answer. */

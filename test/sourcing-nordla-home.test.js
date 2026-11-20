@@ -89,7 +89,7 @@ test('redesign: the visible label is Sourcing, never China Sourcing; no unbuilt 
   assert.ok(html.includes('>Sourcing<') || html.includes('>Sourcing</h3>'), 'Sourcing shown');
   for (const name of ['Ventes &amp; CRM', 'Ventes & CRM', 'Publications', 'Agents &amp; Automatisations', 'Conformité']) assert.ok(!html.includes(name), name);
   assert.ok(html.includes('class="nx-home-side"'), 'common menu present');
-  for (const c of Object.values(MODULE_COLOURS)) assert.ok(html.includes('color:' + c), 'colour ' + c);
+  for (const c of Object.values(MODULE_COLOURS)) assert.ok(html.includes('--m:' + c), 'colour ' + c);
 });
 
 test('no duplicate module list: the content has no module cards and no grid, only Core content', () => {

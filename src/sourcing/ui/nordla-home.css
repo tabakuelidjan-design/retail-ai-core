@@ -284,3 +284,13 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-kpi-card > small { margin-top: 4px; }
   .nx-h-bottom { margin-top: 12px; }
 }
+
+/* ---- module colours in the menu (reference « Mes modules »): each row takes a light tint of its module colour, an accent bar, a darker label;
+   the active row is filled with the module colour. Entries without a colour keep the menu's neutral look. */
+.nx-home-side .nx-h-nav { position: relative; background: color-mix(in srgb, var(--m, #64748B) 10%, #FFFFFF); box-shadow: inset 3px 0 0 var(--m, #64748B); color: color-mix(in srgb, var(--m, #64748B) 62%, #111827); margin-bottom: 2px; }
+.nx-home-side .nx-h-nav:hover, .nx-home-side .nx-h-nav:focus-visible { background: color-mix(in srgb, var(--m, #64748B) 18%, #FFFFFF); }
+.nx-home-side .nx-h-nav.is-active, .nx-home-side .nx-h-nav[aria-current="page"] { background: var(--m, #64748B); color: #FFFFFF; }
+.nx-home-side .nx-h-nav.is-active .nx-h-navico, .nx-home-side .nx-h-nav[aria-current="page"] .nx-h-navico { color: #FFFFFF !important; }
+.nx-home-side .nx-h-navico { color: var(--m, #64748B); }
+.nx-home-side .nx-h-nav-off { cursor: default; }
+.nx-home-side .nx-h-nav-off:hover { background: color-mix(in srgb, var(--m, #64748B) 10%, #FFFFFF); }
