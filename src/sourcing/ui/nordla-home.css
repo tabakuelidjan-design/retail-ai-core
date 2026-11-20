@@ -64,11 +64,11 @@
 
 @media (max-width: 899px) {
   .nx-home { position: relative; }
-  .nx-h-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #f5f2ea; color: #14263f; border-bottom: 1px solid #e6e0d3; position: sticky; top: 0; z-index: 4; }
+  .nx-h-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #ffffff; color: #14263f; border-bottom: 1px solid #e5e7ec; position: sticky; top: 0; z-index: 4; }
   .nx-h-top .nx-h-brand { padding: 0; font-size: 17px; flex: 1; }
   .nx-h-top .nx-h-status { font-size: 11px; padding: 4px 9px; }
-  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #efe6d8; color: #8b5e34; font-size: 20px; cursor: pointer; }
-  .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; background: #f5f2ea; }
+  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #eef1f6; color: #14263f; font-size: 20px; cursor: pointer; }
+  .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; background: #ffffff; }
   .nx-home.nx-menu-open .nx-home-side { display: block; }
   .nx-h-brand-side { display: flex; }
   .nx-h-main { padding: 14px 12px 110px; gap: 12px; }
@@ -101,10 +101,14 @@
 @media (max-width: 899px) {
   .nx-h-svg { display: none; }
   .nx-h-pillars-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .nx-h-core-m { grid-column: 1 / -1; justify-self: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; border: 2px solid #c9a15a; display: grid; place-items: center; font-family: Georgia, serif; font-size: 40px; color: #8b5e34; box-shadow: 0 0 0 8px #f7f5ee; margin-bottom: 4px; }
+  .nx-h-core-m { grid-column: 1 / -1; justify-self: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; border: 2px solid #c9a15a; display: grid; place-items: center; font-family: Georgia, serif; font-size: 40px; color: #8b5e34; box-shadow: 0 0 0 8px #f4f5f7; margin-bottom: 4px; }
   .nx-h-pillar { border-top: 3px solid #c9a15a; }
   .nx-h-stage { min-height: 0; padding: 4px 0 0; }
 }
 
 .nx-h-pillar .nx-h-pillar-ico { color: #fff; display: grid; place-items: center; font-size: 0; }
 .nx-h-pillar .nx-h-pillar-ico svg { color: #fff; }
+
+/* Menu tiles keep their size everywhere (the mobile menu stretched them). */
+.nx-home .nx-h-nav > .nx-h-tile, .nx-home .nx-h-nav .nx-h-tile { flex: 0 0 22px; width: 22px; min-width: 22px; height: 22px; }
+.nx-home-side li > .nx-h-nav { align-items: center; }
