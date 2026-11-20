@@ -173,3 +173,16 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .nxd-sec-h h2 { white-space: nowrap; font-size: 19px; }
 .nxd-sec-h .nxd-link { white-space: nowrap; }
 .nxd-row2 { grid-template-columns: minmax(0, 1fr) 340px; }
+
+/* Pass 4 : logo gold, grey core, green pillars, centred status, donut as the mockup. */
+.nxd-logo { background: transparent; color: #A87932; font-size: 44px; width: auto; height: auto; }
+.nxd-brand b { font-size: 26px; }
+.nxd-status { justify-content: center; text-align: center; }
+.nxd-ring-core { background: #F3F4F6; border-color: #A87932; }
+.nxd-row1 { grid-template-columns: 250px minmax(0, 1fr) 340px; }
+.nxd-models-body { grid-template-columns: 150px minmax(0, 1fr); gap: 16px; }
+.nxd-models-body ul { gap: 8px; }
+.nxd-models-body li { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; }
+.nxd-models-body li b { min-width: 46px; text-align: right; }
+.nxd-donut { width: 150px; height: 150px; }
+.nxd-donut-c { width: 150px; }

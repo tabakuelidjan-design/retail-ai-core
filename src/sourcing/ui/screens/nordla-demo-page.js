@@ -77,7 +77,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
   const menu = MENU.map(([k, l, c, cur]) => `<li class="${cur ? 'cur' : ''}"><span class="nxd-ico">${svg(k, 20, c)}</span><span>${esc(l)}</span></li>`).join('');
   const mods = MODULES.map(([k, t, s, c]) => `<div class="nxd-card nxd-mod"><span class="nxd-mod-ico" style="background:${c}">${svg(k, 22, '#FFFFFF')}</span><div><b>${esc(t)}</b><span>${esc(s)}</span></div><span class="nxd-chev">›</span></div>`).join('');
   const acts = ACTIVITY.map(([k, m, t, when, c]) => `<li><span class="nxd-mod-ico sm" style="background:${c}">${svg(k, 16, '#FFFFFF')}</span><div><b>${esc(m)}</b><span>${esc(t)}</span></div><em>${esc(when)}</em><i class="nxd-live"></i></li>`).join('');
-  const pillar = (k, name, sub, cls) => `<div class="nxd-pillar ${cls}"><span class="nxd-p-ico">${svg(k, 26, '#FFFFFF')}</span><div><b>${esc(name)}</b><span>${esc(sub)}</span></div></div>`;
+  const pillar = (k, name, sub, cls) => `<div class="nxd-pillar ${cls}"><span class="nxd-p-ico"${cls === 'p-left' || cls === 'p-bottom' ? ' style="background:#18534C"' : ''}>${svg(k, 26, '#FFFFFF')}</span><div><b>${esc(name)}</b><span>${esc(sub)}</span></div></div>`;
   const ringDots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<i style="left:${(50 + 47 * Math.cos(a)).toFixed(2)}%;top:${(50 + 47 * Math.sin(a)).toFixed(2)}%"></i>`; }).join('');
   return `<section class="nx-home nxd-page" aria-label="Nordla Core (démonstration)">
   <div class="nxd-banner">Affichage de démonstration : valeurs d’exemple, non réelles.</div>
@@ -91,7 +91,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
       <div class="nxd-hero-art" aria-hidden="true"><svg viewBox="0 0 520 170" preserveAspectRatio="xMaxYMid slice"><path d="M0 150 L90 95 L150 118 L235 52 L330 118 L410 70 L520 128 L520 170 L0 170Z" fill="#EFE7D6"/><path d="M0 165 L120 130 L200 150 L300 112 L420 150 L520 126 L520 170 L0 170Z" fill="#D9C7A4"/><path d="M235 52 L255 78 M410 70 L430 96" stroke="#A87932" stroke-width="1.2" fill="none"/></svg><span class="nxd-hero-mark">N</span><span class="nxd-hero-claim">Des idées<br>des résultats.</span></div>
     </header>
     <div class="nxd-row1">
-      <div class="nxd-col-l">${kpi('Tâches en cours', '12', '+3', true, '#D8B36F', [22, 28, 35, 42, 50, 62, 90])}${kpi('Actions validées', '28', '+12 %', true, '#6EADA2', [18, 24, 30, 40, 52, 68, 84])}${kpi('Temps moyen', '2 min', '−40 %', false, '#D9C29F', [80, 70, 60, 50, 40, 35, 28])}</div>
+      <div class="nxd-col-l">${kpi('Tâches en cours', '12', '+3', true, '#D8B36F', [22, 28, 35, 42, 50, 62, 90])}${kpi('Actions validées', '28', '+12 %', true, '#6EADA2', [18, 24, 30, 40, 52, 68, 84])}${kpi('Temps moyen', '2 min', '−40 %', false, '#D9C29F', [28, 35, 40, 50, 60, 70, 80])}</div>
       <div class="nxd-ring">
         <div class="nxd-ring-dots">${ringDots}</div>
         <div class="nxd-ring-core"><span>N</span></div>
