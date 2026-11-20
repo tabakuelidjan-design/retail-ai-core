@@ -5,6 +5,7 @@
 import { createToolLayer } from '../analytics-premium/server/tools/index.js';
 import { KNOWN_GAPS } from '../analytics-premium/server/ai/contract.js';
 import { bindReportsTenant, reportsTenantOf } from '../analytics-premium/server/tenant.js';
+import { loadExplorer } from '../analytics-premium/server/explorer.js';
 
 /**
  * @param {{ reportsDir: string, now?: () => Date, source: string, staleAfterMinutes?: number }} o
@@ -35,5 +36,18 @@ export function createAnalyticsReader({ reportsDir, merchantId, now = () => new 
       unknownCauses: KNOWN_GAPS.filter((g) => ['traffic', 'ad_spend', 'inventory'].includes(g)), // what Analytics cannot see: never presented as a cause
     };
   }
-  return Object.freeze({ kind: 'analytics', source, salesEvolution, tools });
+  /** Figures of the Core home: net sales excl. VAT, orders and the engine's comparison for the period, the channels (the source's own names) and
+   *  the weekly series of the report. Every value is Analytics' own; nothing is estimated here. */
+  async function salesOverview({ periodKey = 'last_30_days' } = {}) {
+    const metrics = await tools.call('get_sales_metrics', { period: period(periodKey) });
+    if (!metrics.ok) return { ok: false, source, error: metrics.error?.code ?? 'DATA_UNAVAILABLE' };
+    const [channels, explorer] = await Promise.all([tools.call('get_channels', { period: period(periodKey) }), loadExplorer(reportsDir)]);
+    return {
+      ok: true, source, period: metrics.period, freshness: metrics.freshness, completeness: metrics.completeness, currency: metrics.currency,
+      values: metrics.values, comparison: metrics.comparison,
+      channels: channels.ok ? channels.items ?? [] : null,
+      weekly: explorer?.series?.weekly ?? null,
+    };
+  }
+  return Object.freeze({ kind: 'analytics', source, salesEvolution, salesOverview, tools });
 }

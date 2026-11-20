@@ -1,40 +1,44 @@
-// Demonstration values for the Core home. Shown ONLY when the home is opened with ?demo=1; every panel carries a « DÉMO » tag.
-// These are example figures from the client mockup, not Core data. Nothing here is read from the server.
-import { esc } from '../dom.js';
+// Demonstration values for the Core home. Used ONLY when the home is opened with ?demo=1: the same home, with these example figures in place
+// of the server's. Every figure carries a « DÉMO » tag and the banner says so. Nothing here is read from the server or from the merchant's data.
+// The shapes are the ones the server returns (GET /api/core/sales, GET /api/connections, GET /api/core/modules), so the same rendering runs.
 
 export const DEMO_TAG = '<span class="nx-h-demo-tag">DÉMO</span>';
-export const DEMO_BANNER = '<p class="nx-h-demo-banner">Affichage de démonstration : valeurs d’exemple, non réelles.</p>';
+export const DEMO_BANNER = '<p class="nx-h-demo-banner" role="note">Affichage de démonstration : valeurs d’exemple, non réelles.</p>';
 
-const MODEL_COLOURS = ['#18534C', '#31566A', '#AA7A3C', '#F27618', '#989B9D'];
+/** Example sales of 30 days, consistent with each other: 12 450 € over 86 orders (average basket 144,77 €), weekly series summing to it. */
+export const DEMO_SALES = Object.freeze({
+  status: 'AVAILABLE', source: 'Exemple', currency: 'EUR',
+  values: [{ key: 'net_sales_ex_tax', value: 12450, unit: 'EUR' }, { key: 'order_count', value: 86, unit: 'count' }],
+  comparison: { rows: [{ key: 'net_sales_ex_tax', delta_pct: 0.087 }, { key: 'order_count', delta_pct: 0.147 }, { key: 'aov_ex_tax', delta_pct: 0.009 }] },
+  weekly: [
+    { week_start: '2026-09-21', net_sales_ex_tax: 1480, order_count: 9 },
+    { week_start: '2026-09-28', net_sales_ex_tax: 1560, order_count: 10 },
+    { week_start: '2026-10-05', net_sales_ex_tax: 1690, order_count: 11 },
+    { week_start: '2026-10-12', net_sales_ex_tax: 1750, order_count: 12 },
+    { week_start: '2026-10-19', net_sales_ex_tax: 1890, order_count: 13 },
+    { week_start: '2026-10-26', net_sales_ex_tax: 2010, order_count: 14 },
+    { week_start: '2026-11-02', net_sales_ex_tax: 2070, order_count: 17 },
+  ],
+  channels: [
+    { ref: 'online', label: 'Boutique en ligne', values: [{ key: 'net_sales_ex_tax', value: 7719 }] },
+    { ref: 'pos', label: 'Magasin', values: [{ key: 'net_sales_ex_tax', value: 3486 }] },
+    { ref: 'other', label: 'Autres', values: [{ key: 'net_sales_ex_tax', value: 1245 }] },
+  ],
+});
 
-const bars = (values, colour) => `<div class="nx-h-mini" aria-hidden="true">${values.map((v) => `<span style="height:${v}%;background:${colour}"></span>`).join('')}</div>`;
+export const DEMO_CONNECTIONS = Object.freeze([
+  { id: 'shopify', label: 'Shopify', statusLabel: 'Connecté', connected: true },
+  { id: 'instagram', label: 'Instagram', statusLabel: 'Connecté', connected: true },
+  { id: 'tiktok', label: 'TikTok', statusLabel: 'Bientôt disponible', connected: false },
+  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
+]);
 
-function kpiDemo(title, value, delta, sub, colour, heights) {
-  return `<div class="nx-h-panel nx-h-kpi-card nx-h-demo-card"><div class="nx-h-demo-head"><span class="nx-h-kpi-t">${esc(title)}</span>${DEMO_TAG}</div><b class="nx-h-kpi-v">${esc(value)}</b><small><span class="nx-h-delta">${esc(delta)}</span> ${esc(sub)}</small>${bars(heights, colour)}</div>`;
-}
-
-/** Left column in demo mode: the three indicators of the mockup. */
-export function demoLeft() {
-  return kpiDemo('Tâches en cours', '12', '+3', 'vs période précédente', '#D8B36F', [22, 28, 35, 42, 50, 62, 90])
-    + kpiDemo('Actions validées', '28', '+12 %', 'vs période précédente', '#6EADA2', [18, 24, 30, 40, 52, 68, 84])
-    + kpiDemo('Temps moyen', '2 min', '−40 %', 'vs période précédente', '#D9C29F', [80, 70, 60, 50, 40, 35, 28]);
-}
-
-/** Right column in demo mode: AI spend bars, the model ring with its legend, and the demo activity. */
-export function demoRight() {
-  const models = [['GPT-5', 42], ['Claude', 28], ['Gemini', 18], ['Qwen', 8], ['Autres', 4]];
-  let acc = 0;
-  const C = 2 * Math.PI * 40;
-  const arcs = models.map(([, p], i) => {
-    const len = (p / 100) * C;
-    const seg = `<circle cx="50" cy="50" r="40" fill="none" stroke="${MODEL_COLOURS[i]}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 50 50)"/>`;
-    acc += len;
-    return seg;
-  }).join('');
-  const legend = models.map(([n, p], i) => `<li><span class="nx-h-dot" style="background:${MODEL_COLOURS[i]}"></span><span>${esc(n)}</span><b>${p} %</b></li>`).join('');
-  const acts = [['China Sourcing', 'Analyse de fournisseurs en cours', 'Il y a 2 min'], ['Finance', 'Rapprochement bancaire terminé', 'Il y a 15 min'], ['Stock & Achats', 'Réception de stock enregistrée', 'Il y a 32 min'], ['Ventes & CRM', 'Nouveau contact qualifié', 'Il y a 1 h']]
-    .map(([m, t, when]) => `<li><div><b>${esc(m)}</b><span>${esc(t)}</span></div><em class="nx-h-state">${esc(when)}</em></li>`).join('');
-  return `<div class="nx-h-panel nx-h-demo-card"><div class="nx-h-demo-head"><span class="nx-h-kpi-t">Dépenses IA (ce mois)</span>${DEMO_TAG}</div><b class="nx-h-kpi-v">€ 24,50</b><small><span class="nx-h-delta">−18 %</span> vs période précédente</small>${bars([30, 34, 40, 46, 52, 60, 70, 82, 95], '#D8B36F')}</div>`
-    + `<div class="nx-h-panel nx-h-demo-card"><div class="nx-h-demo-head"><span class="nx-h-kpi-t">Utilisation des modèles</span>${DEMO_TAG}</div><div class="nx-h-donut-wrap"><svg viewBox="0 0 100 100" class="nx-h-donut" aria-hidden="true">${arcs}</svg><div class="nx-h-donut-c"><b>128K</b><span>tokens</span></div></div><ul class="nx-h-legend">${legend}</ul></div>`
-    + `<section class="nx-h-panel nx-h-activity nx-h-demo-card"><div class="nx-h-demo-head"><h2>Activité récente</h2>${DEMO_TAG}</div><ul class="nx-h-acts">${acts}</ul></section>`;
-}
+/** The menu of the example, with the states of the demonstration. Names are the modules' own (no module is invented). */
+export const DEMO_MODULES = Object.freeze([
+  { key: 'core', label: 'Nordla Core', state: 'DISPONIBLE', detail: '' },
+  { key: 'finance', label: 'Finance', state: 'LECTURE SEULE', detail: 'Démonstration' },
+  { key: 'procurement', label: 'Stock / Achats', state: 'DISPONIBLE', detail: 'Démonstration' },
+  { key: 'analytics', label: 'Analyses', state: 'LECTURE SEULE', detail: 'Démonstration' },
+  { key: 'growth', label: 'Croissance', state: 'DISPONIBLE', detail: 'Démonstration' },
+  { key: 'creative', label: 'Création', state: 'LIMITÉ', detail: 'Démonstration' },
+]);

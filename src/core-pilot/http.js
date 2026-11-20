@@ -136,6 +136,13 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         json(res, 200, await finance.inbox()); return true;
       }
       if (p === '/api/core/modules' && m === 'GET') { json(res, 200, await modules(actor)); return true; }
+      if (p === '/api/core/sales' && m === 'GET') { // read-only figures of the Core home (Analytics' own engine). Same rights as the Analyses module; no reader = not connected, never a zero.
+        if (!analytics) { json(res, 200, { status: 'NOT_CONNECTED' }); return true; }
+        const allowed = decideModuleOpen({ key: 'analytics', role: actor?.role ?? null, activeCodes: await activeModules() }).ok;
+        if (!allowed) { json(res, 200, { status: 'RESERVED' }); return true; }
+        const r = await analytics.salesOverview({ periodKey: 'last_30_days' }).catch((e) => ({ ok: false, error: e?.code ?? 'DATA_UNAVAILABLE' }));
+        json(res, 200, r.ok ? { status: 'AVAILABLE', ...r } : { status: 'UNAVAILABLE', reason: r.error ?? 'DATA_UNAVAILABLE' }); return true;
+      }
       if (p === '/api/core/branding' && m === 'GET') { json(res, 200, branding ? await branding.status() : { status: 'NOT_CONNECTED' }); return true; }
       if (p === '/api/core/branding/check' && m === 'POST') { if (!branding) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } const b = await body(req); json(res, 200, await branding.checkText(String(b.text ?? '').slice(0, 4000))); return true; }
       if (p === '/api/core/branding/approve' && m === 'POST') { if (!branding) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } json(res, 200, await branding.approve(actor)); return true; }

@@ -1,20 +1,25 @@
-// Nordla Core dashboard, laid out as the Core reference. Left: the main menu (navigation to modules). Centre: three indicators, the Nordla
-// ring with its four elements, the activity of the human decisions. Right: AI spend, model use and recent activity. Every figure comes from a
-// real source (the decisions journal, the module list, the session). When a source does not exist in the code, the panel says
-// « Données non disponibles » instead of a chart. Nothing here invents a function, a figure, a period or a right.
+// Nordla Core home, the commercial layout of the client reference (PC and phone). Left: the indicators of the sales (Ventes, Commandes, Panier
+// moyen). Centre: the Nordla ring with its four elements. Right: the sales evolution and the sales split by channel. Bottom: four Core functions
+// (À traiter pour vous, Parle à Nordla, Connexions, Activité récente). Every figure comes from the server (Analytics' own sales engine, the
+// decisions journal, the connections overview). When a source is missing the panel says « Données indisponibles » and draws nothing: no zero,
+// no invented figure. The example figures live only in the demonstration (?demo=1), with a « DÉMO » tag.
 import { esc } from '../dom.js';
-import { demoLeft, demoRight, DEMO_BANNER } from './nordla-demo.js';
+import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MODULES } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
   sourcing: '#B92335', finance: '#46778D', analytics: '#7842B8', procurement: '#E87924',
   branding: '#C84FA4', marketing: '#F17821', creative: '#A65F35', growth: '#D1A44F',
 });
+// Colours of the sales split (channels), taken from the reference: green-teal, orange, blue-grey, gold, grey, navy.
+const CHANNEL_COLOURS = ['#1E5B52', '#E0822B', '#7594B5', '#C9A24A', '#9AA3AE', '#2F4A6D'];
+const CONNECTION_IDS = ['shopify', 'instagram', 'tiktok', 'google_business_profile'];
+const CONNECTION_LABEL = { shopify: 'Shopify', instagram: 'Instagram', tiktok: 'TikTok', google_business_profile: 'Google Business Profile' };
 
 const SAFE_HTTPS = /^https:\/\/[^\s"'<>]+$/;
-const SHORT = { sourcing: 'Sourcing', analytics: 'Analyses', procurement: 'Stock / Achats' };
+const SHORT = { sourcing: 'Sourcing', analytics: 'Analyses', procurement: 'Stock / Achats', growth: 'Croissance', creative: 'Création' };
 const APPROVED = ['APPROVED', 'APPROVED_ALTERNATIVE'];
-export const NO_DATA = 'Données non disponibles';
+export const NO_DATA = 'Données indisponibles';
 
 /** The menu entries, in the server's order, each with its single action when the server confirms one. Sourcing comes last. Pure. */
 export function homeCards(modules, { online = true } = {}) {
@@ -49,23 +54,57 @@ function navHtml(c) {
   return `<span class="nx-h-nav nx-h-nav-off">${dot}<span>${esc(c.label)}</span><small>${esc(c.state)}</small></span>`;
 }
 
-/** The three real indicators, computed from the decisions journal. Anything that is not a list means Core could not answer. */
+/** The decisions journal, read as Core's activity and its pending validations. Anything that is not a list means Core could not answer. */
 export function coreSummary(decisions) {
-  if (!Array.isArray(decisions)) return { available: false, awaiting: null, approved: null, recent: [] };
-  const awaiting = decisions.filter((d) => !d.human_decision && d.recommendation).length;
+  if (!Array.isArray(decisions)) return { available: false, awaiting: null, approved: null, recent: [], pending: [] };
+  const pending = decisions.filter((d) => !d.human_decision && d.recommendation);
   const approved = decisions.filter((d) => d.human_decision && APPROVED.includes(d.human_decision.decision)).length;
   const recent = [...decisions].sort((a, b) => (String(a.created_at) < String(b.created_at) ? 1 : -1)).slice(0, 5);
-  return { available: true, awaiting, approved, recent };
+  return { available: true, awaiting: pending.length, approved, recent, pending };
+}
+
+/** The sales of the period, as the Core home shows them. Pure: the server's figures in, the figures of the screen out. The average basket is
+ *  computed as Nordla defines it everywhere else (net sales excl. VAT divided by the number of orders). Null when the server did not confirm sales. */
+export function salesModel(sales) {
+  if (!sales || sales.status !== 'AVAILABLE') return { available: false };
+  const val = (list, key) => { const f = (list ?? []).find((x) => x?.key === key); return typeof f?.value === 'number' ? f.value : null; };
+  const net = val(sales.values, 'net_sales_ex_tax');
+  const orders = val(sales.values, 'order_count');
+  const delta = (key) => { const r = (sales.comparison?.rows ?? []).find((x) => x?.key === key); return typeof r?.delta_pct === 'number' ? r.delta_pct : null; };
+  const weekly = (sales.weekly ?? []).slice(-7).map((w) => ({
+    label: dayLabel(w.week_start), net: typeof w.net_sales_ex_tax === 'number' ? w.net_sales_ex_tax : null,
+    orders: typeof w.order_count === 'number' ? w.order_count : null,
+    basket: typeof w.net_sales_ex_tax === 'number' && w.order_count > 0 ? w.net_sales_ex_tax / w.order_count : null,
+  }));
+  const raw = (sales.channels ?? []).map((c) => ({ label: String(c.label ?? c.ref ?? 'Canal'), net: val(c.values, 'net_sales_ex_tax') })).filter((c) => c.net != null && c.net > 0);
+  const total = raw.reduce((s, c) => s + c.net, 0);
+  return {
+    available: true, currency: sales.currency ?? 'EUR', source: String(sales.source ?? ''),
+    net, orders, basket: net != null && orders > 0 ? net / orders : null,
+    deltas: { net: delta('net_sales_ex_tax'), orders: delta('order_count'), basket: delta('aov_ex_tax') },
+    weekly, channels: raw.map((c, i) => ({ ...c, share: total > 0 ? c.net / total : 0, colour: CHANNEL_COLOURS[i % CHANNEL_COLOURS.length] })),
+  };
+}
+
+/** The four Core connections, with the state the server returned for each (never a generic label). Pure. */
+export function connectionRows(overview) {
+  if (!overview || !Array.isArray(overview.categories)) return null;
+  const all = overview.categories.flatMap((c) => c.providers ?? []);
+  return CONNECTION_IDS.map((id) => {
+    const p = all.find((x) => x?.id === id);
+    if (!p) return { id, label: CONNECTION_LABEL[id], statusLabel: 'Statut non disponible', connected: false };
+    const connected = (p.connections ?? []).some((c) => c.state === 'VERIFIED' || c.state === 'LINKED');
+    return { id, label: String(p.label ?? CONNECTION_LABEL[id]), statusLabel: connected ? 'Connecté' : String(p.statusLabel ?? 'Statut non disponible'), connected };
+  });
 }
 
 const DECIDED = { APPROVED: 'Validée', APPROVED_ALTERNATIVE: 'Validée (alternative)', REJECTED: 'Refusée', DEFERRED: 'Reportée' };
 const dateFr = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
-
-function kpi(title, value, source) {
-  return `<div class="nx-h-kpi"><span class="nx-h-kpi-t">${esc(title)}</span><b class="nx-h-kpi-v${value === null ? ' na' : ''}">${value === null ? esc(NO_DATA) : esc(String(value))}</b><span class="nx-h-kpi-s">${esc(source)}</span></div>`;
-}
-
-
+const dayLabel = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? String(iso ?? '') : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+const money = (v, cur = 'EUR') => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur }).format(v);
+const pct = (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1).replace('.', ',')} %`;
+const bars = (values) => { const max = Math.max(...values.map((v) => (v ?? 0)), 0); return values.map((v) => (max > 0 && v != null ? Math.max(4, Math.round((v / max) * 100)) : 0)); };
+const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 /** Four pillars of Core: name, sub-line and an icon. They describe the parts of Core, not the live state of any connection. */
 const PILLARS = [
@@ -75,22 +114,16 @@ const PILLARS = [
   { key: 'bottom', name: 'Règles', sub: 'et validations', icon: '<path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>' },
 ];
 
-const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+/** A commercial indicator card. `spark` = bar heights (0-100) from the real weekly series, drawn only when it exists. */
+function kpiCard({ title, value, delta, spark, caption, demo }) {
+  const v = value == null ? `<b class="nx-h-kpi-v na">Indisponible</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`;
+  const d = typeof delta === 'number' ? `<span class="nx-h-delta ${delta < 0 ? 'down' : 'up'}">${esc(pct(delta))}</span>` : '';
+  const s = spark ? `<div class="nx-h-spark" aria-hidden="true">${spark.map((h) => `<span style="height:${h}%"></span>`).join('')}</div>` : '';
+  return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header>${v}${d}${s}<small>${esc(caption)}</small></article>`;
+}
 
-/** Decorative mountain banner (not data): soft layered hills in the client accents. */
-const MOUNTAIN = `<svg class="nx-h-mountain" viewBox="0 0 600 160" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M0 140 L120 70 L200 110 L300 40 L420 100 L520 60 L600 110 L600 160 L0 160 Z" fill="#DDE1E7"/><path d="M0 150 L140 100 L260 130 L380 80 L500 120 L600 95 L600 160 L0 160 Z" fill="#F1F3F6"/><path d="M300 40 L330 70 M120 70 L150 100" stroke="#A87932" stroke-width="1" fill="none"/></svg>`;
-
-/** The Core dashboard, as the client mockup. Real data only: indicators come from the decisions journal and draw a bar only when it exists;
- *  missing measures are said once, quietly, instead of several empty frames. `decisions` is null while loading, 'UNAVAILABLE' when Core cannot answer. */
-export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null, demo = false } = {}) {
-  const loading = online && modules === null && !error;
-  const list = Array.isArray(modules) ? modules : [];
-  const cards = homeCards(list, { online });
-  const sum = coreSummary(decisions);
-  const status = online ? 'Connecté au serveur' : 'Hors connexion';
-  const note = !online ? '<p class="nx-h-note warn">Hors connexion : seul Sourcing fonctionne. Les autres fonctions reprendront avec la connexion au serveur.</p>' : loading ? '<p class="nx-h-note">Chargement…</p>' : '';
-  const err = error ? `<p class="nx-h-note warn">${esc(error)}</p>` : '';
-  const roleChip = role ? `<span class="nx-h-chip">Rôle : ${esc(role)}</span>` : '';
+/** The mobile and PC ring: the four pillars around Nordla. Same content in both layouts. */
+function ringSvg() {
   const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#A87932"/>`; }).join('');
   const card = (p, cx, cy) => `<g class="nx-h-svg-node">
       <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
@@ -99,7 +132,7 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#111827">${esc(p.name)}</text>
       <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#566170">${esc(p.sub)}</text>
     </g>`;
-  const svgRing = `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
+  return `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
       ${dots}
       <circle cx="320" cy="230" r="150" fill="none" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
       <circle cx="320" cy="230" r="108" fill="#FFFFFF" stroke="#A87932" stroke-width="2.5"/>
@@ -113,7 +146,72 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       ${card(PILLARS[2], 520, 230)}
       ${card(PILLARS[3], 320, 410)}
     </svg>`;
-  // Mobile ring: the whole ring in a 3x3 grid (Nordla in the centre, the four pillars around it, gold connectors, dotted outer ring).
+}
+
+/** The Core home. `sales`, `connections` and `decisions` are null while loading; `sales` = { status: 'AVAILABLE' | 'RESERVED' | 'NOT_CONNECTED' | 'UNAVAILABLE' } otherwise.
+ *  `demo` shows the example figures instead, each with a « DÉMO » tag, and the banner. */
+export function nordlaHomeHtml({ modules = null, decisions = null, sales = null, connections = null, online = true, error = '', role = null, demo = false, linkConnections = false } = {}) {
+  const shown = demo ? DEMO_MODULES : modules;
+  const sh = demo ? DEMO_SALES : sales;
+  const conn = demo ? DEMO_CONNECTIONS : connections;
+  const dec = demo ? [] : decisions;
+  const loading = online && !demo && modules === null && !error;
+  const cards = homeCards(Array.isArray(shown) ? shown : [], { online: online && !demo });
+  const sum = coreSummary(dec);
+  const sm = salesModel(sh);
+  const status = demo ? 'Démonstration' : online ? 'Connecté au serveur' : 'Hors connexion';
+  const statusClass = demo || online ? 'ok' : 'off';
+  const note = !online && !demo ? '<p class="nx-h-note warn">Hors connexion : seul Sourcing fonctionne. Les autres fonctions reprendront avec la connexion au serveur.</p>' : loading ? '<p class="nx-h-note">Chargement…</p>' : '';
+  const salesNote = !demo && sh?.status === 'UNAVAILABLE' ? '<p class="nx-h-note warn">' + esc(NO_DATA) + ' : Analytics ne répond pas pour le moment. Les autres fonctions restent disponibles.</p>' : '';
+  const err = error ? `<p class="nx-h-note warn">${esc(error)}</p>` : '';
+  // Why a sales figure is missing, as the server said it: loading, reserved, not connected, or unavailable (never a zero).
+  const WHY = { RESERVED: 'Accès réservé au propriétaire, à un administrateur ou au comptable', NOT_CONNECTED: 'Source commerciale non raccordée' };
+  const waitOr = () => (!online && !demo ? 'Hors connexion' : sh === null ? 'Chargement…' : (WHY[sh.status] ?? 'Indisponible'));
+  const caption = (text) => (demo ? 'Données d’illustration (DÉMO)' : text);
+
+  // ---- commercial indicators (left on PC, top on phone)
+  const ventes = sm.available
+    ? kpiCard({ title: 'Ventes', value: money(sm.net, sm.currency), delta: sm.deltas.net, spark: bars(sm.weekly.map((w) => w.net)), caption: caption(`Ventes nettes HT, 30 derniers jours · ${sm.source}`), demo })
+    : kpiCard({ title: 'Ventes', value: null, caption: waitOr(false), demo });
+  const commandes = sm.available
+    ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: bars(sm.weekly.map((w) => w.orders)), caption: caption(`30 derniers jours · ${sm.source}`), demo })
+    : kpiCard({ title: 'Commandes', value: null, caption: waitOr(false), demo });
+  const panier = sm.available && sm.basket != null
+    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
+    : kpiCard({ title: 'Panier moyen', value: null, caption: waitOr(false), demo });
+
+  // ---- charts: evolution (weekly bars) and split by channel (donut)
+  const weeklyOk = sm.available && sm.weekly.some((w) => w.net != null);
+  const evo = weeklyOk
+    ? `<div class="nx-h-chart" role="img" aria-label="Ventes par semaine">${bars(sm.weekly.map((w) => w.net)).map((h, i) => `<div class="nx-h-cbar"><span style="height:${h}%" title="${esc(money(sm.weekly[i].net, sm.currency))}"></span><small>${esc(sm.weekly[i].label)}</small></div>`).join('')}</div>`
+    : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
+  const split = sm.available && sm.channels.length
+    ? `<div class="nx-h-split"><div class="nx-h-donut" style="background:conic-gradient(${sm.channels.reduce((acc, c) => { const from = acc.at; const to = from + c.share * 100; acc.parts.push(`${c.colour} ${from.toFixed(2)}% ${to.toFixed(2)}%`); acc.at = to; return acc; }, { at: 0, parts: [] }).parts.join(', ')})" role="img" aria-label="Répartition des ventes par canal"><span>${esc(money(sm.net, sm.currency))}</span></div>
+        <ul class="nx-h-legend">${sm.channels.map((c) => `<li><i style="background:${c.colour}"></i><span>${esc(c.label)}</span><b>${Math.round(c.share * 100)} %</b></li>`).join('')}</ul></div>`
+    : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
+  const evoCard = `<article class="nx-h-panel nx-h-chart-card"><header class="nx-h-ph"><h2>Évolution des ventes</h2>${demo ? DEMO_TAG : ''}</header>${evo}<small>${esc(caption('Ventes nettes HT par semaine, rapport Analyses'))}</small></article>`;
+  const splitCard = `<article class="nx-h-panel nx-h-chart-card"><header class="nx-h-ph"><h2>Répartition des ventes</h2>${demo ? DEMO_TAG : ''}</header>${split}<small>${esc(caption('Canaux tels qu’enregistrés dans votre boutique'))}</small></article>`;
+
+  // ---- four Core functions (bottom)
+  const todo = dec === null ? '<p class="nx-h-quiet-line">Chargement…</p>' : !Array.isArray(dec) ? `<p class="nx-h-quiet-line">${esc(NO_DATA)} : le journal des décisions ne répond pas.</p>`
+    : sum.pending.length === 0 ? '<p class="nx-h-quiet-line">Aucune validation en attente</p>'
+    : `<ul class="nx-h-list">${sum.pending.slice(0, 3).map((d) => `<li><span>${esc(d.subject?.title ?? 'Décision d’achat')}</span></li>`).join('')}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les validations</button>`;
+  const connBody = conn === null ? '<p class="nx-h-quiet-line">Chargement…</p>'
+    : conn === 'UNAVAILABLE' ? `<p class="nx-h-quiet-line">${esc(NO_DATA)} : l’état des connexions ne répond pas.</p>`
+    : `<ul class="nx-h-conn">${conn.map((c) => `<li><span class="nx-h-cdot${c.connected ? ' ok' : ''}" aria-hidden="true"></span><b>${esc(c.label)}</b><em>${esc(c.statusLabel)}</em></li>`).join('')}</ul>${linkConnections && !demo ? '<a class="nx-h-link" href="/settings/connections">Voir les connexions</a>' : ''}`;
+  const act = sum.available && sum.recent.length
+    ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
+    : `<li class="nx-h-empty">${sum.available ? 'Les dernières actions enregistrées apparaîtront ici.' : 'Le journal des décisions est indisponible.'}</li>`;
+  const bottom = `<section class="nx-h-bottom" aria-label="Fonctions Core">
+      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>À traiter pour vous</h2>${demo ? DEMO_TAG : ''}</header>${todo}</article>
+      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>Parle à Nordla</h2><span class="nx-h-readonly">Lecture seule</span></header>
+        <div class="nx-h-ask"><input id="nx-home-q" maxlength="1000" placeholder="Posez une question sur vos données…" aria-label="Votre question"><button type="button" class="nx-h-btn" data-act="nx-home-ask">Demander</button></div>
+        <small>Nordla répond sur vos données, sans exécuter aucune action.</small></article>
+      <article class="nx-h-panel nx-h-fn"><header class="nx-h-ph"><h2>Connexions</h2>${demo ? DEMO_TAG : ''}</header>${connBody}</article>
+      <article class="nx-h-panel nx-h-fn nx-h-activity"><header class="nx-h-ph"><h2>Activité récente</h2></header><ul class="nx-h-acts">${act}</ul></article>
+    </section>`;
+
+  // ---- ring (PC SVG + phone grid, the same four elements)
   const pillarM = (p, cls) => `<div class="nx-h-rm ${cls}"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`;
   const ringM = `<div class="nx-h-ring-m" role="img" aria-label="Nordla et ses quatre piliers">
       ${pillarM(PILLARS[0], 'nx-h-rm-top')}
@@ -122,26 +220,16 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       ${pillarM(PILLARS[2], 'nx-h-rm-right')}
       ${pillarM(PILLARS[3], 'nx-h-rm-bottom')}
     </div>`;
-  const links = connections ? '<p class="nx-h-ring-link"><a href="/settings/connections">Voir les connexions</a></p>' : '';
-  // Indicators: real counts from the journal, with a bar proportional to the decisions when the journal exists. Otherwise one quiet line.
-  const total = sum.available ? (decisions?.length ?? 0) : 0;
-  const bar = (n, colour) => (total > 0 ? `<span class="nx-h-bar-track"><span class="nx-h-bar-fill" style="width:${Math.round((n / total) * 100)}%;background:${colour}"></span></span>` : '');
-  const leftCol = sum.available
-    ? `<div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">Tâches en cours</span><b class="nx-h-kpi-v">${esc(String(sum.awaiting))}</b>${bar(sum.awaiting, '#D8B36F')}<small>Décisions d’achat en attente de votre décision</small></div>
-       <div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">Actions validées</span><b class="nx-h-kpi-v">${esc(String(sum.approved))}</b>${bar(sum.approved, '#6EADA2')}<small>Décisions validées dans le journal</small></div>`
-    : `<div class="nx-h-panel nx-h-kpi-card nx-h-quiet"><span class="nx-h-kpi-t">Tâches, actions et temps moyen</span><small>Données non disponibles : le journal des décisions de Core ne répond pas.</small></div>`;
-  const act = sum.available && sum.recent.length
-    ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
-    : `<li class="nx-h-empty">${sum.available ? 'Aucune décision pour le moment.' : 'Journal des décisions indisponible.'}</li>`;
+
   const searchBar = `<div class="nx-h-search" aria-hidden="true"><span class="nx-h-search-ico">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><span class="nx-h-search-txt">Rechercher dans Nordla…</span></div>`;
   return `<section class="nx-home${demo ? ' nx-home-demo' : ''}" aria-label="Nordla Core">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
-      <div class="nx-h-brand"><span class="nx-h-logo">N</span><b>Nordla</b></div>
-      <span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span>
+      <img class="nx-h-logo-img nx-h-logo-top" src="/assets/nordla-logo.png" alt="Nordla" width="120" height="34">
+      <span class="nx-h-status ${statusClass}">${esc(status)}</span>
     </header>
     <aside class="nx-home-side" aria-label="Menu principal">
-      <div class="nx-h-brand nx-h-brand-side"><span class="nx-h-logo">N</span><b>Nordla</b></div>
+      <img class="nx-h-logo-img" src="/assets/nordla-logo.png" alt="Nordla, vos données en action" width="150" height="43">
       <ul>
         <li class="nx-h-cur"><span class="nx-h-tile nx-h-tile-core">${icon('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', 16)}</span><span>Tableau de bord</span></li>
         <li><button type="button" class="nx-h-nav" data-act="nx-open-panel"><span class="nx-h-tile nx-h-tile-ask">${icon('<path d="M4 5h16v11H9l-5 4z"/>', 16)}</span><span>Parle à Nordla</span></button></li>
@@ -156,23 +244,22 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
           <span class="nx-h-avatar" aria-label="Profil">${icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', 18)}</span>
         </div>
       </div>
+      ${demo ? DEMO_BANNER : ''}
       <header class="nx-h-hero">
-        ${MOUNTAIN}
         <div class="nx-h-hero-txt">
           <h1>Nordla Core</h1>
           <p>Votre entreprise, augmentée par l’IA</p>
-          <span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span> ${roleChip}
+          <span class="nx-h-status ${statusClass}">${esc(status)}</span>${demo ? ` ${DEMO_TAG}` : ''}${role ? ` <span class="nx-h-chip">Rôle : ${esc(role)}</span>` : ''}
         </div>
+        <div class="nx-h-hero-art" aria-hidden="true"><img class="nx-h-hero-img" src="/assets/nordla-hero.png" alt="" width="521" height="165"><span class="nx-h-claim">Des idées<br>des résultats.</span></div>
       </header>
-      ${note}${err}${demo ? DEMO_BANNER : ''}
-      <div class="nx-h-cols">
-        <div class="nx-h-col nx-h-col-l">${demo ? demoLeft() : ''}<div class="nx-h-real">${leftCol}</div></div>
-        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${ringM}${links}</section>
-        <div class="nx-h-col nx-h-col-r">${demo ? demoRight() : ''}<div class="nx-h-real">
-          <div class="nx-h-panel nx-h-quiet"><span class="nx-h-kpi-t">Dépenses IA et modèles</span><small>Non suivis dans Core : aucune source de coût ou d’usage.</small></div>
-          <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
-        </div></div>
+      ${note}${salesNote}${err}
+      <div class="nx-h-band">
+        <div class="nx-h-kcol">${ventes}${commandes}${panier}</div>
+        <section class="nx-h-stage" aria-label="Nordla">${ringSvg()}${ringM}</section>
+        <div class="nx-h-ccol">${evoCard}${splitCard}</div>
       </div>
+      ${bottom}
     </div>
   </section>`;
 }
