@@ -348,3 +348,9 @@ body:has(.nxd-page) #tabs { display: none !important; }
   .nxd-models-body ul { width: 100%; }
   .nxd-spend .nxd-spark { width: 100%; height: 90px; }
 }
+
+/* Pass 18: on mobile the picture is a small strip, the client comes for the Core content. */
+@media (max-width: 899px) {
+  .nxd-hero-art { height: 84px; }
+  .nxd-hero-claim { font-size: 12px; right: 10px; bottom: 6px; }
+}
