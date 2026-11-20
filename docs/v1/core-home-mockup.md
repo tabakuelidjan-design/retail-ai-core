@@ -1,0 +1,34 @@
+# Maquette de l'accueil Nordla Core : référence visuelle (non validée)
+
+Statut au 2026-11-20. **Référence visuelle seulement.** Cette maquette n'est pas un écran livré, ni une preuve d'état. Image : `docs/v1/reference/core-home-mockup.webp`.
+
+## Ce qu'elle montre et ce qui en est retenu
+
+| Élément de la maquette | Retenu pour la V1 | Condition |
+|---|---|---|
+| Titre « Nordla Core », bandeau « Système opérationnel » | oui | l'état affiché doit venir du serveur, pas être figé |
+| Grille « Mes modules » (cartes avec état et chevron) | oui | même structure que `GET /api/core/modules`, un module = une carte |
+| Modules Finance, Stock & Achats, China Sourcing, Analyses, Développement des ventes, Branding & Création, Fournisseurs | oui | chacun avec son état réel : DISPONIBLE, LECTURE SEULE, LIMITÉ, NON RACCORDÉ… |
+| Modules Ventes & CRM, Publications & Campagnes, Produits, Conformité, Agents & Automatisations | **non** | non construits ou non vérifiés : ne pas les afficher comme disponibles (catalogue seulement) |
+| Chiffres (tâches 12, actions 28, temps 2 min, dépenses IA € 24,50, 128K tokens, répartition des modèles) | **non** | valeurs d'exemple : aucune donnée réelle, ne doivent pas apparaître en production |
+| Anneau central « Agents IA / Données / Outils / Règles » | non pour la V1 | décoratif ; ne pas introduire de fonction non vérifiée |
+| Activité des agents (dernières actions) | non pour la V1 | pas de journal d'activité unifié vérifié |
+| Sécurité & Guardian (pied de menu) | à décider | seulement si l'écran existe |
+| Menu latéral (Parle à Nordla, Finance, China Sourcing, Stock & Achats, Analyses, Fournisseurs, Conformité, Paramètres) | partiel | n'afficher que les entrées dont le module est construit et autorisé pour la personne |
+
+## Règles à respecter pour l'implémentation
+
+- Les états et les droits viennent de `GET /api/core/modules` et du rôle courant. Aucune carte n'affiche « disponible » sans confirmation du serveur.
+- Sourcing est une carte de module comme les autres ; il n'est plus l'écran par défaut.
+- Le retour « Accueil Nordla » depuis chaque module ramène à cette page commune.
+- Pas de chiffre d'exemple, pas de faux état, pas de route inventée.
+- Le style (dégradés or, couleurs chaudes) est un choix visuel à valider par le propriétaire avant implémentation ; il n'est pas une spécification.
+
+## Écart constaté avec l'état actuel
+
+Aujourd'hui, la racine du service Sourcing affiche l'application Sourcing ; le panneau à sept modules existe (`src/sourcing/ui/modules-panel.js`) mais n'est pas l'entrée. Le lien « Accueil Nordla » de Growth ramène à cette racine Sourcing. Ces deux points sont à corriger pour atteindre la maquette.
+
+## Décision requise
+
+1. Valider la maquette comme cible visuelle, ou demander une version corrigée (modules non construits retirés, chiffres d'exemple retirés).
+2. Autoriser ensuite le plan d'implémentation sur branche locale, sans push ni déploiement.
