@@ -60,7 +60,7 @@ export async function askNordla({ text, caseId = null }, { runtime, getCase, ext
   // ---- which modules are connected here (said as is, from the same table the "not connected" answers use)
   if (/\bmodules?\b|raccord|connect/.test(t) && /\bquel|liste|disponible|\bwhich\b|\bwhat\b|\betat\b|statut/.test(t) && !/(facture|vente|tresorerie|dossier|fournisseur)/.test(t)) {
     const off = Object.values(NOT_CONNECTED).filter((v, i, a) => a.indexOf(v) === i);
-    return { status: 'ANSWERED', answer: ['Relié à ce serveur : China Sourcing (dossiers fournisseurs) et le journal de décisions du Core.', 'Pas encore relié :', ...off.map((o) => `• ${o}`)].join(String.fromCharCode(10)), sources: [], limits: off };
+    return { status: 'ANSWERED', answer: ['Relié à ce serveur : Sourcing (dossiers fournisseurs) et le journal de décisions du Core.', 'Pas encore relié :', ...off.map((o) => `• ${o}`)].join(String.fromCharCode(10)), sources: [], limits: off };
   }
   // ---- Stock / Achats (read-only tools over the persistent procurement store); without it, the router below says the stock is NOT connected
   const procDown = { status: 'MODULE_NOT_CONNECTED', module: 'procurement', answer: 'Stock / Achats ne répond pas pour le moment (service ou base indisponible). Rien n’a été changé ; réessayez dans un instant. Aucun chiffre de stock ou de commande n’est donné.', sources: [], limits: ['Stock / Achats indisponible'] };
