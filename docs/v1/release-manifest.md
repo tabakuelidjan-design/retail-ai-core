@@ -65,6 +65,12 @@ Méthode : connexion par `POST /api/auth/login` depuis un script local (mot de p
 
 Non vérifié : retour vers Core depuis chaque module (le lien « Accueil Nordla » est présent sur Finance, Analyses et Growth, mais le clic n'a pas été joué) ; actions fermées (écritures) ; tableau Core à l'écran ; Sourcing/Achats/Stock et Brand/Marketing/Creator à l'écran.
 
+### Liens Core → Growth → retour (2026-11-20, lecture seule, compte propriétaire)
+
+- Lien « Où les visiteurs abandonnent » sur l'accueil Sourcing : ouvre un nouvel onglet, enchaîne `302 /sso` → `200 /api/auth/session` → `200 /api/growth/home`. Growth s'ouvre connecté (rôle OWNER). Échantillon : 4/4 à 10 s d'attente. Des essais à 6 s ont montré soit une page vide, soit le formulaire de connexion : c'est un délai de chargement, non un échec d'autorisation.
+- Retour « ← Accueil Nordla » depuis Growth : ramène à la racine du service Sourcing (`sourcing-staging-staging.up.railway.app/`), c'est-à-dire l'écran Sourcing, **pas un accueil Nordla commun** (voir la demande d'accueil Core). Vérifié sur ordinateur et à 375 px.
+- Aucune action d'écriture jouée.
+
 ### Recette API staging, 19 contrôles (2026-11-20, `scripts/recette-staging.mjs` sans `NORDLA_RECETTE_SERVICE_KEY`)
 
 - **19/19 conformes.** Propriétaire : Core, Finance et Analyses ouverts, données lues (200/200). Comptable : Finance et Analyses ouverts, données lues. Lecture seule : ouverture Finance et Analyses refusée (403), écriture Core refusée (403), refus retrouvé par `requestId`. Suspendu : connexion et statut refusés (401). Autre commerce : refusé (401). Sans session : 401.
