@@ -79,8 +79,8 @@ const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height
 /** Decorative mountain banner (not data): soft layered hills in the client accents. */
 const MOUNTAIN = `<svg class="nx-h-mountain" viewBox="0 0 600 160" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M0 140 L120 70 L200 110 L300 40 L420 100 L520 60 L600 110 L600 160 L0 160 Z" fill="#DDE1E7"/><path d="M0 150 L140 100 L260 130 L380 80 L500 120 L600 95 L600 160 L0 160 Z" fill="#F1F3F6"/><path d="M300 40 L330 70 M120 70 L150 100" stroke="#A87932" stroke-width="1" fill="none"/></svg>`;
 
-/** The Core dashboard, as the client mockup: top bar, mountain banner, title, state pill, three columns (indicators, Nordla ring, right panels).
- *  `modules` and `decisions` are null while loading; `decisions` is 'UNAVAILABLE' when Core cannot answer. Empty panels say so in one quiet line. */
+/** The Core dashboard, as the client mockup. Real data only: indicators come from the decisions journal and draw a bar only when it exists;
+ *  missing measures are said once, quietly, instead of several empty frames. `decisions` is null while loading, 'UNAVAILABLE' when Core cannot answer. */
 export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null } = {}) {
   const loading = online && modules === null && !error;
   const list = Array.isArray(modules) ? modules : [];
@@ -112,11 +112,23 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       ${card(PILLARS[2], 520, 230)}
       ${card(PILLARS[3], 320, 410)}
     </svg>`;
-  const tiles = `<div class="nx-h-pillars-m"><div class="nx-h-core-m"><span>N</span></div>${PILLARS.map((p) => `<div class="nx-h-pillar"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`).join('')}</div>`;
+  // Mobile ring: the whole ring in a 3x3 grid (Nordla in the centre, the four pillars around it, gold connectors, dotted outer ring).
+  const pillarM = (p, cls) => `<div class="nx-h-rm ${cls}"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`;
+  const ringM = `<div class="nx-h-ring-m" role="img" aria-label="Nordla et ses quatre piliers">
+      ${pillarM(PILLARS[0], 'nx-h-rm-top')}
+      ${pillarM(PILLARS[1], 'nx-h-rm-left')}
+      <div class="nx-h-rm-core"><span>N</span></div>
+      ${pillarM(PILLARS[2], 'nx-h-rm-right')}
+      ${pillarM(PILLARS[3], 'nx-h-rm-bottom')}
+    </div>`;
   const links = connections ? '<p class="nx-h-ring-link"><a href="/settings/connections">Voir les connexions</a></p>' : '';
-  const kpiTasks = sum.available ? String(sum.awaiting) : null;
-  const kpiDone = sum.available ? String(sum.approved) : null;
-  const indicator = (title, value, hint) => `<div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">${esc(title)}</span>${value === null ? `<b class="nx-h-empty-v">${esc(NO_DATA)}</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`}<small>${esc(hint)}</small></div>`;
+  // Indicators: real counts from the journal, with a bar proportional to the decisions when the journal exists. Otherwise one quiet line.
+  const total = sum.available ? (decisions?.length ?? 0) : 0;
+  const bar = (n, colour) => (total > 0 ? `<span class="nx-h-bar-track"><span class="nx-h-bar-fill" style="width:${Math.round((n / total) * 100)}%;background:${colour}"></span></span>` : '');
+  const leftCol = sum.available
+    ? `<div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">Tâches en cours</span><b class="nx-h-kpi-v">${esc(String(sum.awaiting))}</b>${bar(sum.awaiting, '#D8B36F')}<small>Décisions d’achat en attente de votre décision</small></div>
+       <div class="nx-h-panel nx-h-kpi-card"><span class="nx-h-kpi-t">Actions validées</span><b class="nx-h-kpi-v">${esc(String(sum.approved))}</b>${bar(sum.approved, '#6EADA2')}<small>Décisions validées dans le journal</small></div>`
+    : `<div class="nx-h-panel nx-h-kpi-card nx-h-quiet"><span class="nx-h-kpi-t">Tâches, actions et temps moyen</span><small>Données non disponibles : le journal des décisions de Core ne répond pas.</small></div>`;
   const act = sum.available && sum.recent.length
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
     : `<li class="nx-h-empty">${sum.available ? 'Aucune décision pour le moment.' : 'Journal des décisions indisponible.'}</li>`;
@@ -153,15 +165,10 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
       </header>
       ${note}${err}
       <div class="nx-h-cols">
-        <div class="nx-h-col nx-h-col-l">
-          ${indicator('Tâches en cours', kpiTasks, 'Décisions d’achat en attente de votre décision')}
-          ${indicator('Actions validées', kpiDone, 'Décisions validées dans le journal')}
-          ${indicator('Temps moyen', null, 'Aucune mesure de délai dans Core')}
-        </div>
-        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${tiles}${links}</section>
+        <div class="nx-h-col nx-h-col-l">${leftCol}</div>
+        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${ringM}${links}</section>
         <div class="nx-h-col nx-h-col-r">
-          <div class="nx-h-panel"><span class="nx-h-kpi-t">Dépenses IA (ce mois)</span><b class="nx-h-empty-v">${esc(NO_DATA)}</b><small>Aucun suivi de coût IA dans Core.</small></div>
-          <div class="nx-h-panel"><span class="nx-h-kpi-t">Utilisation des modèles</span><b class="nx-h-empty-v">${esc(NO_DATA)}</b><small>Aucun suivi d’usage des modèles dans Core.</small></div>
+          <div class="nx-h-panel nx-h-quiet"><span class="nx-h-kpi-t">Dépenses IA et modèles</span><small>Non suivis dans Core : aucune source de coût ou d’usage.</small></div>
           <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
         </div>
       </div>

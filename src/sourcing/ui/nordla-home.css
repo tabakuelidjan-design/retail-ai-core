@@ -54,7 +54,7 @@
 
 @media (min-width: 900px) {
   .nx-home { position: fixed; inset: 0; z-index: 10; overflow: auto; display: grid; grid-template-columns: 240px 1fr; }
-  body:has(.nx-home) #tabs { display: none; }
+
 }
 
 @media (max-width: 1180px) and (min-width: 900px) {
@@ -67,7 +67,7 @@
   .nx-h-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #FFFFFF; color: #111827; border-bottom: 1px solid #E5E7EB; position: sticky; top: 0; z-index: 4; }
   .nx-h-top .nx-h-brand { padding: 0; font-size: 17px; flex: 1; }
   .nx-h-top .nx-h-status { font-size: 11px; padding: 4px 9px; }
-  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #F3EEE5; color: #111827; font-size: 20px; cursor: pointer; }
+  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #F3F4F6; color: #111827; font-size: 20px; cursor: pointer; }
   .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; background: #FFFFFF; }
   .nx-home.nx-menu-open .nx-home-side { display: block; }
   .nx-h-brand-side { display: flex; }
@@ -161,4 +161,37 @@
   .nx-h-cols { grid-template-columns: 1fr; gap: 12px; }
   .nx-h-col-l, .nx-h-col-r { flex-direction: column; }
   .nx-h-stage { min-height: 0; }
+}
+
+/* The Sourcing bottom bar (and its blue button) is never shown on the Core home. */
+body:has(.nx-home) #tabs { display: none !important; }
+
+/* Indicator bars drawn only from real journal counts. */
+.nx-h-bar-track { display: block; height: 6px; border-radius: 4px; background: #F1F3F6; overflow: hidden; margin: 6px 0 4px; }
+.nx-h-bar-fill { display: block; height: 100%; border-radius: 4px; }
+.nx-h-quiet { background: #FCFCFC; }
+
+/* Mobile ring: the whole ring in a 3x3 grid, shown only on small screens. */
+.nx-h-ring-m { display: none; }
+@media (max-width: 899px) {
+  .nx-h-ring-m { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 16px 8px; align-items: center; justify-items: center; position: relative; padding: 10px 0 16px; }
+  .nx-h-rm { position: relative; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; box-sizing: border-box; }
+  .nx-h-rm b { font-size: 13px; color: #111827; }
+  .nx-h-rm span:not(.nx-h-pillar-ico) { font-size: 11px; color: #566170; line-height: 1.2; }
+  .nx-h-rm .nx-h-pillar-ico { width: 30px; height: 30px; border-radius: 9px; background: #A87932; color: #FFFFFF; display: grid; place-items: center; margin-bottom: 4px; }
+  .nx-h-rm .nx-h-pillar-ico svg { color: #FFFFFF; }
+  .nx-h-rm-top { grid-column: 2; grid-row: 1; }
+  .nx-h-rm-left { grid-column: 1; grid-row: 2; }
+  .nx-h-rm-right { grid-column: 3; grid-row: 2; }
+  .nx-h-rm-bottom { grid-column: 2; grid-row: 3; }
+  .nx-h-rm-top::after, .nx-h-rm-bottom::before { content: ""; position: absolute; left: 50%; width: 2px; height: 12px; background: #A87932; transform: translateX(-50%); }
+  .nx-h-rm-top::after { bottom: -13px; }
+  .nx-h-rm-bottom::before { top: -13px; }
+  .nx-h-rm-left::after, .nx-h-rm-right::before { content: ""; position: absolute; top: 50%; height: 2px; width: 8px; background: #A87932; transform: translateY(-50%); }
+  .nx-h-rm-left::after { right: -9px; }
+  .nx-h-rm-right::before { left: -9px; }
+  .nx-h-rm-core { grid-column: 2; grid-row: 2; width: 104px; height: 104px; border-radius: 50%; background: #FFFFFF; border: 2.5px solid #A87932; display: grid; place-items: center; box-shadow: 0 0 0 7px #FFFFFF, 0 0 0 8px #E5E7EB; font-family: Georgia, serif; font-size: 48px; color: #A87932; }
+  .nx-h-core-m, .nx-h-pillars-m { display: none !important; }
+  .nx-h-svg { display: none; }
+  .nx-h-stage { padding: 0; background: transparent; border: 0; min-height: 0; }
 }
