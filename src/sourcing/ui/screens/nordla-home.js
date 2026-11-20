@@ -3,6 +3,7 @@
 // real source (the decisions journal, the module list, the session). When a source does not exist in the code, the panel says
 // « Données non disponibles » instead of a chart. Nothing here invents a function, a figure, a period or a right.
 import { esc } from '../dom.js';
+import { demoLeft, demoRight, DEMO_BANNER } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
@@ -81,7 +82,7 @@ const MOUNTAIN = `<svg class="nx-h-mountain" viewBox="0 0 600 160" preserveAspec
 
 /** The Core dashboard, as the client mockup. Real data only: indicators come from the decisions journal and draw a bar only when it exists;
  *  missing measures are said once, quietly, instead of several empty frames. `decisions` is null while loading, 'UNAVAILABLE' when Core cannot answer. */
-export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null } = {}) {
+export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null, demo = false } = {}) {
   const loading = online && modules === null && !error;
   const list = Array.isArray(modules) ? modules : [];
   const cards = homeCards(list, { online });
@@ -133,7 +134,7 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
     : `<li class="nx-h-empty">${sum.available ? 'Aucune décision pour le moment.' : 'Journal des décisions indisponible.'}</li>`;
   const searchBar = `<div class="nx-h-search" aria-hidden="true"><span class="nx-h-search-ico">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><span class="nx-h-search-txt">Rechercher dans Nordla…</span></div>`;
-  return `<section class="nx-home" aria-label="Nordla Core">
+  return `<section class="nx-home${demo ? ' nx-home-demo' : ''}" aria-label="Nordla Core">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
       <div class="nx-h-brand"><span class="nx-h-logo">N</span><b>Nordla</b></div>
@@ -163,14 +164,14 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
           <span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span> ${roleChip}
         </div>
       </header>
-      ${note}${err}
+      ${note}${err}${demo ? DEMO_BANNER : ''}
       <div class="nx-h-cols">
-        <div class="nx-h-col nx-h-col-l">${leftCol}</div>
+        <div class="nx-h-col nx-h-col-l">${demo ? demoLeft() : ''}<div class="nx-h-real">${leftCol}</div></div>
         <section class="nx-h-stage" aria-label="Nordla">${svgRing}${ringM}${links}</section>
-        <div class="nx-h-col nx-h-col-r">
+        <div class="nx-h-col nx-h-col-r">${demo ? demoRight() : ''}<div class="nx-h-real">
           <div class="nx-h-panel nx-h-quiet"><span class="nx-h-kpi-t">Dépenses IA et modèles</span><small>Non suivis dans Core : aucune source de coût ou d’usage.</small></div>
           <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
-        </div>
+        </div></div>
       </div>
     </div>
   </section>`;
