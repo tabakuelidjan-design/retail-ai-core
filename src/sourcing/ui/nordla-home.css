@@ -253,13 +253,13 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
 .nx-h-kcol { gap: 12px; }
 .nx-h-donut span small { display: block; margin-top: 3px; font-size: 9px; font-weight: 400; color: #6B7280; line-height: 1.2; }
 @media (min-width: 900px) {
-  .nx-h-split { grid-template-columns: 118px minmax(0, 1fr); gap: 12px; }
-  .nx-h-donut { width: 118px; height: 118px; }
-  .nx-h-donut span { max-width: 72px; font-size: 12px; }
+  .nx-h-split { grid-template-columns: 140px minmax(0, 1fr); gap: 10px; }
+  .nx-h-donut { width: 140px; height: 140px; }
+  .nx-h-donut span { max-width: 84px; font-size: 11px; }
   .nx-h-donut span small { font-size: 8px; }
-  .nx-h-legend li { grid-template-columns: 10px minmax(0, 1fr) auto; font-size: 12px; gap: 6px; }
+  .nx-h-legend li { grid-template-columns: 10px minmax(0, 1fr) auto; font-size: 11px; gap: 5px; }
   .nx-h-legend li > span { min-width: 0; }
-  .nx-h-legend li .nx-h-demo-tag { font-size: 9px; padding: 1px 5px; }
+  .nx-h-legend li .nx-h-demo-tag { font-size: 8px; padding: 1px 4px; }
   .nx-h-legend li.nx-h-total { grid-template-columns: 10px minmax(0, 1fr) auto; }
   .nx-h-legend b { white-space: nowrap; }
 }
