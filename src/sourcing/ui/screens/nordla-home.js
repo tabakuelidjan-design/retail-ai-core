@@ -40,31 +40,39 @@ function actionOf(m) {
 function actionHtml(c) {
   const a = c.action;
   if (!a) return '';
-  if (a.type === 'local') return `<button type="button" class="btn" data-act="sl-nav" data-key="home">${esc(a.label)}</button>`;
+  if (a.type === 'local') return `<button type="button" class="btn nx-home-btn" data-act="sl-nav" data-key="home">${esc(a.label)}</button>`;
   // A Growth link keeps its https href: the single sign-on handler reads it as the plain fallback.
-  if (a.type === 'nx' && a.href) return `<a class="btn" href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${esc(a.label)}</a>`;
-  if (a.type === 'nx') return `<button type="button" class="btn" data-act="${esc(a.act)}">${esc(a.label)}</button>`;
-  return `<a class="btn" href="${esc(a.href)}">${esc(a.label)}</a>`;
+  if (a.type === 'nx' && a.href) return `<a class="btn nx-home-btn" href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${esc(a.label)}</a>`;
+  if (a.type === 'nx') return `<button type="button" class="btn nx-home-btn" data-act="${esc(a.act)}">${esc(a.label)}</button>`;
+  return `<a class="btn nx-home-btn" href="${esc(a.href)}">${esc(a.label)}</a>`;
 }
 
-/** The home screen. `modules` is null while loading. */
+// Badge colour per server state (the state text itself is always the server's).
+const STATE_TONE = { DISPONIBLE: 'ok', 'LECTURE SEULE': 'info', LIMITÉ: 'warn', 'À APPROUVER': 'warn', 'À VÉRIFIER': 'warn', BLOQUÉ: 'bad', 'NON RACCORDÉ': 'off', 'NON CONFIGURÉ': 'off', 'NON ACTIVÉ': 'off', 'ACCÈS RÉSERVÉ': 'off' };
+const tone = (state) => 'st-' + (STATE_TONE[state] ?? 'off');
+
+/** Core home, one layout for every width: a common menu on the left (desktop) or as a bar (375 px), then the module grid.
+ *  `modules` is null while loading. Colours and structure follow the Core reference; no figure, page or right is added here. */
 export function nordlaHomeHtml({ modules, online = true, error = '' } = {}) {
   const loading = online && modules === null && !error; // a failed load shows its error, never an endless "Chargement"
   const cards = homeCards(modules ?? [], { online });
   const note = !online
-    ? '<p class="small warn">Hors connexion : seul Sourcing fonctionne. Les autres modules reprendront avec la connexion au serveur.</p>'
-    : loading ? '<p class="small muted">Chargement des modules…</p>' : '';
-  const err = error ? `<p class="small warn">${esc(error)}</p>` : '';
+    ? '<p class="nx-home-note warn">Hors connexion : seul Sourcing fonctionne. Les autres modules reprendront avec la connexion au serveur.</p>'
+    : loading ? '<p class="nx-home-note muted">Chargement des modules…</p>' : '';
+  const err = error ? `<p class="nx-home-note warn">${esc(error)}</p>` : '';
+  const menu = [`<li><span class="nx-home-dot" style="background:#14263f"></span>Accueil</li>`, ...cards.map((c) => `<li data-nav="${esc(c.key)}"><span class="nx-home-dot" style="background:${esc(c.colour)}"></span>${esc(c.label)}</li>`)].join('');
   return `<section class="nx-home" aria-label="Accueil Nordla">
-    <h1>Nordla</h1>
-    <p class="small muted">Votre entreprise, un accueil commun. Chaque module garde ses propres droits.</p>
-    ${note}${err}
-    <div class="nx-home-grid">${cards.map((c) => `<article class="card nx-home-card" data-module="${esc(c.key)}" style="border-left:6px solid ${esc(c.colour)}">
-      <h2>${esc(c.label)}</h2>
-      <p class="small"><b>${esc(c.state)}</b></p>
-      ${c.detail ? `<p class="small muted">${esc(c.detail)}</p>` : ''}
-      ${actionHtml(c)}
-    </article>`).join('')}</div>
+    <aside class="nx-home-side" aria-label="Menu Nordla"><div class="nx-home-brand"><b>Nordla</b></div><ul>${menu}</ul></aside>
+    <div class="nx-home-main">
+      <header class="nx-home-head"><h1>Nordla Core</h1><span class="nx-home-status ${online ? 'ok' : 'off'}">${online ? 'Connecté' : 'Hors connexion'}</span></header>
+      ${note}${err}
+      <h2 class="nx-home-title">Mes modules</h2>
+      <div class="nx-home-grid">${cards.map((c) => `<article class="nx-home-card" data-module="${esc(c.key)}" style="--mc:${esc(c.colour)}">
+        <div class="nx-home-card-top"><span class="nx-home-icon" aria-hidden="true">${esc(c.label.charAt(0))}</span><div><h3>${esc(c.label)}</h3><span class="nx-home-badge ${tone(c.state)}">${esc(c.state)}</span></div></div>
+        ${c.detail ? `<p class="nx-home-detail">${esc(c.detail)}</p>` : ''}
+        ${actionHtml(c)}
+      </article>`).join('')}</div>
+    </div>
   </section>`;
 }
 

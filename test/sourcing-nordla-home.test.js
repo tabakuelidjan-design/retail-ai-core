@@ -82,3 +82,12 @@ test('return link: one button back to the Nordla home', () => {
   assert.ok(nordlaBackBar().includes('data-act="sl-nordla"'));
   assert.ok(nordlaBackBar().includes('← Accueil Nordla'));
 });
+
+test('redesign: the visible label is Sourcing, never China Sourcing; no unbuilt module or invented figure appears', () => {
+  const html = nordlaHomeHtml({ modules: SERVER, online: true });
+  assert.ok(!html.includes('China Sourcing'), 'label');
+  assert.ok(html.includes('>Sourcing<') || html.includes('>Sourcing</h3>'), 'Sourcing shown');
+  for (const name of ['Ventes &amp; CRM', 'Ventes & CRM', 'Publications', 'Agents &amp; Automatisations', 'Conformité']) assert.ok(!html.includes(name), name);
+  assert.ok(html.includes('class="nx-home-side"'), 'common menu present');
+  assert.ok(html.includes('--mc:'), 'one colour per module');
+});
