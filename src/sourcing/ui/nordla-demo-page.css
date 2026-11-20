@@ -210,3 +210,11 @@ body:has(.nxd-page) #tabs { display: none !important; }
 /* Pass 7: green pillars (Données, Règles) win over the gold gradient; status text centred in its pill. */
 .p-left .nxd-p-ico, .p-bottom .nxd-p-ico { background: #18534C !important; }
 .nxd-status { justify-content: center; text-align: center; min-width: 210px; box-sizing: border-box; }
+
+/* Pass 8: real logo (transparent PNG) top-left; Sécurité & Guardian as a menu button at the bottom. */
+.nxd-logo-img { height: 58px; width: auto; display: block; }
+.nxd-brand { padding: 2px 6px 12px; }
+.nxd-guard-btn { margin-top: auto; display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #E5E7EB; background: #FFFFFF; color: #111827; font: inherit; font-size: 14px; text-align: left; cursor: default; }
+.nxd-guard-btn .dot { margin-left: auto; }
+
+.nxd-side { position: sticky; top: 0; height: 100vh; box-sizing: border-box; }

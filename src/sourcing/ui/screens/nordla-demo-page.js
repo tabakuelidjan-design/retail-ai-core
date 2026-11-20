@@ -31,7 +31,6 @@ const DEMO = '<span class="nxd-tag">DÉMO</span>';
 const MENU = [
   ['grid', 'Tableau de bord', '#111827', true],
   ['chat', 'Parle à Nordla', '#A87932'],
-  ['globe', 'China Sourcing', '#B92335'],
   ['wallet', 'Finance', '#46778D'],
   ['box', 'Stock & Achats', '#E87924'],
   ['cart', 'Ventes & CRM', '#3B82F6'],
@@ -40,12 +39,13 @@ const MENU = [
   ['users', 'Fournisseurs', '#6B7280'],
   ['shield', 'Conformité', '#6B7280'],
   ['gear', 'Paramètres', '#6B7280'],
+  ['globe', 'Sourcing', '#B92335'],
 ];
 const MODULES = [
   ['wallet', 'Finance', 'Comptabilité et paiements', '#46778D'],
   ['box', 'Stock & Achats', 'Inventaire et fournisseurs', '#E87924'],
   ['cart', 'Ventes & CRM', 'Clients et opportunités', '#3B82F6'],
-  ['globe', 'China Sourcing', 'Recherche fournisseurs', '#B92335'],
+  ['globe', 'Sourcing', 'Recherche fournisseurs', '#B92335'],
   ['chart', 'Analyses', 'Données et rapports', '#7842B8'],
   ['flow', 'Développement des ventes', 'Croissance et opportunités', '#D1A44F'],
   ['paint', 'Branding & Création', 'Contenus et visuels', '#C84FA4'],
@@ -56,7 +56,7 @@ const MODULES = [
   ['flow', 'Agents & Automatisations', 'Assistants et workflows', '#8B5E34'],
 ];
 const ACTIVITY = [
-  ['globe', 'China Sourcing', 'Analyse de fournisseurs en cours', 'Il y a 2 h', '#B92335'],
+  ['globe', 'Sourcing', 'Analyse de fournisseurs en cours', 'Il y a 2 h', '#B92335'],
   ['wallet', 'Finance', 'Rapprochement bancaire terminé', 'Il y a 15 min', '#46778D'],
   ['box', 'Stock & Achats', 'Réception de stock enregistrée', 'Il y a 32 min', '#E87924'],
   ['cart', 'Ventes & CRM', 'Nouveau contact qualifié', 'Il y a 1 h', '#3B82F6'],
@@ -81,8 +81,8 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
   const ringDots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<i style="left:${(50 + 47 * Math.cos(a)).toFixed(2)}%;top:${(50 + 47 * Math.sin(a)).toFixed(2)}%"></i>`; }).join('');
   return `<section class="nx-home nxd-page" aria-label="Nordla Core (démonstration)">
   <div class="nxd-banner">Affichage de démonstration : valeurs d’exemple, non réelles.</div>
-  <aside class="nxd-side"><div class="nxd-brand"><span class="nxd-logo">N</span><b>Nordla</b></div><ul>${menu}</ul>
-    <div class="nxd-guard"><span class="nxd-ico">${svg('shield', 22, '#087A4B')}</span><div><b>Sécurité &amp; Guardian</b><span><i class="dot"></i> Données protégées</span></div></div></aside>
+  <aside class="nxd-side"><div class="nxd-brand"><img class="nxd-logo-img" src="/assets/nordla-logo.png" alt="Nordla - Vos données en action"></div><ul>${menu}</ul>
+    <button type="button" class="nxd-guard-btn" aria-disabled="true"><span class="nxd-ico">${svg('shield', 20, '#087A4B')}</span><span>Sécurité &amp; Guardian</span><i class="dot"></i></button></aside>
   <div class="nxd-main">
     <div class="nxd-top"><button type="button" class="nxd-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button><div class="nxd-search">${svg('search', 18, '#9CA3AF')}<span>Rechercher dans Nordla…</span></div>
       <div class="nxd-top-r"><span class="nxd-bell">${svg('bell', 20, '#374151')}<i></i></span><span class="nxd-avatar">JD</span></div></div>
