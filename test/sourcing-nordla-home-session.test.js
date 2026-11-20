@@ -18,7 +18,7 @@ function panel({ token, online = true, reply }) {
 test('session: a signed-in Nordla session (token "session") loads the modules and repaints the home', async () => {
   const t = panel({ token: 'session' });
   await t.p.loadHomeModules();
-  assert.deepEqual(t.calls, ['/api/core/modules']);
+  assert.deepEqual(t.calls, ['/api/core/modules', '/api/core/decisions']);
   assert.equal(t.repaints(), 1);
 });
 

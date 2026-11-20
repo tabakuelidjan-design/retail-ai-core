@@ -1,7 +1,7 @@
 // Nordla home (Core entry): cards come only from the server's module list, rights are never invented, Sourcing is a module, the return link is one button.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { homeCards, nordlaHomeHtml, nordlaBackBar, MODULE_COLOURS } from '../src/sourcing/ui/screens/nordla-home.js';
+import { homeCards, nordlaHomeHtml, nordlaBackBar, MODULE_COLOURS, coreSummary, NO_DATA } from '../src/sourcing/ui/screens/nordla-home.js';
 
 const SERVER = [
   { key: 'core', label: 'Nordla Core', state: 'DISPONIBLE', detail: 'x' },
@@ -17,8 +17,8 @@ const SERVER = [
 
 test('cards: Sourcing is a module card, first, with a local action that works offline', () => {
   const cards = homeCards(SERVER, { online: false });
-  assert.equal(cards[0].key, 'sourcing');
-  assert.deepEqual(cards[0].action, { type: 'local', to: 'sourcing', label: 'Ouvrir Sourcing' });
+  assert.equal(cards[cards.length - 1].key, 'sourcing', 'Sourcing is last in the menu');
+  assert.deepEqual(cards[cards.length - 1].action, { type: 'local', to: 'sourcing', label: 'Ouvrir Sourcing' });
   assert.equal(cards.filter((c) => c.action && c.action.type !== 'local').length, 0, 'offline: no server action');
 });
 
@@ -72,7 +72,7 @@ test('html: escapes server text, renders the states, and never shows a figure of
 });
 
 test('html: loading and offline say so, and the offline screen keeps Sourcing', () => {
-  assert.ok(nordlaHomeHtml({ modules: null, online: true }).includes('Chargement des modules'));
+  assert.ok(nordlaHomeHtml({ modules: null, online: true }).includes('Chargement'));
   const off = nordlaHomeHtml({ modules: null, online: false });
   assert.ok(off.includes('Hors connexion'));
   assert.ok(off.includes('data-act="sl-nav"'), 'Sourcing stays reachable offline');
@@ -97,6 +97,24 @@ test('no duplicate module list: the content has no module cards and no grid, onl
   assert.ok(!html.includes('Mes modules'));
   assert.ok(!html.includes('nx-home-grid'));
   assert.ok(!html.includes('data-module='));
-  assert.ok(html.includes('Ce que Core offre'));
+  assert.ok(html.includes('Activité récente') && html.includes('Nordla Core'));
   assert.ok(html.includes('Analyses') && !html.includes('>Analytics<'));
+});
+
+test("dashboard figures: come only from the decisions journal; without it, the panel says no data", () => {
+  const decisions = [
+    { id: 1, created_at: "2026-11-01T10:00:00Z", recommendation: { kind: "X" }, human_decision: null, subject: { title: "Coque" } },
+    { id: 2, created_at: "2026-11-02T10:00:00Z", recommendation: { kind: "Y" }, human_decision: { decision: "APPROVED" }, subject: { title: "Gourde" } },
+    { id: 3, created_at: "2026-11-03T10:00:00Z", recommendation: null, human_decision: null, subject: { title: "Sans reco" } },
+  ];
+  const s = coreSummary(decisions);
+  assert.equal(s.awaiting, 1);
+  assert.equal(s.approved, 1);
+  assert.equal(s.recent[0].id, 3);
+  const off = nordlaHomeHtml({ modules: SERVER, decisions: "UNAVAILABLE", online: true });
+  assert.ok(off.includes(NO_DATA));
+  assert.ok(!/nx-h-kpi-v[^>]*>d/.test(off), "no invented figure when Core cannot answer");
+  const on = nordlaHomeHtml({ modules: SERVER, decisions, online: true });
+  assert.ok(on.includes("Gourde") && on.includes("Validée"));
+  assert.ok(!on.includes("Temps moyen</span><b class=\"nx-h-kpi-v\">"), "average time is not invented");
 });

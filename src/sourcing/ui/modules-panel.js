@@ -20,6 +20,8 @@ export function createModulesPanel({ S, api, refresh, repaintHome = () => {} }) 
     if (st.homeTried || !S.online || !S.token) return; st.homeTried = true;
     // A failed load is a state of its own: the home must say so, not stay on "Chargement" forever.
     try { const m = await api('/api/core/modules'); st.homeModules = Array.isArray(m?.modules) ? m.modules : null; st.homeFailed = !st.homeModules; } catch { st.homeModules = null; st.homeFailed = true; }
+    // The decisions journal feeds the Core dashboard (tasks, validated actions, activity). If Core cannot answer, the panels say so.
+    if (st.homeModules) { try { const d = await api('/api/core/decisions'); st.homeDecisions = Array.isArray(d?.decisions) ? d.decisions : 'UNAVAILABLE'; } catch { st.homeDecisions = 'UNAVAILABLE'; } }
     if (st.homeModules) repaintHome();
   }
   async function post(path, body, after) { st.busy = true; st.error = ''; refresh(); let failed = false; try { const r = await api(path, { method: 'POST', body: JSON.stringify(body ?? {}) }); after?.(r); /* NOT after?.(await api()): optional chaining would skip the request itself when there is no callback */ } catch (e) { failed = true; fail(e); } st.busy = false; await load({ preserveError: failed }); }
@@ -35,6 +37,8 @@ export function createModulesPanel({ S, api, refresh, repaintHome = () => {} }) 
     const t = ev.target.closest?.('[data-act^="nx-"]'); if (!t || st.busy) return;
     const a = t.dataset.act; st.open = t.closest('[data-nx-module]')?.dataset.nxModule ?? st.open; // keep the section the person works in open after the redraw
     if (a === 'nx-load') return load();
+    if (a === 'nx-open-panel') { document.getElementById('btn-cases')?.click(); return; } // the Nordla panel (Parle à Nordla, décisions, marque, campagnes, création) opens from its own menu button
+    if (a === 'nx-menu') { document.querySelector('.nx-home')?.classList.toggle('nx-menu-open'); return; } // mobile: the common menu behind ☰
     if (a === 'nx-parle') return parle(document.getElementById('nx-q')?.value);
     if (a === 'nx-parle-ex') { st.askInput = t.dataset.label; return parle(t.dataset.q, t.dataset.label); }
     if (a === 'nx-open-growth') { // single sign-on: a one-time ticket for THIS Nordla session; any failure falls back to the plain link (Growth then asks its own sign-in, never a broken page). No repaint: this also runs from the home.
