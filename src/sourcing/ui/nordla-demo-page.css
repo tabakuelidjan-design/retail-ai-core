@@ -230,3 +230,9 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .nxd-guard-btn:hover { background: #F3F4F6; }
 .nxd-guard-btn > span:not(.nxd-ico) { white-space: nowrap; }
 .nxd-guard-btn .dot { flex: 0 0 8px; }
+
+/* Pass 11: the picture sits top-right without a frame, as in the mockup, fading into the page on its left edge. */
+.nxd-hero { overflow: visible; }
+.nxd-hero-art { position: absolute; right: -12px; top: -24px; bottom: -4px; width: 58%; min-width: 0; }
+.nxd-hero-img { border-radius: 0; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26%); mask-image: linear-gradient(to right, transparent 0, #000 26%); }
+.nxd-hero-claim { right: 40px; }
