@@ -29,7 +29,7 @@ export function syncChip(sync) {
   const k = sync?.kind ?? 'local'; const icon = k === 'conflict' ? 'alert' : k === 'synced' ? 'check' : 'sync';
   return `<button type="button" class="nx-sync k-${esc(k)}" data-act="sl-nav" data-key="more" aria-label="État de la sauvegarde : ${esc(sync?.label ?? '')}">${ic(icon)}<span>${esc(sync?.label ?? '')}</span></button>`;
 }
-export const brandBar = (sync) => `<header class="nx-brand"><img src="/icon.svg" alt="" width="40" height="40" class="nx-logo"><div class="nx-wm"><b>Nordla</b><small>CHINA SOURCING</small></div>${syncChip(sync)}</header>`;
+export const brandBar = (sync) => `<header class="nx-brand"><img src="/icon.svg" alt="" width="40" height="40" class="nx-logo"><div class="nx-wm"><b>Nordla</b><small>SOURCING</small></div>${syncChip(sync)}</header>`;
 export const pageBar = ({ title, sub = '', back = null, right = '' }) => `<header class="nx-bar">${back ? `<button type="button" class="nx-iconbtn" data-act="${esc(back.act)}"${back.key !== undefined ? ` data-key="${esc(back.key)}"` : ''} aria-label="${esc(back.label ?? 'Retour')}">${ic('back')}</button>` : ''}<div class="nx-bt">${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<p>${esc(sub)}</p>` : ''}</div>${right}</header>`;
 /** A message: a string is a notice (amber); { text, kind: 'ok' } is a confirmation (green, with a check). */
 export const flashHtml = (f) => { if (!f) return ''; const text = typeof f === 'string' ? f : f.text; const ok = typeof f === 'object' && f.kind === 'ok'; return text ? `<p class="nx-flash${ok ? ' ok' : ''}" role="status">${ok ? ic('check') : ''}<span>${esc(text)}</span></p>` : ''; };
