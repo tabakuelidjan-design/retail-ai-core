@@ -206,3 +206,11 @@ Les dix images envoyées sont identiques (même contenu binaire) aux fichiers d�
 | Sourcing mobile | accueil, fournisseurs, noter, visites, plus | libellés et icônes différents (« Exposants », « Messages ») ; parcours fiche / prise de note à comparer écran par écran |
 
 Non fait ici : comparaison pixel par pixel ; décision de la couleur de menu par module. Les écarts ci-dessus sont des points à trancher avant implémentation.
+
+### Accueil Core et menu commun (2026-11-20, `feature/nordla-home-v1` : `5b66a47b`)
+
+- Accueil Core refait selon la maquette de référence : menu commun à gauche (ordinateur) ou en bandeau (375 px), une couleur par module, grille des modules lue depuis `/api/core/modules`, états confirmés par le serveur. Aucun module non construit, aucun chiffre fictif, libellé « Sourcing ».
+- Fichiers : `src/sourcing/ui/screens/nordla-home.js`, `src/sourcing/ui/nordla-home.css` (nouveau), `src/sourcing/ui/index.html`, `test/sourcing-nordla-home.test.js` (10/10).
+- Captures : `Desktop/nordla-galerie-v2/index.html` ; seule Connexions (ordinateur) est validée, le reste est à revoir.
+- Non fait : menu commun dans les pages Finance, Analyses et Growth (services séparés) ; pages des modules refaites selon leurs maquettes ; barre basse et icônes de la maquette ; Achats et Brand sans écran dédié.
+- Aucun push, aucun déploiement.
