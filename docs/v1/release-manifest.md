@@ -46,6 +46,14 @@ Conclusion : seul Sourcing est conforme au manifeste. Finance, Analyses et Growt
 - **Non réalisé** : connexion Core, états des modules avec compte, accès et retour Finance / Analyses / Sourcing / Growth, rôles, suspension, politique MFA, Brand / Marketing / Creator en session.
 - Aucune écriture, aucune migration, aucune modification de variable.
 
+### Recette API staging, 19 contrôles (2026-11-20, `scripts/recette-staging.mjs` sans `NORDLA_RECETTE_SERVICE_KEY`)
+
+- **19/19 conformes.** Propriétaire : Core, Finance et Analyses ouverts, données lues (200/200). Comptable : Finance et Analyses ouverts, données lues. Lecture seule : ouverture Finance et Analyses refusée (403), écriture Core refusée (403), refus retrouvé par `requestId`. Suspendu : connexion et statut refusés (401). Autre commerce : refusé (401). Sans session : 401.
+- **Non exécutés, volontairement** : étapes 20 à 25 (révocation après suspension). Elles suspendent puis réactivent un membre par la clé de service ; cette écriture n'est pas autorisée.
+- Comptes : les cinq comptes de recette existent déjà (configuration locale `~/.nordla-recette/staging-accounts.env`, datée du 2026-11-19). Aucun compte n'a été créé. Aucun compte n'a été supprimé ni désactivé.
+- Écritures produites : seules les sessions de connexion, comportement normal de l'application.
+- **Non réalisé** : contrôle visuel ordinateur et mobile connecté (tableau Core, états des modules, retour depuis chaque module, Brand, Marketing, Creator). Il demande une session navigateur.
+
 ### Contrôles sans session (2026-11-20, après `b490fccd`)
 
 | Service | Public | Ordinateur | Mobile | Constat |
