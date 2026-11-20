@@ -206,3 +206,7 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .p-bottom { bottom: 3%; }
 .p-left { left: 1%; }
 .p-right { right: 1%; }
+
+/* Pass 7: green pillars (Données, Règles) win over the gold gradient; status text centred in its pill. */
+.p-left .nxd-p-ico, .p-bottom .nxd-p-ico { background: #18534C !important; }
+.nxd-status { justify-content: center; text-align: center; min-width: 210px; box-sizing: border-box; }
