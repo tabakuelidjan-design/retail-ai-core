@@ -20,6 +20,32 @@ Remarques :
 - `src/service-start.js` de la release Sourcing refuse de démarrer si `NORDLA_SERVICE` est absent ou inconnu.
 - Finance : pas de route `/version` dans la release `361c06f5`. Analyses a une route `/version` (`src/analytics-premium/server/app.js`).
 
+## 1 bis. Vérification Railway (lecture seule, 2026-11-20)
+
+Projet `app.nordla.app`, environnement `staging` uniquement. Lecture par `railway variable list` (clés et `NORDLA_SERVICE` seulement, aucune valeur secrète affichée), `railway deployment list` (dernier SUCCESS) et `GET /version` public.
+
+| Service Railway | `NORDLA_SERVICE` | SHA servi (dernier SUCCESS) | Manifeste `fb53586d` | Constat |
+|---|---|---|---|---|
+| `sourcing-staging` | `sourcing` | `9a65da9e` (`release/sourcing-staging`), confirmé par `/version` | `9a65da9e` | **conforme** ; `/version` répond `"service":"core"` pour ce service |
+| `core-staging` | `core-once` | non renseigné par Railway (aucun métadonnée commit) | `core` = `9a65da9e` | **non vérifié** ; le service n'est pas en mode `core` |
+| `Core` (sans `NORDLA_SERVICE`) | absent | aucun déploiement listé | — | service hérité, non utilisé dans le manifeste |
+| `finance-staging` | `finance` | `64e61735` (`release/finance-staging`), confirmé par `/version` | `361c06f5` | **écart** : `64e61735` est la tête de `origin/release/finance-staging`, descendante de `361c06f5` |
+| `Finance` (sans `NORDLA_SERVICE`) | absent | aucun déploiement listé | — | service hérité |
+| `analytics-staging` | `analytics` | `d3b30381` (`release/analytics-staging`), confirmé par `/version` | `f440255c` | **écart** : `d3b30381` est descendante de `f440255c` mais n'est atteignable depuis aucune branche locale ni distante de ce clone ; `origin/release/analytics-staging` = `f440255c` |
+| `Analytics` (sans `NORDLA_SERVICE`) | absent | aucun déploiement listé | — | service hérité |
+| `growth-staging` | `growth` | `1588e1c7` (dernier déploiement, `/version` absent : 404) | `fb9eafe4` | **écart** : `1588e1c7` descendante de `fb9eafe4`, non atteignable depuis une branche de ce clone ; `/healthz` répond `{"ok":true}` |
+| `growth-staging Copy`, `shopify-stub-staging` | — | non examinés | — | hors manifeste |
+
+Conclusion : seul Sourcing est conforme au manifeste. Finance, Analyses et Growth servent des commits plus récents que ceux du manifeste, et Analyses et Growth servent des commits non publiés sur les branches release. **Le manifeste `fb53586d` ne décrit pas l'état servi pour ces trois services.** Il doit être corrigé par le propriétaire ou par une nouvelle release, pas par cette clôture.
+
+## 1 ter. Recette staging (2026-11-20)
+
+- Aucun compte de test n'a été trouvé en configuration locale sécurisée (pas de fichier d'identifiants pour `owner-test`, `admin-test`, `accountant-test`, `viewer-test`, `suspended-test` dans `~/.nordla` ni dans les dépôts). `staging-recipe.md` précise qu'aucun compte n'a été créé.
+- Vérification sans identifiant, ordinateur et mobile (375×812) : la page de connexion Sourcing charge, sans erreur console, sans défilement horizontal. Connexion impossible.
+- Les endpoints protégés répondent `401` sans session (`/api/core/status`, `/api/core/modules`), ce qui est le comportement attendu.
+- **Non réalisé** : connexion Core, états des modules avec compte, accès et retour Finance / Analyses / Sourcing / Growth, rôles, suspension, politique MFA, Brand / Marketing / Creator en session.
+- Aucune écriture, aucune migration, aucune modification de variable.
+
 ## 2. Modules construits : état réel
 
 États : **opérationnel** (testé de bout en bout sur son SHA, recette navigateur faite) · **partiel** (code et tests ciblés verts, recette incomplète) · **démo** (fonctionne sur données ou fournisseurs simulés seulement) · **en préparation** (code présent, non intégré ou non vérifié sur le SHA release) · **fermé** (hors V1, volontairement arrêté).
