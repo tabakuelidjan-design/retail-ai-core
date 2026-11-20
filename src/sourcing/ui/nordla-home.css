@@ -112,3 +112,15 @@
 /* Menu tiles keep their size everywhere (the mobile menu stretched them). */
 .nx-home .nx-h-nav > .nx-h-tile, .nx-home .nx-h-nav .nx-h-tile { flex: 0 0 22px; width: 22px; min-width: 22px; height: 22px; }
 .nx-home-side li > .nx-h-nav { align-items: center; }
+
+/* Chart palette (client reference). Variables only: no chart is drawn until a real data source exists. */
+:root {
+  --nx-chart-tasks: #D8B36F;
+  --nx-chart-validated: #6EADA2;
+  --nx-chart-time: #D9C29F;
+  --nx-ring-deep-green: #18534C;
+  --nx-ring-slate-blue: #31566A;
+  --nx-ring-gold: #AA7A3C;
+  --nx-ring-orange: #F27618;
+  --nx-ring-grey: #989B9D;
+}
