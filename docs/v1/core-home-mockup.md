@@ -24,6 +24,16 @@ Statut au 2026-11-20. **Référence visuelle seulement.** Cette maquette n'est p
 - Pas de chiffre d'exemple, pas de faux état, pas de route inventée.
 - Le style (dégradés or, couleurs chaudes) est un choix visuel à valider par le propriétaire avant implémentation ; il n'est pas une spécification.
 
+## Deuxième référence : Core mobile et module Finance
+
+Image : `docs/v1/reference/core-mobile-and-finance-module-mockup.webp`. Elle montre deux écrans mobiles de Core (accueil et liste « Modules ») et un écran de module desktop (Finance). Même réserves : chiffres d'exemple, modules non construits (Ventes & CRM, Produits, Conformité, Agents & Automatisations, Publications & Campagnes), insights IA non vérifiés.
+
+Règle retenue pour tous les modules :
+- Une même identité (logo Nordla, en-tête, cartes, typographie) ; chaque module a sa propre couleur dans le menu latéral (ou la barre de navigation mobile), pour que la personne voie qu'elle a changé de module.
+- Le menu latéral et la liste des modules n'affichent que les modules construits et autorisés pour la personne ; un module non construit n'est pas affiché comme une entrée active.
+- Les onglets d'un module (Vue d'ensemble, Transactions, Factures, Paiements…) ne sont montrés que si leur écran existe.
+- Les actions rapides (nouvelle facture, nouveau paiement, rapprochement, export) ne sont montrées que si l'action est vérifiée et autorisée pour le rôle. Aucune n'écrit depuis la maquette.
+
 ## Écart constaté avec l'état actuel
 
 Aujourd'hui, la racine du service Sourcing affiche l'application Sourcing ; le panneau à sept modules existe (`src/sourcing/ui/modules-panel.js`) mais n'est pas l'entrée. Le lien « Accueil Nordla » de Growth ramène à cette racine Sourcing. Ces deux points sont à corriger pour atteindre la maquette.
