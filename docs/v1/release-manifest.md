@@ -48,8 +48,9 @@ Notes :
 | Sourcing `9a65da9e` | Windows, 29 fichiers ciblés | 28 verts ; `provider-security` 5/6 (crash libuv `UV_HANDLE_CLOSING`) | suite complète Sourcing ; `security-session-assurance-finance` 2/3 |
 | Sourcing `9a65da9e` | Windows | `security-v3` 8/8, `settings-security-v2` 10/10, `settings-security` 8/8, `security-http` 20/20, `security-session-assurance` 10/10, `-analytics` 1/1, `-handoff` 2/2 | — |
 | Finance `361c06f5` | Windows | `v1-contracts` 4/4 + 1 ignoré | suite Finance complète |
+| Sourcing `9a65da9e` (rejeu 2026-11-20) | Linux Node 24.22.0 (`node:24-slim`), worktree détaché `src-9a65da9e` monté en lecture seule, `npm ci` dans le conteneur, un processus `node --test` par fichier, 29 fichiers identité / sécurité / settings / SSO | 29 fichiers verts, code 0 (`identity-*`, `security-*`, `settings-*`, `sso-*`) ; `provider-security` non inclus dans ce rejeu |
 | Analyses `f440255c` | Linux Node 24, un conteneur par fichier, 40 fichiers | 38 verts ; `security-v3` 4/5, `finance-sso-session-recheck` 6/8 | — |
-| Analyses `d0b92df3` (correction locale) | Windows | voir section 2 | Linux non rejoué |
+| Analyses `d0b92df3` (correction locale, rejeu 2026-11-20) | Linux Node 24.22.0 (`node:24-slim`), worktree `nordla-v1-analytics-fix` (HEAD `d0b92df3`, branche `fix/analytics-v1-tests`) monté en lecture seule, `npm ci` dans le conteneur, un processus `node --test` par fichier, 20 fichiers identité / sécurité / SSO / finance-sso | 20 fichiers verts, code 0 : `security-v3` 5/5, `finance-sso-session-recheck` 6/6, `analytics-sso`, `finance-sso`, `sso-contract`, `identity-*`, `security-http` | `growth-browser` exclu ; suites Analytics complètes non rejouées ; correction non poussée |
 | Growth `fb9eafe4` | Linux Node 24, une invocation `node --test` sur 58 fichiers | 487 tests, 486 réussis, 0 échec, 1 ignoré, code 0 | `growth-browser.test.js` |
 | Growth `fb9eafe4` | Windows, mêmes 58 fichiers | 507 réussis, 2 échecs (crash libuv) | — |
 
