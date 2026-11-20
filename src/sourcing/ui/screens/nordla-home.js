@@ -49,7 +49,7 @@ function actionHtml(c) {
 
 /** The home screen. `modules` is null while loading. */
 export function nordlaHomeHtml({ modules, online = true, error = '' } = {}) {
-  const loading = online && modules === null;
+  const loading = online && modules === null && !error; // a failed load shows its error, never an endless "Chargement"
   const cards = homeCards(modules ?? [], { online });
   const note = !online
     ? '<p class="small warn">Hors connexion : seul China Sourcing fonctionne. Les autres modules reprendront avec la connexion au serveur.</p>'

@@ -18,7 +18,8 @@ export function createModulesPanel({ S, api, refresh, repaintHome = () => {} }) 
   // ACCUEIL: only the module list is read (one light GET, once per page load), so "Développement des ventes" can be shown on the home. Nothing else is loaded; a failure leaves the home exactly as it was.
   async function loadHomeModules() {
     if (st.homeTried || !S.online || !S.token) return; st.homeTried = true;
-    try { const m = await api('/api/core/modules'); st.homeModules = Array.isArray(m?.modules) ? m.modules : null; } catch { st.homeModules = null; }
+    // A failed load is a state of its own: the home must say so, not stay on "Chargement" forever.
+    try { const m = await api('/api/core/modules'); st.homeModules = Array.isArray(m?.modules) ? m.modules : null; st.homeFailed = !st.homeModules; } catch { st.homeModules = null; st.homeFailed = true; }
     if (st.homeModules) repaintHome();
   }
   async function post(path, body, after) { st.busy = true; st.error = ''; refresh(); let failed = false; try { const r = await api(path, { method: 'POST', body: JSON.stringify(body ?? {}) }); after?.(r); /* NOT after?.(await api()): optional chaining would skip the request itself when there is no callback */ } catch (e) { failed = true; fail(e); } st.busy = false; await load({ preserveError: failed }); }
