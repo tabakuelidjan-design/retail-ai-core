@@ -236,3 +236,6 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .nxd-hero-art { position: absolute; right: -12px; top: -24px; bottom: -4px; width: 58%; min-width: 0; }
 .nxd-hero-img { border-radius: 0; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26%); mask-image: linear-gradient(to right, transparent 0, #000 26%); }
 .nxd-hero-claim { right: 40px; }
+
+/* Pass 12: the hero claim colour as sampled from the mockup (dark neutral grey). */
+.nxd-hero-claim { color: #333333; }
