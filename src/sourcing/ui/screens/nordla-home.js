@@ -40,7 +40,7 @@ function actionOf(m) {
 
 function navHtml(c) {
   const a = c.action;
-  const dot = `<span class="nx-h-dot" style="background:${esc(c.colour)}" aria-hidden="true"></span>`;
+  const dot = `<span class="nx-h-tile" style="background:${esc(c.colour)}" aria-hidden="true">${esc(c.label.charAt(0))}</span>`;
   if (a?.type === 'local') return `<button type="button" class="nx-h-nav" data-act="sl-nav" data-key="home">${dot}<span>${esc(c.label)}</span><small>${esc(c.state)}</small></button>`;
   if (a?.type === 'nx' && a.href) return `<a class="nx-h-nav" href="${esc(a.href)}" data-act="${esc(a.act)}" data-to="${esc(a.to)}" target="_blank" rel="noopener">${dot}<span>${esc(c.label)}</span><small>${esc(c.state)}</small></a>`;
   if (a?.type === 'nx') return `<button type="button" class="nx-h-nav" data-act="${esc(a.act)}">${dot}<span>${esc(c.label)}</span><small>${esc(c.state)}</small></button>`;
@@ -64,13 +64,17 @@ function kpi(title, value, source) {
   return `<div class="nx-h-kpi"><span class="nx-h-kpi-t">${esc(title)}</span><b class="nx-h-kpi-v${value === null ? ' na' : ''}">${value === null ? esc(NO_DATA) : esc(String(value))}</b><span class="nx-h-kpi-s">${esc(source)}</span></div>`;
 }
 
-/** The four pillars of Core. They are presented as the parts of Core, not as working functions. */
+
+
+/** Four pillars of Core: name, sub-line and an icon. They describe the parts of Core, not the live state of any connection. */
 const PILLARS = [
-  { key: 'top', name: 'Agents IA', sub: 'Orchestration' },
-  { key: 'left', name: 'Données', sub: 'Sécurisées' },
-  { key: 'right', name: 'Outils', sub: 'Connectés' },
-  { key: 'bottom', name: 'Règles', sub: 'et validations' },
+  { key: 'top', name: 'Agents IA', sub: 'Orchestration', icon: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/>' },
+  { key: 'left', name: 'Données', sub: 'Sécurisées', icon: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>' },
+  { key: 'right', name: 'Outils', sub: 'Connectés', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/>' },
+  { key: 'bottom', name: 'Règles', sub: 'et validations', icon: '<path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>' },
 ];
+
+const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 /** The Core dashboard. `modules` and `decisions` are null while loading; `decisions` is 'UNAVAILABLE' when Core cannot answer. */
 export function nordlaHomeHtml({ modules, decisions = null, online = true, error = '', connections = false, role = null } = {}) {
@@ -82,21 +86,32 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
   const note = !online ? '<p class="nx-h-note warn">Hors connexion : seul Sourcing fonctionne. Les autres fonctions reprendront avec la connexion au serveur.</p>' : loading ? '<p class="nx-h-note">Chargement…</p>' : '';
   const err = error ? `<p class="nx-h-note warn">${esc(error)}</p>` : '';
   const roleChip = role ? `<span class="nx-h-chip">Rôle : ${esc(role)}</span>` : '';
-  // The ring: Nordla at the centre, the four pillars around it, joined by lines (SVG on desktop; the same four as tiles on mobile).
-  const svgPillars = `<svg class="nx-h-svg" viewBox="0 0 640 420" role="img" aria-label="Nordla et ses quatre piliers">
-      <circle cx="320" cy="210" r="160" fill="none" stroke="#c9a15a" stroke-width="1" stroke-dasharray="4 6"/>
-      <line x1="320" y1="130" x2="320" y2="78" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="240" y1="210" x2="150" y2="210" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="400" y1="210" x2="490" y2="210" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="320" y1="290" x2="320" y2="342" stroke="#c9a15a" stroke-width="2"/>
-      <circle cx="320" cy="210" r="96" fill="#fff" stroke="#c9a15a" stroke-width="2.5"/>
-      <text x="320" y="236" text-anchor="middle" font-family="Georgia, serif" font-size="92" fill="#8b5e34">N</text>
-      <g class="nx-h-svg-node" transform="translate(320 46)"><rect x="-96" y="-30" width="192" height="62" rx="14" fill="#fff" stroke="#e6e0d3"/><text y="-2" text-anchor="middle" font-size="17" font-weight="700" fill="#14263f">Agents IA</text><text y="18" text-anchor="middle" font-size="13" fill="#6b6558">Orchestration</text></g>
-      <g class="nx-h-svg-node" transform="translate(96 210)"><rect x="-86" y="-31" width="172" height="62" rx="14" fill="#fff" stroke="#e6e0d3"/><text y="-2" text-anchor="middle" font-size="17" font-weight="700" fill="#14263f">Données</text><text y="18" text-anchor="middle" font-size="13" fill="#6b6558">Sécurisées</text></g>
-      <g class="nx-h-svg-node" transform="translate(544 210)"><rect x="-86" y="-31" width="172" height="62" rx="14" fill="#fff" stroke="#e6e0d3"/><text y="-2" text-anchor="middle" font-size="17" font-weight="700" fill="#14263f">Outils</text><text y="18" text-anchor="middle" font-size="13" fill="#6b6558">Connectés</text></g>
-      <g class="nx-h-svg-node" transform="translate(320 374)"><rect x="-96" y="-31" width="192" height="62" rx="14" fill="#fff" stroke="#e6e0d3"/><text y="-2" text-anchor="middle" font-size="17" font-weight="700" fill="#14263f">Règles</text><text y="18" text-anchor="middle" font-size="13" fill="#6b6558">et validations</text></g>
+  const pillarIcon = (k) => PILLARS.find((p) => p.key === k).icon;
+  // Desktop ring (SVG): outer gold ring with dots, Nordla in the centre, four pillar cards joined to it by lines.
+  const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#c9a15a"/>`; }).join('');
+  const card = (p, cx, cy) => `<g class="nx-h-svg-node">
+      <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#fff" stroke="#e5e7ec"/>
+      <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#8b5e34"/>
+      <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
+      <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#14263f">${esc(p.name)}</text>
+      <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#5b6478">${esc(p.sub)}</text>
+    </g>`;
+  const svgRing = `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
+      ${dots}
+      <circle cx="320" cy="230" r="150" fill="#fff" stroke="#c9a15a" stroke-width="1.2" stroke-dasharray="3 5"/>
+      <circle cx="320" cy="230" r="108" fill="#fff" stroke="#c9a15a" stroke-width="2.5"/>
+      <text x="320" y="256" text-anchor="middle" font-family="Georgia, serif" font-size="96" fill="#8b5e34">N</text>
+      <line x1="320" y1="130" x2="320" y2="90" stroke="#c9a15a" stroke-width="2"/>
+      <line x1="212" y1="230" x2="120" y2="230" stroke="#c9a15a" stroke-width="2"/>
+      <line x1="428" y1="230" x2="520" y2="230" stroke="#c9a15a" stroke-width="2"/>
+      <line x1="320" y1="330" x2="320" y2="370" stroke="#c9a15a" stroke-width="2"/>
+      ${card(PILLARS[0], 320, 50)}
+      ${card(PILLARS[1], 120, 230)}
+      ${card(PILLARS[2], 520, 230)}
+      ${card(PILLARS[3], 320, 410)}
     </svg>`;
-  const tiles = `<div class="nx-h-pillars-m">${PILLARS.map((p) => `<div class="nx-h-pillar"><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`).join('')}</div>`;
+  // Mobile: the same four pillars as tiles, Nordla above them.
+  const tiles = `<div class="nx-h-pillars-m"><div class="nx-h-core-m"><span>N</span></div>${PILLARS.map((p) => `<div class="nx-h-pillar"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`).join('')}</div>`;
   const links = connections ? '<p class="nx-h-ring-link"><a href="/settings/connections">Voir les connexions</a></p>' : '';
   const strip = [
     ['Tâches en cours', sum.available ? String(sum.awaiting) : null, 'Décisions d’achat en attente de votre décision'],
@@ -106,6 +121,7 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
   const act = sum.available && sum.recent.length
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
     : `<li class="nx-h-empty">${sum.available ? 'Aucune décision pour le moment.' : 'Journal des décisions indisponible.'}</li>`;
+  const menuIcon = (c) => `<span class="nx-h-tile" style="background:${esc(c.colour)}">${esc(c.label.charAt(0))}</span>`;
   return `<section class="nx-home" aria-label="Nordla Core">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
@@ -115,7 +131,8 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
     <aside class="nx-home-side" aria-label="Menu principal">
       <div class="nx-h-brand nx-h-brand-side"><span class="nx-h-logo">N</span><b>Nordla</b></div>
       <ul>
-        <li><button type="button" class="nx-h-nav" data-act="nx-open-panel"><span class="nx-h-dot nx-h-dot-ask" aria-hidden="true"></span><span>Parle à Nordla</span></button></li>
+        <li class="nx-h-cur"><span class="nx-h-tile nx-h-tile-core">${icon('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', 16)}</span><span>Tableau de bord</span></li>
+        <li><button type="button" class="nx-h-nav" data-act="nx-open-panel"><span class="nx-h-tile nx-h-tile-ask">${icon('<path d="M4 5h16v11H9l-5 4z"/>', 16)}</span><span>Parle à Nordla</span></button></li>
         ${cards.map((c) => `<li>${navHtml(c)}</li>`).join('')}
       </ul>
     </aside>
@@ -124,7 +141,7 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
         <div class="nx-h-head-r"><span class="nx-h-status ${online ? 'ok' : 'off'}">${esc(status)}</span>${roleChip}</div></header>
       ${note}${err}
       <div class="nx-h-hero">
-        <section class="nx-h-stage" aria-label="Nordla">${svgPillars}${tiles}${links}</section>
+        <section class="nx-h-stage" aria-label="Nordla">${svgRing}${tiles}${links}</section>
         <section class="nx-h-panel nx-h-activity"><h2>Activité récente</h2><ul class="nx-h-acts">${act}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les décisions et les fonctions Core</button></section>
       </div>
       <section class="nx-h-strip" aria-label="Indicateurs">${strip}<div class="nx-h-stat nx-h-stat-note"><span>Dépenses IA et modèles</span><b class="na">Non suivis dans Core</b><small>Aucun suivi de coût ni d’usage dans le code.</small></div></section>
