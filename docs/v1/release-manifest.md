@@ -46,6 +46,15 @@ Conclusion : seul Sourcing est conforme au manifeste. Finance, Analyses et Growt
 - **Non réalisé** : connexion Core, états des modules avec compte, accès et retour Finance / Analyses / Sourcing / Growth, rôles, suspension, politique MFA, Brand / Marketing / Creator en session.
 - Aucune écriture, aucune migration, aucune modification de variable.
 
+### Contrôles sans session (2026-11-20, après `b490fccd`)
+
+| Service | Public | Ordinateur | Mobile | Constat |
+|---|---|---|---|---|
+| Sourcing | `sourcing-staging-staging.up.railway.app` | page de connexion chargée, sans erreur console | 375×812 : connexion lisible, sans défilement horizontal | OK ; `/healthz` 200, `/version` 200 (`core`, `9a65da9e`) |
+| Finance | `finance-staging-staging.up.railway.app` | **page blanche** ; `#app` vide, 200 sur tous les scripts (13 actifs), aucune erreur console capturée | non testé | à confirmer avec session : le shell ne rend rien sans session, comportement à distinguer d'un défaut |
+| Analyses | `analytics-staging-staging.up.railway.app` | réponse 401 `NORDLA_SESSION_REQUIRED` | non testé | attendu sans session |
+| Growth | `growth-staging-staging.up.railway.app` | écran « Connexion » avec e-mail / mot de passe | non testé | attendu sans session ; `/healthz` 200 |
+
 ## 2. Modules construits : état réel
 
 États : **opérationnel** (testé de bout en bout sur son SHA, recette navigateur faite) · **partiel** (code et tests ciblés verts, recette incomplète) · **démo** (fonctionne sur données ou fournisseurs simulés seulement) · **en préparation** (code présent, non intégré ou non vérifié sur le SHA release) · **fermé** (hors V1, volontairement arrêté).
