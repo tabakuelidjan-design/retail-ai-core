@@ -11,6 +11,11 @@ export const MARKETING_STATUS_CLOSED = 'PLANNED';
 export const REQUEST_TYPES = Object.freeze(['STRATEGY', 'CASE_STUDY_ANALYSIS', 'COPY_CAMPAIGN']);
 // Requests refused by design: copying an existing campaign. The strategist extracts a mechanism instead.
 export const REFUSED_REQUEST_TYPES = Object.freeze(['COPY_CAMPAIGN']);
+// How a case entered the sample. Award winners and advertiser-chosen cases are biased toward success.
+export const SELECTION_SOURCES = Object.freeze(['AWARD_WINNER', 'ADVERTISER_CHOSEN', 'OPEN_SAMPLE', 'UNKNOWN']);
+export const STRUCTURE_STEPS = Object.freeze(['objective', 'audience_occasion', 'need_insight_evidence', 'strategic_choice', 'brand_idea', 'channels', 'feasibility', 'measurement']);
+export const ATTRIBUTION_LEVELS = Object.freeze(['NONE', 'CORRELATION', 'REPORTED', 'MODELLED', 'CONTROLLED_TEST']);
+export const MAX_OPTIONS = 3;
 
 const isIsoDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const isHttpsUrl = (s) => typeof s === 'string' && /^https:\/\/[^\s]+$/.test(s);
@@ -57,7 +62,71 @@ export function validateCaseStudy(c) {
   }
   if (!TRANSFER_CLASSES.includes(c.transfer_class)) e.push(`case.transfer_class: one of ${TRANSFER_CLASSES.join(', ')}`);
   if (!Array.isArray(c.attribution_limits) || c.attribution_limits.length === 0) e.push('case.attribution_limits: at least one limit must be stated');
+  if (!nonEmpty(c.mechanism)) e.push('case.mechanism: the strategic mechanism must be extracted');
+  if (c.copied_text === true || c.copied_visual === true || c.copied_execution === true) e.push('case: copying text, visuals or execution is refused; keep the mechanism only');
+  if (!SELECTION_SOURCES.includes(c.selection_source)) e.push(`case.selection_source: one of ${SELECTION_SOURCES.join(', ')}`);
   return ok(e);
+}
+
+/**
+ * True when the cited cases come only from award winners or advertiser-chosen examples: their success is selected, not sampled.
+ * Then counter-examples are required.
+ */
+export function selectionBiasRisk(cases) {
+  return Array.isArray(cases) && cases.length > 0 && cases.every((c) => c.selection_source === 'AWARD_WINNER' || c.selection_source === 'ADVERTISER_CHOSEN');
+}
+
+/**
+ * Full recommendation structure: objective -> audience/occasion -> insight and evidence -> strategic choice -> brand idea ->
+ * channels -> feasibility -> measurement; 1 to 3 realistic options; attribution level; counter-examples when biased; before/after loop.
+ * @param {object} r recommendation
+ * @param {{ profileChannels?: string[] }} context
+ */
+export function validateRecommendationFull(r, context = {}) {
+  const e = [];
+  const s = r.structure;
+  if (!s || typeof s !== 'object') return ['recommendation.structure: required (objective to measurement)'];
+  for (const k of STRUCTURE_STEPS.filter((k) => k !== 'feasibility')) if (!nonEmpty(s[k])) e.push(`recommendation.structure.${k}: required`);
+  const f = s.feasibility;
+  if (!f || !['PROVIDED', 'MISSING'].includes(f.status)) e.push('recommendation.structure.feasibility.status: PROVIDED or MISSING');
+  if (f?.status === 'MISSING') {
+    if (!Array.isArray(f.missing) || f.missing.length === 0) e.push('feasibility: list the missing inputs (budget, margin, stock, production capacity, channels...)');
+    if (r.status !== 'HYPOTHESIS') e.push('feasibility MISSING: the recommendation must be a HYPOTHESIS');
+  }
+  if (context.profileChannels && Array.isArray(r.channels_list)) {
+    const unknown = r.channels_list.filter((c) => !context.profileChannels.includes(c));
+    if (unknown.length) e.push(`unrealistic: channels not present in the merchant profile: ${unknown.join(', ')}`);
+  }
+  if (!Array.isArray(r.options) || r.options.length === 0 || r.options.length > MAX_OPTIONS) e.push(`options: between 1 and ${MAX_OPTIONS} realistic options`);
+  else for (const o of r.options) for (const k of ['advantages', 'costs_effort', 'risks', 'success_conditions']) if (!Array.isArray(o[k]) || o[k].length === 0) e.push(`option.${k}: required`);
+  if (!ATTRIBUTION_LEVELS.includes(r.attribution_confidence)) e.push(`attribution_confidence: one of ${ATTRIBUTION_LEVELS.join(', ')}`);
+  if (r.causal_claim === true && r.attribution_confidence !== 'CONTROLLED_TEST') e.push('causal claim not demonstrated: only a controlled test (holdout) supports causality; a correlation or a reported result does not');
+  if (selectionBiasRisk(r.cases) && !(Array.isArray(r.counter_examples) && r.counter_examples.length > 0)) e.push('selection bias: award or advertiser-chosen cases need at least one counter-example');
+  for (const ce of r.counter_examples ?? []) {
+    const v = validateCaseSource(ce.source);
+    if (!v.ok) e.push(...v.errors.map((x) => `counter_example.${x}`));
+    if (!nonEmpty(ce.outcome)) e.push('counter_example.outcome: required');
+  }
+  e.push(...validateMeasurementLoop(r.measurement_loop));
+  return e;
+}
+
+/**
+ * Before/after loop: a baseline and an indicator fixed BEFORE the campaign, then the observed result, external factors,
+ * attribution confidence and the lesson. Nothing is causal without a controlled comparison.
+ */
+export function validateMeasurementLoop(m) {
+  const e = [];
+  if (!m || typeof m !== 'object') return ['measurement_loop: required'];
+  if (!m.baseline || !nonEmpty(m.baseline.period) || !nonEmpty(m.baseline.value) || !nonEmpty(m.baseline.source)) e.push('measurement_loop.baseline: period, value and source required');
+  if (m.indicator_defined_before !== true) e.push('measurement_loop.indicator: must be defined before the campaign');
+  if (!nonEmpty(m.indicator)) e.push('measurement_loop.indicator: required');
+  if (!Array.isArray(m.external_factors)) e.push('measurement_loop.external_factors: array required (may be empty)');
+  if (m.observed !== undefined && m.observed !== null) {
+    if (!nonEmpty(m.observed.value)) e.push('measurement_loop.observed.value: required when observed');
+    if (!nonEmpty(m.lesson)) e.push('measurement_loop.lesson: required after an observation');
+  }
+  return e;
 }
 
 /**
@@ -139,8 +208,9 @@ export function validateStrategyOutput(out, context = {}) {
     if (!context.businessDataComplete && r.target_merchant_specific === true && r.status !== 'HYPOTHESIS') e.push('recommendation: merchant-specific advice without complete business data must be HYPOTHESIS');
     if (!Array.isArray(r.cases)) e.push('recommendation.cases: array required (empty only with cases_missing_reason)');
     else if (r.cases.length === 0 && !nonEmpty(r.cases_missing_reason)) e.push('recommendation: cite a case or explain in cases_missing_reason why none applies');
+    e.push(...validateRecommendationFull(r, context));
     for (const c of r.cases ?? []) {
-      const v = validateCaseSource(c.source);
+      const v = validateCaseStudy(c);
       if (!v.ok) e.push(...v.errors.map((x) => `recommendation.case: ${x}`));
       if (c.reported_result_kind === 'ENGAGEMENT' && r.claims_commercial_result === true) e.push('recommendation: engagement metrics cannot back a commercial claim');
       if (evidenceFlags(c).engagement_or_award_only && r.claims_commercial_result === true) e.push('recommendation: a case with only engagement or award results cannot back a commercial claim');

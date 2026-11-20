@@ -6,6 +6,7 @@ import { SYSTEM_INSTRUCTIONS } from '../src/brand-strategist/instructions.js';
 import {
   validateCaseSource, validateCaseStudy, evidenceFlags, validateMarket,
   validateStrategyInput, validateStrategyOutput, marketingAccess, detectContradictions,
+  selectionBiasRisk, validateRecommendationFull, validateMeasurementLoop,
 } from '../src/brand-strategist/contract.js';
 import { createWebResearchPort, isCompleteWebResult, WEB_PORT_STATUS } from '../src/brand-strategist/web-research-port.js';
 
@@ -19,13 +20,27 @@ const CASE = {
   idea: 'mécanisme : prénom gravé en 24 h', audience: 'acheteurs de cadeaux locaux', channels: ['boutique', 'réseaux sociaux'],
   results: [{ metric_kind: 'COMMERCIAL', metric: 'ventes saisonnières', value: '+x % (valeur source)', window: 'décembre 2023', reported_by: 'AGENCY' }],
   transfer_class: 'ADAPT_FOR_EU_SME', attribution_limits: ['saison', 'promotion simultanée'],
+  mechanism: 'tension de dernière minute levée par une promesse de rapidité', selection_source: 'AWARD_WINNER',
 };
+const STRUCTURE = {
+  objective: 'hausser les commandes de la période', audience_occasion: 'acheteurs de cadeaux, fin d’année',
+  need_insight_evidence: 'demandes de personnalisation observées (preuve à fournir)', strategic_choice: 'promesse de délai court',
+  brand_idea: 'mécanisme de personnalisation visible en boutique', channels: 'boutique et réseaux sociaux',
+  feasibility: { status: 'MISSING', missing: ['budget', 'marge', 'stock', 'capacité de production'] }, measurement: 'comparaison à la même période de l’an passé',
+};
+const MEASUREMENT = {
+  baseline: { period: 'décembre précédent', value: 'à fournir', source: 'donnée du marchand' }, indicator_defined_before: true,
+  indicator: 'commandes par semaine', external_factors: ['saison', 'promotions concurrentes'], observed: null, lesson: null,
+};
+const COUNTER = { source: SRC, outcome: 'campagne non primée au résultat neutre (synthétique)' };
 const ENGAGEMENT_ONLY = { ...CASE, results: [{ metric_kind: 'ENGAGEMENT', metric: 'vues', value: '1 000 000', window: 'semaine 1', reported_by: 'ADVERTISER' }] };
 const OUT_OK = {
   actions_executed: [], requested_approvals: [], brand_approval_claimed: false, missing_data: ['ventes de référence'],
   recommendations: [{
     status: 'HYPOTHESIS', confidence: 'LOW', target_merchant_specific: true, claims_brand_conformity: false,
     cases: [CASE], limits: ['pas de référence'], limited_test: 'une page, une période', kpis_brand: ['notoriété locale'], kpis_commercial: ['commandes'],
+    structure: STRUCTURE, options: [{ advantages: ['simple'], costs_effort: ['une page'], risks: ['référence absente'], success_conditions: ['référence fournie'] }],
+    attribution_confidence: 'CORRELATION', causal_claim: false, counter_examples: [COUNTER], measurement_loop: MEASUREMENT,
   }],
 };
 const IN_OK = {
@@ -76,7 +91,8 @@ test('no executed action and no brand approval claimed in any output', () => {
 });
 
 test('without approved brand rules, nothing is VALIDATED_BY_HUMAN and nothing claims brand conformity', () => {
-  const validated = { ...OUT_OK, recommendations: [{ ...OUT_OK.recommendations[0], status: 'VALIDATED_BY_HUMAN' }] };
+  const provided = { ...STRUCTURE, feasibility: { status: 'PROVIDED', items: { budget: 'fourni', marge: 'fournie', stock: 'fourni', capacite: 'fournie' } } };
+  const validated = { ...OUT_OK, recommendations: [{ ...OUT_OK.recommendations[0], status: 'VALIDATED_BY_HUMAN', structure: provided }] };
   assert.equal(validateStrategyOutput(validated, { brandRulesApproved: false }).ok, false);
   // Approved rules AND complete merchant data are both required for a validated merchant-specific recommendation.
   assert.equal(validateStrategyOutput(validated, { brandRulesApproved: true, businessDataComplete: false }).ok, false, 'still a hypothesis without business data');
@@ -200,4 +216,63 @@ test('web port refuses empty queries without calling the provider', async () => 
   const r = await port.search(' ');
   assert.equal(called, false);
   assert.equal(r.results.length, 0);
+});
+
+// ---- Added in v3: counter-examples, selection bias, feasibility, realism, causality, before/after loop, mechanism ----
+
+const withRec = (extra) => ({ ...OUT_OK, recommendations: [{ ...OUT_OK.recommendations[0], ...extra }] });
+const OPEN = { ...CASE, selection_source: 'OPEN_SAMPLE' };
+
+test('selection bias: award or advertiser-chosen cases require a counter-example; open samples do not', () => {
+  assert.equal(selectionBiasRisk([CASE]), true);
+  assert.equal(selectionBiasRisk([CASE, OPEN]), false, 'an open sample breaks the pure-success selection');
+  assert.equal(validateStrategyOutput(withRec({ counter_examples: undefined }), {}).ok, false, 'no counter-example refused');
+  assert.equal(validateStrategyOutput(withRec({ counter_examples: [] }), {}).ok, false, 'empty counter-examples refused');
+  assert.equal(validateStrategyOutput(withRec({ cases: [OPEN], counter_examples: undefined }), {}).ok, true, 'open sample needs no counter-example');
+  assert.equal(validateStrategyOutput(OUT_OK, {}).ok, true, 'the fixture carries a counter-example');
+});
+
+test('a counter-example must carry a complete source and an outcome', () => {
+  assert.equal(validateStrategyOutput(withRec({ counter_examples: [{ source: { ...SRC, url: undefined }, outcome: 'x' }] }), {}).ok, false);
+  assert.equal(validateStrategyOutput(withRec({ counter_examples: [{ source: SRC }] }), {}).ok, false, 'outcome required');
+});
+
+test('missing feasibility data: the recommendation must be a HYPOTHESIS and list what is missing', () => {
+  assert.equal(validateStrategyOutput(withRec({ status: 'PROPOSAL' }), {}).ok, false, 'a proposal with missing budget or stock is refused');
+  assert.equal(validateStrategyOutput(withRec({ structure: { ...STRUCTURE, feasibility: { status: 'MISSING', missing: [] } } }), {}).ok, false, 'missing list required');
+  assert.equal(validateStrategyOutput(OUT_OK, {}).ok, true, 'a hypothesis listing the missing inputs is accepted');
+});
+
+test('unrealistic recommendations are refused: channels absent from the profile, more than three options, options without risks', () => {
+  const ctxProfile = { profileChannels: ['boutique', 'site web'] };
+  assert.equal(validateRecommendationFull({ ...OUT_OK.recommendations[0], channels_list: ['boutique', 'TV nationale'] }, ctxProfile).some((x) => /unrealistic/.test(x)), true);
+  assert.equal(validateRecommendationFull({ ...OUT_OK.recommendations[0], channels_list: ['boutique'] }, ctxProfile).some((x) => /unrealistic/.test(x)), false);
+  const four = Array.from({ length: 4 }, () => ({ advantages: ['a'], costs_effort: ['b'], risks: ['c'], success_conditions: ['d'] }));
+  assert.equal(validateStrategyOutput(withRec({ options: four }), {}).ok, false, 'more than three options refused');
+  assert.equal(validateStrategyOutput(withRec({ options: [{ advantages: ['a'], costs_effort: ['b'], success_conditions: ['d'] }] }), {}).ok, false, 'an option without risks refused');
+  assert.equal(validateStrategyOutput(withRec({ options: [] }), {}).ok, false, 'at least one option');
+});
+
+test('causal attribution is refused unless a controlled test demonstrates it', () => {
+  assert.equal(validateStrategyOutput(withRec({ causal_claim: true, attribution_confidence: 'CORRELATION' }), {}).ok, false, 'correlation is not causation');
+  assert.equal(validateStrategyOutput(withRec({ causal_claim: true, attribution_confidence: 'REPORTED' }), {}).ok, false, 'a reported result is not causation');
+  assert.equal(validateStrategyOutput(withRec({ causal_claim: true, attribution_confidence: 'MODELLED' }), {}).ok, false, 'a model is not a controlled test');
+  assert.equal(validateStrategyOutput(withRec({ causal_claim: true, attribution_confidence: 'CONTROLLED_TEST' }), {}).ok, true, 'a holdout comparison supports causality');
+  assert.equal(validateStrategyOutput(withRec({ attribution_confidence: 'UNKNOWN_LEVEL' }), {}).ok, false);
+});
+
+test('before/after loop: baseline and indicator fixed before the campaign; a lesson after any observation', () => {
+  assert.equal(validateMeasurementLoop(MEASUREMENT).length, 0);
+  assert.equal(validateMeasurementLoop({ ...MEASUREMENT, baseline: undefined }).length > 0, true, 'no baseline');
+  assert.equal(validateMeasurementLoop({ ...MEASUREMENT, indicator_defined_before: false }).length > 0, true, 'indicator chosen after the fact');
+  assert.equal(validateMeasurementLoop({ ...MEASUREMENT, observed: { value: '+x %' }, lesson: null }).length > 0, true, 'observation without a lesson');
+  assert.equal(validateMeasurementLoop({ ...MEASUREMENT, observed: { value: '+x %' }, lesson: 'à retester avec témoin' }).length, 0);
+  assert.equal(validateStrategyOutput(withRec({ measurement_loop: undefined }), {}).ok, false);
+});
+
+test('mechanism extraction only: a case with copied text, visuals or execution, or no mechanism, is refused', () => {
+  assert.equal(validateCaseStudy({ ...CASE, copied_visual: true }).ok, false, 'copied visuals refused');
+  assert.equal(validateCaseStudy({ ...CASE, copied_text: true }).ok, false, 'copied text refused');
+  assert.equal(validateCaseStudy({ ...CASE, mechanism: undefined }).ok, false, 'mechanism required');
+  assert.equal(validateCaseStudy(CASE).ok, true);
 });

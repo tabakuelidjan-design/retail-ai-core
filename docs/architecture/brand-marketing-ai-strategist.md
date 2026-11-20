@@ -35,6 +35,45 @@
 
 > **Limite importante :** les fonctions `marketingAccess`, `validateStrategyInput` et `validateStrategyOutput` sont des validateurs purs. Ce sont des garde-fous de contrat, **pas une protection serveur**. Aucune route n'appelle ce code. Une vraie protection de Marketing exigera que le serveur refuse l'accès au niveau de la route, via la porte de module existante (`decideModuleOpen` dans `src/identity/module-catalog.js`), avant tout appel à l'IA.
 
+## 2 bis. Recommandations structurées (version instructions `@2`)
+
+Chaque recommandation suit l'ordre fixe : **objectif → public et occasion → besoin ou insight avec preuve → choix stratégique → idée de marque → canaux → faisabilité → mesure** (`validateRecommendationFull`).
+
+- **Faisabilité :** `feasibility.status` vaut `PROVIDED` ou `MISSING`. Si `MISSING`, la liste des éléments manquants (budget, marge, stock, capacité de production, canaux) est obligatoire et la recommandation doit rester `HYPOTHESIS`. Aucun chiffre n'est inventé.
+- **Réalisme :** un canal absent du profil du marchand (`profileChannels`) est refusé comme irréaliste.
+- **Options :** une à trois options au maximum, chacune avec avantages, coûts et efforts, risques et conditions de réussite.
+- **Attribution :** `attribution_confidence` ∈ `NONE`, `CORRELATION`, `REPORTED`, `MODELLED`, `CONTROLLED_TEST`. `causal_claim: true` n'est accepté que si le niveau est `CONTROLLED_TEST` (témoin, holdout). Une corrélation, un résultat rapporté ou une modélisation ne prouvent pas une cause.
+- **Biais de sélection :** `selection_source` ∈ `AWARD_WINNER`, `ADVERTISER_CHOSEN`, `OPEN_SAMPLE`, `UNKNOWN`. Si tous les cas cités sont primés ou choisis par l'annonceur, au moins un contre-exemple (source complète et résultat) est obligatoire (`selectionBiasRisk`).
+- **Boucle avant/après (`measurement_loop`) :** référence (période, valeur, source) et indicateur fixés avant la campagne (`indicator_defined_before: true`). Après observation : valeur observée, facteurs extérieurs, et une leçon obligatoire.
+- **Mécanisme seul :** un cas doit décrire son mécanisme. Un cas marqué `copied_text`, `copied_visual` ou `copied_execution` est refusé.
+
+## 2 ter. Trois capacités (`src/brand-strategist/capabilities.js`)
+
+Toutes restent fermées tant que Marketing est `PLANNED` (`capabilityAccess`, pour tous les rôles). Ce sont des contrats purs : **pas une protection serveur**, et aucune route ne les appelle.
+
+**1. Radar d'opportunités (`OPPORTUNITY_RADAR`)**
+- Chaque signal porte : ce qui a été observé, pays, date, secteur, source complète, `origin` (`CASE_LIBRARY`, `FIXTURE`, `MERCHANT_PROVIDED`, `WEB_SEARCH`), `selection_source`, `metric_class`, `evidence_level`, `transfer_class`, pertinence pour le marchand.
+- `metric_class` : `VISIBILITY`, `ENGAGEMENT`, `REPORTED_RESULT`, `MEASURED_COMMERCIAL`. Seul `MEASURED_COMMERCIAL`, vérifié et mesuré par `MERCHANT_DATA` ou `INDEPENDENT_AUDIT`, peut soutenir une affirmation commerciale. Une mesure sans mesureur identifiable est invérifiable et refusée.
+- Une source de plus de 24 mois ou `STALE` ne peut être qu'une hypothèse. Une tendance sociale reste une hypothèse.
+- Un cas non européen ne peut pas être `TRANSFERABLE` tel quel.
+- Contre-exemples obligatoires si tous les signaux sont primés ou choisis par l'annonceur.
+- **Web :** `web_search_status` doit déclarer l'état réel du connecteur. Sans connecteur connecté, aucun signal `WEB_SEARCH` n'est accepté. Aucune recherche en direct n'est simulée.
+
+**2. Écoute des clients (`CUSTOMER_LISTENING`)**
+- Entrée : `MERCHANT_PROVIDED` ou `AUTHORIZED_SOURCE` (avec autorisation écrite). Aucune source privée n'est scannée.
+- Refus des identifiants clients et des données personnelles (e-mail, téléphone, IBAN) dans les avis et les citations. Les noms ne sont pas détectables par motif : le marchand doit anonymiser.
+- Sortie : `anonymised: true`, taille et période de l'échantillon, `representativeness_limit`, thèmes, citations observées, interprétations ou hypothèses.
+- Échantillon inférieur à 30 (seuil de contrat, pas une preuve statistique) : pas de généralisation, limite explicite.
+- Interdiction de comparaison entre marchands et de transfert de données d'un marchand à un autre.
+
+**3. Planificateur d'expériences (`EXPERIMENT_PLANNER`)**
+- Champs obligatoires : objectif, hypothèse, public, canal, stratégie, message testé, indicateur principal et indicateurs de marque, référence de départ, ce que le test peut conclure, critère de poursuite, critère d'arrêt, règle de décision, décision après test.
+- Référence absente : statut `BLOCKED_NEEDS_BASELINE` obligatoire, aucune conclusion.
+- Budget : `UNKNOWN` ou `PROVIDED` avec source du marchand. Aucun montant inventé. Un budget inconnu est listé dans `missing_inputs`.
+- Durée : seulement avec justification.
+- Causalité : `causal_claim` n'est accepté qu'avec un groupe témoin (`design.control_group`). Sinon le test ne montre que ce qui a été observé.
+- Actions : seules `PREPARE_DRAFT` et `REQUEST_HUMAN_VALIDATION` sont acceptées. `PUBLISH`, `SPEND`, `CONTACT_CUSTOMERS`, `LAUNCH` et `SEND_MESSAGE` sont refusées. Validation humaine obligatoire, par OWNER ou ADMIN.
+
 ## 3. Contrat d'entrée (`validateStrategyInput`)
 
 | Champ | Obligation |
@@ -64,7 +103,7 @@ Lancé une seule fois, ciblé :
 node --test test/brand-strategist.test.js
 ```
 
-Résultat après revue : **22 tests, 22 réussis, 0 échec**. Les 12 premiers tests sont décrits ci-dessous ; les 10 suivants couvrent les contradictions, les likes présentés comme ventes, les demandes de copie, le marché non précisé, les règles HABB non approuvées, les preuves d'entrée sans source, et le port Web sans connecteur ou avec faux fournisseur. Liste des 12 premiers :
+Résultat final : **29 tests, 29 réussis, 0 échec** pour `test/brand-strategist.test.js`, et **33 tests, 33 réussis, 0 échec** pour `test/brand-strategist-capabilities.test.js` (capacités radar, écoute et planificateur). Soit **62 tests** au total. Le fichier des capacités a été lancé plusieurs fois pendant la mise au point (un défaut de détection de téléphone sur un IBAN, corrigé) ; le dernier passage est vert. Les 12 premiers tests sont décrits ci-dessous ; les 10 suivants couvrent les contradictions, les likes présentés comme ventes, les demandes de copie, le marché non précisé, les règles HABB non approuvées, les preuves d'entrée sans source, et le port Web. Les 7 derniers couvrent les contre-exemples et le biais de sélection, la faisabilité manquante, les recommandations irréalistes, l'attribution causale non démontrée, la boucle avant/après, et l'extraction de mécanisme sans copie. Liste des 12 premiers :
 
 1. source complète obligatoire (https, date ISO, refus de `http` et de date non ISO) ;
 2. vues ou prix créatifs jamais comptés comme preuve commerciale ;
