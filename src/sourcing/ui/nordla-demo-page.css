@@ -218,3 +218,9 @@ body:has(.nxd-page) #tabs { display: none !important; }
 .nxd-guard-btn .dot { margin-left: auto; }
 
 .nxd-side { position: sticky; top: 0; height: 100vh; box-sizing: border-box; }
+
+/* Pass 9: hero picture (mountains and N) from the client image. */
+.nxd-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
+.nxd-hero-art { position: absolute; right: 0; top: 0; bottom: 0; }
+
+.nxd-side { align-self: start; height: 100vh; max-height: 100vh; min-height: 0; }

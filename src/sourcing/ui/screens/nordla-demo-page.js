@@ -88,7 +88,7 @@ export function demoPageHtml({ role = 'OWNER' } = {}) {
       <div class="nxd-top-r"><span class="nxd-bell">${svg('bell', 20, '#374151')}<i></i></span><span class="nxd-avatar">JD</span></div></div>
     <header class="nxd-hero">
       <div class="nxd-hero-txt"><h1>Nordla Core</h1><p>Votre entreprise, augmentée par l’IA</p><span class="nxd-status"><i class="dot"></i> Système opérationnel</span> ${DEMO}</div>
-      <div class="nxd-hero-art" aria-hidden="true"><svg viewBox="0 0 520 170" preserveAspectRatio="xMaxYMid slice"><path d="M0 150 L90 95 L150 118 L235 52 L330 118 L410 70 L520 128 L520 170 L0 170Z" fill="#EFE7D6"/><path d="M0 165 L120 130 L200 150 L300 112 L420 150 L520 126 L520 170 L0 170Z" fill="#D9C7A4"/><path d="M235 52 L255 78 M410 70 L430 96" stroke="#A87932" stroke-width="1.2" fill="none"/></svg><span class="nxd-hero-mark">N</span><span class="nxd-hero-claim">Des idées<br>des résultats.</span></div>
+      <div class="nxd-hero-art" aria-hidden="true"><img class="nxd-hero-img" src="/assets/nordla-hero.png" alt=""><span class="nxd-hero-claim">Des idées<br>des résultats.</span></div>
     </header>
     <div class="nxd-row1">
       <div class="nxd-col-l">${kpi('Tâches en cours', '12', '+3', true, '#D8B36F', [22, 28, 35, 42, 50, 62, 90])}${kpi('Actions validées', '28', '+12 %', true, '#6EADA2', [18, 24, 30, 40, 52, 68, 84])}${kpi('Temps moyen', '2 min', '−40 %', false, '#D9C29F', [28, 35, 40, 50, 60, 70, 80])}</div>
