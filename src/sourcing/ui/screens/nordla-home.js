@@ -7,7 +7,7 @@ import { esc } from '../dom.js';
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
   sourcing: '#B92335', finance: '#46778D', analytics: '#7842B8', procurement: '#E87924',
-  branding: '#c24fa0', marketing: '#f07c2a', creative: '#A87932', growth: '#A87932',
+  branding: '#C84FA4', marketing: '#F17821', creative: '#A65F35', growth: '#D1A44F',
 });
 
 const SAFE_HTTPS = /^https:\/\/[^\s"'<>]+$/;
