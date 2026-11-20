@@ -185,3 +185,10 @@ Publication refusée si l'un de ces points reste vrai :
 - un SHA Railway est « non vérifié » pour un service actif ;
 - la recette staging (`docs/v1/staging-recipe.md`) n'a pas été exécutée ;
 - un job CI de la branche release n'est pas vert.
+
+### Retour visuel et libellés (2026-11-20)
+
+- Seule la capture **Paramètres › Connexions (ordinateur)** est validée. Toutes les autres captures de la galerie locale (`Desktop/nordla-galerie-v1`) sont **à revoir** et ne servent pas de référence approuvée.
+- Libellé visible « China Sourcing » remplacé par « Sourcing » : titre de page, manifeste web, barre de marque, carte et bouton de l'accueil Nordla, réponse Core « Relié à ce serveur », message de Stock / Achats. Identifiants techniques inchangés.
+- Branche `feature/nordla-home-v1` : commits `11e97688` (libellés UI) et `9da48a41` (réponse Core). Tests liés : 51/51.
+- Aucun push, aucun déploiement.
