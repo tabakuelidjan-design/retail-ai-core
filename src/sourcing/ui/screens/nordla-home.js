@@ -6,8 +6,8 @@ import { esc } from '../dom.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
-  sourcing: '#c0392b', finance: '#3f6e8c', analytics: '#7c4dcc', procurement: '#e8862e',
-  branding: '#c24fa0', marketing: '#f07c2a', creative: '#8b5e34', growth: '#c9a15a',
+  sourcing: '#B92335', finance: '#46778D', analytics: '#7842B8', procurement: '#E87924',
+  branding: '#c24fa0', marketing: '#f07c2a', creative: '#A87932', growth: '#A87932',
 });
 
 const SAFE_HTTPS = /^https:\/\/[^\s"'<>]+$/;
@@ -88,23 +88,23 @@ export function nordlaHomeHtml({ modules, decisions = null, online = true, error
   const roleChip = role ? `<span class="nx-h-chip">Rôle : ${esc(role)}</span>` : '';
   const pillarIcon = (k) => PILLARS.find((p) => p.key === k).icon;
   // Desktop ring (SVG): outer gold ring with dots, Nordla in the centre, four pillar cards joined to it by lines.
-  const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#c9a15a"/>`; }).join('');
+  const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#A87932"/>`; }).join('');
   const card = (p, cx, cy) => `<g class="nx-h-svg-node">
-      <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#fff" stroke="#e5e7ec"/>
-      <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#8b5e34"/>
+      <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#fff" stroke="#E5E7EB"/>
+      <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#A87932"/>
       <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
-      <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#14263f">${esc(p.name)}</text>
-      <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#5b6478">${esc(p.sub)}</text>
+      <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#111827">${esc(p.name)}</text>
+      <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#566170">${esc(p.sub)}</text>
     </g>`;
   const svgRing = `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
       ${dots}
-      <circle cx="320" cy="230" r="150" fill="#fff" stroke="#c9a15a" stroke-width="1.2" stroke-dasharray="3 5"/>
-      <circle cx="320" cy="230" r="108" fill="#fff" stroke="#c9a15a" stroke-width="2.5"/>
-      <text x="320" y="256" text-anchor="middle" font-family="Georgia, serif" font-size="96" fill="#8b5e34">N</text>
-      <line x1="320" y1="130" x2="320" y2="90" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="212" y1="230" x2="120" y2="230" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="428" y1="230" x2="520" y2="230" stroke="#c9a15a" stroke-width="2"/>
-      <line x1="320" y1="330" x2="320" y2="370" stroke="#c9a15a" stroke-width="2"/>
+      <circle cx="320" cy="230" r="150" fill="#fff" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
+      <circle cx="320" cy="230" r="108" fill="#fff" stroke="#A87932" stroke-width="2.5"/>
+      <text x="320" y="256" text-anchor="middle" font-family="Georgia, serif" font-size="96" fill="#A87932">N</text>
+      <line x1="320" y1="130" x2="320" y2="90" stroke="#A87932" stroke-width="2"/>
+      <line x1="212" y1="230" x2="120" y2="230" stroke="#A87932" stroke-width="2"/>
+      <line x1="428" y1="230" x2="520" y2="230" stroke="#A87932" stroke-width="2"/>
+      <line x1="320" y1="330" x2="320" y2="370" stroke="#A87932" stroke-width="2"/>
       ${card(PILLARS[0], 320, 50)}
       ${card(PILLARS[1], 120, 230)}
       ${card(PILLARS[2], 520, 230)}

@@ -1,54 +1,54 @@
 /* Nordla Core dashboard. Namespaced .nx-h-* and .nx-home-side. Desktop: top bar, left menu, title, the Nordla ring as the hero,
    recent activity, one indicator strip. Under 900 px: ☰ opens the menu; the ring becomes four tiles; everything stacks, no sideways scroll. */
-.nx-home { background: #f4f5f7; color: #2a2f3a; font-size: 15px; }
+.nx-home { background: #F7F8FA; color: #111827; font-size: 15px; }
 .nx-h-top { display: none; }
-.nx-home-side { background: #ffffff; color: #1b2433; padding: 22px 14px; border-right: 1px solid #e5e7ec; }
-.nx-h-brand { display: flex; align-items: center; gap: 8px; font-size: 20px; color: #14263f; padding: 0 10px 18px; font-family: Georgia, serif; }
-.nx-h-logo { width: 30px; height: 30px; border-radius: 8px; background: #14263f; color: #fff; display: grid; place-items: center; font-family: Georgia, serif; font-size: 18px; }
+.nx-home-side { background: #FFFFFF; color: #111827; padding: 22px 14px; border-right: 1px solid #E5E7EB; }
+.nx-h-brand { display: flex; align-items: center; gap: 8px; font-size: 20px; color: #111827; padding: 0 10px 18px; font-family: Georgia, serif; }
+.nx-h-logo { width: 30px; height: 30px; border-radius: 8px; background: #111827; color: #fff; display: grid; place-items: center; font-family: Georgia, serif; font-size: 18px; }
 .nx-home-side ul { list-style: none; margin: 0; padding: 0; }
 .nx-home-side li { margin: 0 0 2px; }
-.nx-h-nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; color: #3a3f4a; text-decoration: none; background: none; border: 0; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.nx-h-nav:hover, .nx-h-nav-cur { background: #eef1f6; color: #14263f; }
+.nx-h-nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; color: #111827; text-decoration: none; background: none; border: 0; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.nx-h-nav:hover, .nx-h-nav-cur { background: #F3EEE5; color: #111827; }
 .nx-h-nav > span:not(.nx-h-dot):not(.nx-h-tile) { flex: 1; min-width: 0; }
 .nx-h-nav > .nx-h-dot { flex: 0 0 10px; width: 10px; height: 10px; }
-.nx-h-nav small { font-size: 10px; color: #8a8576; white-space: nowrap; text-transform: uppercase; letter-spacing: .02em; }
-.nx-h-nav-off { cursor: default; color: #8a8576; }
+.nx-h-nav small { font-size: 10px; color: #566170; white-space: nowrap; text-transform: uppercase; letter-spacing: .02em; }
+.nx-h-nav-off { cursor: default; color: #566170; }
 .nx-h-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; display: inline-block; }
-.nx-h-dot-ask { background: #8b5e34; }
+.nx-h-dot-ask { background: #A87932; }
 .nx-h-main { padding: 26px 30px 36px; display: grid; gap: 18px; align-content: start; }
 .nx-h-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-.nx-h-head h1 { margin: 0; font-size: 32px; color: #14263f; font-family: Georgia, serif; }
-.nx-h-head p { margin: 4px 0 0; color: #6b6558; font-size: 14px; }
+.nx-h-head h1 { margin: 0; font-size: 32px; color: #111827; font-family: Georgia, serif; }
+.nx-h-head p { margin: 4px 0 0; color: #566170; font-size: 14px; }
 .nx-h-head-r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.nx-h-status { font-size: 12px; padding: 5px 11px; border-radius: 999px; background: #dff3e6; color: #1f7a4a; white-space: nowrap; }
-.nx-h-status.off { background: #eceff4; color: #5b6478; }
-.nx-h-chip { font-size: 12px; padding: 5px 11px; border-radius: 999px; background: #eef1f6; color: #34415a; white-space: nowrap; }
-.nx-h-note { font-size: 13px; padding: 9px 12px; border-radius: 8px; background: #fff; border: 1px solid #e6e0d3; margin: 0; }
+.nx-h-status { font-size: 12px; padding: 5px 11px; border-radius: 999px; background: #E1F4EA; color: #087A4B; white-space: nowrap; }
+.nx-h-status.off { background: #eceff4; color: #566170; }
+.nx-h-chip { font-size: 12px; padding: 5px 11px; border-radius: 999px; background: #F3EEE5; color: #34415a; white-space: nowrap; }
+.nx-h-note { font-size: 13px; padding: 9px 12px; border-radius: 8px; background: #fff; border: 1px solid #E5E7EB; margin: 0; }
 .nx-h-note.warn { color: #8a6d00; }
 .nx-h-hero { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: stretch; }
-.nx-h-stage { position: relative; background: #fff; border: 1px solid #e8e4da; border-radius: 16px; padding: 10px 16px; min-height: 440px; display: flex; flex-direction: column; justify-content: center; }
+.nx-h-stage { position: relative; background: #fff; border: 1px solid #E5E7EB; border-radius: 16px; padding: 10px 16px; min-height: 440px; display: flex; flex-direction: column; justify-content: center; }
 .nx-h-svg { width: 100%; height: auto; max-height: 520px; display: block; }
 .nx-h-pillars-m { display: none; }
 .nx-h-ring-link { margin: 4px 0 0; text-align: center; font-size: 13px; }
-.nx-h-ring-link a { color: #8b5e34; }
-.nx-h-panel { background: #fff; border: 1px solid #e8e4da; border-radius: 14px; padding: 18px; min-width: 0; }
-.nx-h-panel h2 { margin: 0 0 12px; font-size: 16px; color: #14263f; font-family: Georgia, serif; }
+.nx-h-ring-link a { color: #A87932; }
+.nx-h-panel { background: #fff; border: 1px solid #E5E7EB; border-radius: 14px; padding: 18px; min-width: 0; }
+.nx-h-panel h2 { margin: 0 0 12px; font-size: 16px; color: #111827; font-family: Georgia, serif; }
 .nx-h-acts { list-style: none; margin: 0 0 14px; padding: 0; }
-.nx-h-acts li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #efe9de; font-size: 13px; }
+.nx-h-acts li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #E5E7EB; font-size: 13px; }
 .nx-h-acts li:first-child { border-top: 0; }
 .nx-h-acts li div { display: flex; flex-direction: column; min-width: 0; }
-.nx-h-acts b { color: #14263f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nx-h-acts span { font-size: 12px; color: #8a8576; }
-.nx-h-state { font-style: normal; font-size: 12px; color: #8b5e34; white-space: nowrap; }
-.nx-h-empty { color: #8a8576; font-size: 13px; }
-.nx-h-btn { display: inline-block; background: #8b5e34; color: #fff; padding: 9px 14px; border-radius: 8px; border: 0; font-weight: 600; font-size: 13px; cursor: pointer; }
+.nx-h-acts b { color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-h-acts span { font-size: 12px; color: #566170; }
+.nx-h-state { font-style: normal; font-size: 12px; color: #A87932; white-space: nowrap; }
+.nx-h-empty { color: #566170; font-size: 13px; }
+.nx-h-btn { display: inline-block; background: #A87932; color: #fff; padding: 9px 14px; border-radius: 8px; border: 0; font-weight: 600; font-size: 13px; cursor: pointer; }
 .nx-h-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.nx-h-stat { background: #fff; border: 1px solid #e8e4da; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.nx-h-stat > span { font-size: 13px; color: #6b6558; }
-.nx-h-stat > b { font-size: 24px; color: #14263f; font-family: Georgia, serif; }
-.nx-h-stat > b.na { font-size: 13px; color: #8a8576; font-family: inherit; font-weight: 600; }
-.nx-h-stat small { font-size: 12px; color: #8a8576; line-height: 1.4; }
-.nx-h-stat-note { background: #fafbfc; }
+.nx-h-stat { background: #fff; border: 1px solid #E5E7EB; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nx-h-stat > span { font-size: 13px; color: #566170; }
+.nx-h-stat > b { font-size: 24px; color: #111827; font-family: Georgia, serif; }
+.nx-h-stat > b.na { font-size: 13px; color: #566170; font-family: inherit; font-weight: 600; }
+.nx-h-stat small { font-size: 12px; color: #566170; line-height: 1.4; }
+.nx-h-stat-note { background: #FCFCFC; }
 .nx-h-burger { display: none; }
 .nx-h-svg-node text { font-family: system-ui, "Segoe UI", sans-serif; }
 
@@ -64,11 +64,11 @@
 
 @media (max-width: 899px) {
   .nx-home { position: relative; }
-  .nx-h-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #ffffff; color: #14263f; border-bottom: 1px solid #e5e7ec; position: sticky; top: 0; z-index: 4; }
+  .nx-h-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #FFFFFF; color: #111827; border-bottom: 1px solid #E5E7EB; position: sticky; top: 0; z-index: 4; }
   .nx-h-top .nx-h-brand { padding: 0; font-size: 17px; flex: 1; }
   .nx-h-top .nx-h-status { font-size: 11px; padding: 4px 9px; }
-  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #eef1f6; color: #14263f; font-size: 20px; cursor: pointer; }
-  .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; background: #ffffff; }
+  .nx-h-burger { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: #F3EEE5; color: #111827; font-size: 20px; cursor: pointer; }
+  .nx-home-side { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px 16px; overflow: auto; background: #FFFFFF; }
   .nx-home.nx-menu-open .nx-home-side { display: block; }
   .nx-h-brand-side { display: flex; }
   .nx-h-main { padding: 14px 12px 110px; gap: 12px; }
@@ -77,9 +77,9 @@
   .nx-h-stage { min-height: 0; padding: 14px; background: transparent; border: 0; }
   .nx-h-svg { display: none; }
   .nx-h-pillars-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .nx-h-pillar { background: #fff; border: 1px solid #e6e0d3; border-top: 3px solid #c9a15a; border-radius: 12px; padding: 12px; }
-  .nx-h-pillar b { display: block; color: #14263f; font-size: 14px; }
-  .nx-h-pillar span { font-size: 12px; color: #6b6558; }
+  .nx-h-pillar { background: #fff; border: 1px solid #E5E7EB; border-top: 3px solid #A87932; border-radius: 12px; padding: 12px; }
+  .nx-h-pillar b { display: block; color: #111827; font-size: 14px; }
+  .nx-h-pillar span { font-size: 12px; color: #566170; }
   .nx-h-strip { grid-template-columns: 1fr 1fr; gap: 10px; }
   .nx-h-stat > b { font-size: 20px; }
   .nx-h-stat-note { grid-column: 1 / -1; }
@@ -89,20 +89,20 @@
 
 /* Mockup parity: menu tiles, icons, active item, ring cards, mobile pillar tiles. Colours: white and light grey, Core accent brown and gold. */
 .nx-h-tile { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px; display: inline-grid; place-items: center; color: #fff; font-size: 12px; font-weight: 700; font-family: system-ui, "Segoe UI", sans-serif; }
-.nx-h-tile-core { background: #3a4a63; }
-.nx-h-tile-ask { background: #8b5e34; }
+.nx-h-tile-core { background: #111827; }
+.nx-h-tile-ask { background: #A87932; }
 .nx-h-ico { display: block; }
-.nx-h-cur { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; background: #eef1f6; color: #14263f; font-weight: 700; font-size: 14px; margin: 0 0 2px; }
+.nx-h-cur { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; background: #F3EEE5; color: #111827; font-weight: 700; font-size: 14px; margin: 0 0 2px; }
 .nx-h-svg-node text { font-family: system-ui, "Segoe UI", sans-serif; }
 .nx-h-stage { min-height: 460px; padding: 16px 20px; }
 .nx-h-svg { width: 100%; height: auto; max-height: 540px; display: block; }
 .nx-h-core-m { display: none; }
-.nx-h-pillar-ico { width: 34px; height: 34px; border-radius: 10px; background: #8b5e34; color: #fff; display: grid; place-items: center; margin-bottom: 6px; }
+.nx-h-pillar-ico { width: 34px; height: 34px; border-radius: 10px; background: #A87932; color: #fff; display: grid; place-items: center; margin-bottom: 6px; }
 @media (max-width: 899px) {
   .nx-h-svg { display: none; }
   .nx-h-pillars-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .nx-h-core-m { grid-column: 1 / -1; justify-self: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; border: 2px solid #c9a15a; display: grid; place-items: center; font-family: Georgia, serif; font-size: 40px; color: #8b5e34; box-shadow: 0 0 0 8px #f4f5f7; margin-bottom: 4px; }
-  .nx-h-pillar { border-top: 3px solid #c9a15a; }
+  .nx-h-core-m { grid-column: 1 / -1; justify-self: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; border: 2px solid #A87932; display: grid; place-items: center; font-family: Georgia, serif; font-size: 40px; color: #A87932; box-shadow: 0 0 0 8px #F7F8FA; margin-bottom: 4px; }
+  .nx-h-pillar { border-top: 3px solid #A87932; }
   .nx-h-stage { min-height: 0; padding: 4px 0 0; }
 }
 
