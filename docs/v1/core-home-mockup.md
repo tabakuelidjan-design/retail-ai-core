@@ -34,6 +34,26 @@ Règle retenue pour tous les modules :
 - Les onglets d'un module (Vue d'ensemble, Transactions, Factures, Paiements…) ne sont montrés que si leur écran existe.
 - Les actions rapides (nouvelle facture, nouveau paiement, rapprochement, export) ne sont montrées que si l'action est vérifiée et autorisée pour le rôle. Aucune n'écrit depuis la maquette.
 
+## Troisième série : pages des modules (références)
+
+Dossier `docs/v1/reference/`. Règle : le menu latéral reprend la maquette Finance (même structure, icônes et largeur) ; sa couleur change d'un module à l'autre. Le contenu des pages suit les maquettes ci-dessous.
+
+| Fichier | Module / page | Usage |
+|---|---|---|
+| `sourcing-mobile-flow-mockup.webp` | China Sourcing (mobile) : accueil, liste des exposants, fiche, prise de note, suivi des visites | parcours terrain Sourcing |
+| `growth-vue-ensemble-mockup.webp` | Growth : Vue d'ensemble | page d'accueil Growth |
+| `growth-opportunites-mockup.webp` | Growth : Opportunités (liste, filtres, détail) | page Opportunités |
+| `growth-produits-mockup.webp` | Growth : Produits (ventes, marges, stock, potentiel) | page Produits Potentiels |
+| `growth-audience-mockup.webp` | Growth : Audience (segments, signaux, actions) | page Audience |
+| `growth-audience-prompt-mockup.webp` | prompt de conception de la page Audience | cadrage de contenu (pas une maquette d'écran) |
+| `growth-croissance-magasin-mockup.webp` | Growth : Croissance magasin (boutiques, insights) | page Croissance magasin |
+| `growth-contenu-mockup.webp` | Growth : Contenu (fiches à améliorer, recommandations) | page Contenu |
+
+Réserves communes à ces maquettes :
+- Les chiffres, noms de produits, boutiques et sources (Google Ads, Meta, TikTok, Shopify…) sont des exemples. Une source non connectée affiche son état réel (« non connectée » ou « non configurée »), jamais un chiffre.
+- Les pages doivent exister dans le code avant d'être affichées. Growth expose aujourd'hui : vue d'ensemble, opportunités, produits potentiels, audience, contenu, abandons des visiteurs et croissance magasin. Les pages absentes du code ne sont pas ajoutées par cette clôture.
+- Le prompt Audience (`growth-audience-prompt-mockup.webp`) sert de cadrage : en-tête, KPI, répartition des segments, segments prioritaires, signaux, tableau, actions recommandées.
+
 ## Écart constaté avec l'état actuel
 
 Aujourd'hui, la racine du service Sourcing affiche l'application Sourcing ; le panneau à sept modules existe (`src/sourcing/ui/modules-panel.js`) mais n'est pas l'entrée. Le lien « Accueil Nordla » de Growth ramène à cette racine Sourcing. Ces deux points sont à corriger pour atteindre la maquette.
