@@ -192,3 +192,17 @@ Publication refusée si l'un de ces points reste vrai :
 - Libellé visible « China Sourcing » remplacé par « Sourcing » : titre de page, manifeste web, barre de marque, carte et bouton de l'accueil Nordla, réponse Core « Relié à ce serveur », message de Stock / Achats. Identifiants techniques inchangés.
 - Branche `feature/nordla-home-v1` : commits `11e97688` (libellés UI) et `9da48a41` (réponse Core). Tests liés : 51/51.
 - Aucun push, aucun déploiement.
+
+### Vérification des maquettes reçues (2026-11-20, statut : à revoir, non approuvées)
+
+Les dix images envoyées sont identiques (même contenu binaire) aux fichiers déjà présents dans `docs/v1/reference/`. Aucune n'est marquée approuvée. Écarts constatés avec les écrans construits :
+
+| Maquette | Ce qui est construit | Écart principal |
+|---|---|---|
+| Accueil Core (ordinateur) | accueil Nordla : une carte par module lue depuis l'API | modules non construits affichés (Ventes & CRM, Publications, Produits, Conformité, Agents) ; chiffres d'exemple ; libellé « China Sourcing » à remplacer par « Sourcing » |
+| Core mobile + module Finance | accueil mobile en cartes ; Finance en menu vert/bleu de staging | barre basse « Parle à Nordla / Modules / Recherche » absente ; menu Finance non conforme à la maquette ; une couleur par module non appliquée au menu |
+| Growth : Vue d'ensemble, Opportunités, Produits, Audience, Contenu, Croissance magasin | pages Growth construites : vue d'ensemble, opportunités, produits potentiels, audience, contenu, abandons, croissance magasin | maquettes à chiffres d'exemple ; menu de la maquette avec « Campagnes », non construit dans Growth |
+| Prompt Audience | cadrage de contenu, pas un écran | sans objet visuel |
+| Sourcing mobile | accueil, fournisseurs, noter, visites, plus | libellés et icônes différents (« Exposants », « Messages ») ; parcours fiche / prise de note à comparer écran par écran |
+
+Non fait ici : comparaison pixel par pixel ; décision de la couleur de menu par module. Les écarts ci-dessus sont des points à trancher avant implémentation.
