@@ -190,3 +190,19 @@ body:has(.nxd-page) #tabs { display: none !important; }
 /* Pass 5: banner and ring sit on the page background (transparent, no frame). */
 .nxd-hero { background: transparent; border-color: transparent; }
 .nxd-ring { background: transparent; border-color: transparent; }
+
+/* Pass 6: the ring as the mockup: thin gold outer ring, dots, core with glow, pillar cards on the ring, gold gradient icon squares. */
+.nxd-ring { min-height: 520px; }
+.nxd-ring::before { width: 74%; border: 1.2px solid rgba(168,121,50,.55); }
+.nxd-ring::after { content: ""; position: absolute; left: 50%; top: 50%; width: 86%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 1px dashed rgba(168,121,50,.35); }
+.nxd-ring-dots i { width: 6px; height: 6px; background: #B8893F; }
+.nxd-ring-core { width: 196px; height: 196px; background: radial-gradient(circle at 50% 40%, #FFFFFF 35%, #F3F4F6 100%); border: 2px solid #A87932; box-shadow: 0 0 0 10px rgba(168,121,50,.10), 0 0 0 22px rgba(168,121,50,.05), 0 14px 40px rgba(168,121,50,.22); }
+.nxd-ring-core span { font-size: 112px; }
+.nxd-pillar { width: 206px; padding: 14px 16px; border-radius: 16px; box-shadow: 0 6px 18px rgba(17,24,39,.08); }
+.nxd-p-ico { width: 56px; height: 56px; flex: 0 0 56px; border-radius: 14px; background: linear-gradient(145deg, #B8893F, #8B5E34) !important; }
+.nxd-pillar b { font-size: 18px; }
+.nxd-pillar span { font-size: 14px; }
+.p-top { top: 3%; }
+.p-bottom { bottom: 3%; }
+.p-left { left: 1%; }
+.p-right { right: 1%; }
