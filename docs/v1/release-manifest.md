@@ -2,45 +2,97 @@
 
 Statut au 2026-11-20. **Aucun SHA Railway n'a été vérifié.** Toute mention « déployé » est une hypothèse documentaire (ADR 0004 du 28 sept.) et doit être constatée sur Railway avant publication.
 
-Principe : chaque service se déploie séparément depuis le même dépôt, par `src/service-start.js` (variable `NORDLA_SERVICE`). Il n'y a pas de fusion unique : les quatre lignes release se contredisent deux à deux (14 à 28 fichiers en conflit). Ce manifeste fixe le SHA de chaque service.
+Principe : chaque service se déploie séparément depuis le même dépôt, par `src/service-start.js` (variable `NORDLA_SERVICE`). Il n'y a pas de fusion unique : les lignes release se contredisent deux à deux (14 à 28 fichiers en conflit). Ce manifeste fixe le SHA de chaque service, sans fusion artificielle. Le manifeste reproductible est dans `docs/v1/candidate-manifest.json`.
 
-## Services
+## 1. Services déployables
 
-| Service | `NORDLA_SERVICE` | Branche release | SHA | Commandes de démarrage | Branche de travail locale | Statut Railway |
+| Service | `NORDLA_SERVICE` | Branche release | SHA | Démarrage | Branche de travail locale | Statut Railway |
 |---|---|---|---|---|---|---|
-| Sourcing / Achats / Stock, API Core `/api/core/*` et identité Core | `sourcing` | `origin/release/sourcing-staging` | `9a65da9e` | `node src/service-start.js` (`railway.json`, `deploy/sourcing/Dockerfile`) | `docs/v1-closure` (ce document, `9a65da9e`) ; `contracts/v1-sourcing` `9c964bea` | **non vérifié** |
+| Sourcing / Achats / API Core `/api/core/*` et identité Core | `sourcing` | `origin/release/sourcing-staging` | `9a65da9e` | `node src/service-start.js` (`railway.json`, `deploy/sourcing/Dockerfile`) | `docs/v1-closure` (`35b810ea`) ; `contracts/v1-sourcing` `9c964bea` | **non vérifié** |
 | Core : synchronisation Shopify | `core` | même dépôt que Sourcing | `9a65da9e` (même code) | `node src/service-start.js` | aucune | **non vérifié** |
 | Finance | `finance` | `origin/release/finance-staging` | `361c06f5` | `node src/service-start.js` | `contracts/v1-finance` `4fdf668f` | **non vérifié** |
-| Analyses | `analytics` | `origin/release/analytics-staging` | `f440255c` | `node src/service-start.js` | `fix/analytics-v1-tests` `d0b92df3` ; `contracts/v1-analytics` `946c12da` | **non vérifié** |
+| Analyses | `analytics` | `origin/release/analytics-staging` | `f440255c` (+ correction locale `d0b92df3`) | `node src/service-start.js` | `fix/analytics-v1-tests` `d0b92df3` ; `contracts/v1-analytics` `946c12da` | **non vérifié** |
 | Growth | `growth` | `origin/release/growth-staging` | `fb9eafe4` | `node src/service-start.js` (`src/growth/server/hosted-main.js`) | `ci/growth-linux-v1` `111f2a60` ; `contracts/v1-growth` `a56014c7` | **non vérifié** |
 
 Remarques :
 - `core` et `sourcing` tournent depuis le même SHA ; Core n'a pas de SHA distinct.
 - Growth ne peut pas démarrer depuis la release Sourcing : `9a65da9e` ne déclare pas `growth` dans `service-start.js`.
 - `src/service-start.js` de la release Sourcing refuse de démarrer si `NORDLA_SERVICE` est absent ou inconnu.
+- Finance : pas de route `/version` dans la release `361c06f5`. Analyses a une route `/version` (`src/analytics-premium/server/app.js`).
 
-## Tests passés au SHA de release (preuve locale)
+## 2. Modules construits : état réel
 
-| Service | Environnement | Résultat | Tests ignorés / non exécutés |
+États : **opérationnel** (testé de bout en bout sur son SHA, recette navigateur faite) · **partiel** (code et tests ciblés verts, recette incomplète) · **démo** (fonctionne sur données ou fournisseurs simulés seulement) · **en préparation** (code présent, non intégré ou non vérifié sur le SHA release) · **fermé** (hors V1, volontairement arrêté).
+
+Aucune recette navigateur n'a été exécutée. **Aucun module n'est donc « opérationnel » au sens strict.**
+
+| Module | Accès Core | Emplacement principal | SHA / branche qui le contient | Tests réellement passés | État | Dépendances | Risque bloquant |
+|---|---|---|---|---|---|---|---|
+| Core (accueil, identité, sessions, ticket SSO) | fournit l'accès | `src/core-pilot/http.js`, `src/identity/` | `9a65da9e` | `security-v3` 8/8, `settings-security*` 8/8 et 10/10, `security-http` 20/20 (Windows) | **partiel** | Supabase Auth, `identity_*` | Railway non vérifié ; recette navigateur non faite |
+| Finance | `modules()` : ligne `finance` | `src/finance/`, `src/finance/sso-ticket.js` | `361c06f5` | `v1-contracts` 4/4 + 1 ignoré (handoff absent) | **partiel** | Core (ticket), migrations `finance_*` | suite Finance complète non exécutée sur ce SHA ; `/version` absent |
+| Analyses | ligne `analytics` | `src/analytics-premium/`, `src/analytics-premium/server/app.js` | `f440255c` + `d0b92df3` (local) | Linux 38/40 verts avant correction ; après correction (Windows) `security-v3` 5/5, `finance-sso-session-recheck` 6/6, `analytics-sso` 7/7, `sso-contract` 15/15 | **partiel** | Core (ticket), `analytics` service_role | Linux non rejoué après correction ; `d0b92df3` non poussé |
+| Sourcing / Achats / Stock | ligne `procurement` et `sourcing` | `src/sourcing/`, `src/procurement/` | `9a65da9e` pour Sourcing ; Achats/Stock : `feature/stock-achat-v1` (non confirmé dans la release) | Sourcing : 28/29 fichiers ciblés verts ; `provider-security` 5/6 (crash libuv Windows, 5/5 Linux Node 24) | **partiel** | Core, session gate `503` | Achats : présence dans `9a65da9e` à confirmer avant recette |
+| Growth | ligne `growth` (si `GROWTH_PUBLIC_URL`) | `src/growth/`, `src/growth/server/hosted-main.js` | `fb9eafe4` ; CI `111f2a60` | Linux Node 24 : 487 tests, 486 réussis, 0 échec, 1 ignoré (58 fichiers, code 0) ; Windows : 2 échecs par crash libuv | **partiel** | Shopify (lecture), `growth_*` migrations, service `growth` | `growth-browser.test.js` exclu ; migrations `growth_*` absentes de la release Sourcing |
+| Branding (Brand Identity, Core, Memory, Guardian) | ligne `branding` | `src/branding/` | non attribué à un SHA release dans ce manifeste (tests locaux sur `feature/analytics-pg-reader` `0616546f`) | tests `branding-*` verts sur cette autre lignée ; non rejoués sur un SHA release | **en préparation** | Core, creative-fidelity | aucune preuve sur la release |
+| Marketing (GBP, vidéo) | ligne `marketing`, écrans derrière drapeaux | `src/marketing/` (drapeaux d'environnement) | non attribué à un SHA release | non vérifié | **en préparation** | Core, Branding | drapeaux à décider ; non testé |
+| Creator (création d'annonces) | ligne `creative` si `NORDLA_CREATOR_MODULE` | `src/creative/`, app Creator | non attribué à un SHA release | Creator : tests de registre verts en local ; une grande partie des `creative-*` échoue ici pour cause d'environnement (module natif `@resvg/resvg-js-linux-x64-gnu` absent du montage Windows) | **démo** (sans fournisseur de génération) | Branding, fournisseur d'images (non branché) | aucun fournisseur réel ; pas de publication |
+
+Notes :
+- « Accès Core » = la ligne figure dans `GET /api/core/modules` de la release Sourcing (`src/core-pilot/http.js`, `modules(actor)`). Une ligne absente signifie que le module n'est pas accessible depuis Core sur ce SHA.
+- Les modules non listés ici (catalogue, enregistrement sans code, idées) ne sont pas dans ce manifeste.
+
+## 3. Tests passés au SHA (preuve locale)
+
+| Service | Environnement | Résultat | Non exécuté / ignoré |
 |---|---|---|---|
-| Sourcing `9a65da9e` | Windows, 29 fichiers ciblés | 28 fichiers verts ; `provider-security` (5/6) échoue par crash libuv `UV_HANDLE_CLOSING`, 5/5 sous Linux Node 24 | non exécutés : suite complète Sourcing ; `security-session-assurance-finance` (2/3, même crash Windows) |
+| Sourcing `9a65da9e` | Windows, 29 fichiers ciblés | 28 verts ; `provider-security` 5/6 (crash libuv `UV_HANDLE_CLOSING`) | suite complète Sourcing ; `security-session-assurance-finance` 2/3 |
 | Sourcing `9a65da9e` | Windows | `security-v3` 8/8, `settings-security-v2` 10/10, `settings-security` 8/8, `security-http` 20/20, `security-session-assurance` 10/10, `-analytics` 1/1, `-handoff` 2/2 | — |
-| Finance `361c06f5` | Windows | `v1-contracts` 4/4 + 1 ignoré (module handoff absent) | suite Finance complète non exécutée sur ce SHA |
-| Analyses `f440255c` | Linux Node 24, un conteneur par fichier, 40 fichiers | 38 verts ; `security-v3` 4/5 et `finance-sso-session-recheck` 6/8 | — |
-| Analyses `d0b92df3` (correction locale) | Windows | `security-v3` 5/5, `finance-sso-session-recheck` 6/6, `analytics-sso` 7/7, `finance-sso` 10/10, `finance-sso-dedicated-key` 10/10, `sso-session-recheck` 9/9, `sso-contract` 15/15 | Linux non rejoué après correction |
-| Growth `fb9eafe4` | Linux Node 24, une invocation `node --test` sur 58 fichiers (growth, sso, security, identity), code de sortie 0 | 487 tests, 486 réussis, 0 échec, 1 ignoré | `growth-browser.test.js` exclu (non terminé de façon fiable) |
-| Growth `fb9eafe4` | Windows, mêmes 58 fichiers | 507 réussis, 2 échecs par crash libuv (`growth-unbuilt-entries`, `provider-security`) | — |
+| Finance `361c06f5` | Windows | `v1-contracts` 4/4 + 1 ignoré | suite Finance complète |
+| Analyses `f440255c` | Linux Node 24, un conteneur par fichier, 40 fichiers | 38 verts ; `security-v3` 4/5, `finance-sso-session-recheck` 6/8 | — |
+| Analyses `d0b92df3` (correction locale) | Windows | voir section 2 | Linux non rejoué |
+| Growth `fb9eafe4` | Linux Node 24, une invocation `node --test` sur 58 fichiers | 487 tests, 486 réussis, 0 échec, 1 ignoré, code 0 | `growth-browser.test.js` |
+| Growth `fb9eafe4` | Windows, mêmes 58 fichiers | 507 réussis, 2 échecs (crash libuv) | — |
 
-Non exécuté, à faire : la recette navigateur (ordinateur et mobile) de chaque module ; les jobs GitHub (non poussés) ; la suite complète Finance et Analyses sous Linux après correction.
+**Run Linux de 210 fichiers modules (`scratchpad/sourcing-modules-linux.txt`) : non probant, à ne pas citer comme preuve de la release Sourcing.** Le conteneur montait `nordla-analytics-pg-reader-wt` (branche `feature/analytics-pg-reader`, `0616546f`), pas `9a65da9e`. Sur 80 fichiers en échec, la cause observée est `Cannot find module '@resvg/resvg-js-linux-x64-gnu'` (binaire natif Windows copié dans le conteneur), donc un problème d'environnement, pas de logique. Le run doit être refait sur un worktree de la release, avec `node_modules` installé dans le conteneur.
 
-## Migrations requises
+Non exécuté : la recette navigateur (ordinateur et mobile) de chaque module ; les jobs GitHub (non poussés) ; la suite complète Finance et Analyses sous Linux après correction.
+
+## 4. Décision MFA
+
+Voir `docs/v1/mfa-session-proof-decision.md`. En résumé : `session-assurance.js` (release Sourcing, Finance) est conservé avec le fail-closed ; la branche `feature/session-mfa-proof` n'est pas fusionnée ; sa migration est reportée à V1.1. **V1 ne revendique pas de preuve MFA par session au sens de la branche proof.**
+
+## 5. Migrations requises
 
 Voir `docs/v1/migrations-reconciliation.md`. Aucune migration n'est appliquée à distance par ce manifeste.
 
-- Migration **nécessaire à la V1** : aucune migration identifiée comme bloquante pour le périmètre pilote. La preuve de session MFA (`20261120100000_session_mfa_proof`) est reportée à V1.1 par décision du 20 novembre.
-- Migrations présentes sur staging mais absentes de la release Sourcing : voir le document de réconciliation.
+- Migration **nécessaire à la V1** : aucune identifiée comme bloquante pour le périmètre pilote. La preuve de session MFA (`20261120100000_session_mfa_proof`) est reportée à V1.1.
+- Sept migrations présentes sur staging et absentes de la release Sourcing (dont `growth_*` et `member_suspension_revokes_sessions`) : décision requise avant tout déploiement Growth ou révocation de session.
 
-## Contrôles d'arrêt
+## 6. Blocages
+
+### Bloquent la recette staging (`docs/v1/staging-recipe.md`)
+
+1. SHA Railway non vérifiés pour les cinq services (lecture seule Railway à faire).
+2. Migrations staging absentes de la release Sourcing : 7 noms, décision à prendre (section 5).
+3. `merchants_deprecate_legacy_identity` : à décider avant tout marchand sans identifiant Shopify.
+4. Création des comptes de test : nécessite votre accord explicite.
+
+### Bloquent la publication (contrôles d'arrêt)
+
+1. Un SHA Railway reste « non vérifié » pour un service actif.
+2. La recette staging n'a pas été exécutée.
+3. Aucun job CI de branche release n'a été vérifié (`ci/growth-linux-v1` non poussé).
+4. Analyses : run Linux après correction `d0b92df3` manquant.
+5. Brand, Marketing, Creator : pas de SHA release attribué ; à inclure ou exclure explicitement avant publication.
+
+### Hors blocage V1 (post-V1)
+
+- Preuve MFA par session (V1.1) et migration associée.
+- Recette navigateur Growth et `growth-browser.test.js`.
+- Fournisseur réel de génération Creator.
+- Dette technique Finance / identité documentée séparément (règle 14 du projet).
+
+## 7. Contrôles d'arrêt
 
 Publication refusée si l'un de ces points reste vrai :
 - un SHA Railway est « non vérifié » pour un service actif ;
