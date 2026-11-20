@@ -65,6 +65,14 @@ Méthode : connexion par `POST /api/auth/login` depuis un script local (mot de p
 
 Non vérifié : retour vers Core depuis chaque module (le lien « Accueil Nordla » est présent sur Finance, Analyses et Growth, mais le clic n'a pas été joué) ; actions fermées (écritures) ; tableau Core à l'écran ; Sourcing/Achats/Stock et Brand/Marketing/Creator à l'écran.
 
+### Accueil Nordla (branche locale `feature/nordla-home-v1`, commit `7f73c939`, base `9a65da9e`)
+
+- Fichiers : `src/sourcing/ui/screens/nordla-home.js` (nouveau : cartes depuis `/api/core/modules`, droits confirmés par le serveur seulement, couleur par module), `src/sourcing/ui/screens/salon.js` (vue `nordla` d'entrée après connexion session, bouton « ← Accueil Nordla » sur chaque vue module), `test/sourcing-nordla-home.test.js` (nouveau).
+- Tests réellement passés : `sourcing-nordla-home` 9/9 ; ensemble des tests UI liés (`sourcing-field-v1-phone-ui`, `integrated-navigation-panel`, `security-offline-shell`, `core-journal-ui-errors`, `sourcing-parle-panel`, `nordla-ask-ui`, `sourcing-terrain-v2`, `sourcing-nordla-home`) 58/58 ; `node --check` de tous les fichiers `src/sourcing/ui/*.js` et `screens/*.js` : OK.
+- Échec connu, **antérieur à la branche** : `test/sourcing-ui-syntax.test.js` échoue sur Windows aussi sur la base `9a65da9e` (le test compare des chemins avec `/app.js`). Non corrigé ici ; à rejouer sous Linux.
+- Vérification visuelle : aperçu local avec fixtures de test (états staging observés le 2026-11-20), pas le staging. Ordinateur 1366 px et 375 px : huit cartes, pas de défilement horizontal, Sourcing → « ← Accueil Nordla » → retour à l'accueil OK. Les erreurs 404 restantes viennent d'API non fournies par l'aperçu (cas, espace terrain), pas de l'accueil.
+- Non vérifié : mode hors ligne sur un vrai serveur ; retours depuis Finance / Analyses / Growth vers la nouvelle racine (les liens « Accueil Nordla » de ces pages pointent vers la racine Sourcing, désormais l'accueil Nordla : à constater sur le staging après déploiement, non fait) ; sécurité Finance non touchée (aucune route, aucune politique MFA, aucune branche Finance modifiée).
+
 ### Liens Core → Growth → retour (2026-11-20, lecture seule, compte propriétaire)
 
 - Lien « Où les visiteurs abandonnent » sur l'accueil Sourcing : ouvre un nouvel onglet, enchaîne `302 /sso` → `200 /api/auth/session` → `200 /api/growth/home`. Growth s'ouvre connecté (rôle OWNER). Échantillon : 4/4 à 10 s d'attente. Des essais à 6 s ont montré soit une page vide, soit le formulaire de connexion : c'est un délai de chargement, non un échec d'autorisation.
