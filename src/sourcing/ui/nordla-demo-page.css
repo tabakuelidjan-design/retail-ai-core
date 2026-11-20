@@ -239,3 +239,7 @@ body:has(.nxd-page) #tabs { display: none !important; }
 
 /* Pass 12: the hero claim colour as sampled from the mockup (dark neutral grey). */
 .nxd-hero-claim { color: #333333; }
+
+/* Pass 13: the status pill sits to the right of the title, top-aligned with it, as in the mockup. */
+.nxd-hero-txt { position: relative; }
+.nxd-hero-txt .nxd-status { position: absolute; left: 592px; top: 30px; z-index: 2; }
