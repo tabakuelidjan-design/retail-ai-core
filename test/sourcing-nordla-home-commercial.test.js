@@ -26,7 +26,7 @@ test('menu labels: Croissance and Création, Sourcing last, no unbuilt module', 
   const label = (k) => cards.find((c) => c.key === k).label;
   assert.equal(label('growth'), 'Croissance');
   assert.equal(label('creative'), 'Création');
-  assert.equal(cards[cards.length - 1].key, 'sourcing');
+  assert.ok(cards.findIndex((c) => c.key === 'sourcing') < cards.findIndex((c) => c.key === 'growth'), 'Sourcing before Croissance, as in the Menu principal');
   assert.ok(!cards.some((c) => c.key === 'core'));
 });
 

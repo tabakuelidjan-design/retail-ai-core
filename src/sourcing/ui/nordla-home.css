@@ -294,3 +294,61 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
 .nx-home-side .nx-h-navico { color: var(--m, #64748B); }
 .nx-home-side .nx-h-nav-off { cursor: default; }
 .nx-home-side .nx-h-nav-off:hover { background: color-mix(in srgb, var(--m, #64748B) 10%, #FFFFFF); }
+/* legibility: labels in a darker shade of the module colour (the icon keeps the full colour) */
+.nx-home-side .nx-h-nav { color: color-mix(in srgb, var(--m, #64748B) 86%, #111827); }
+.nx-home-side .nx-h-nav-off { color: color-mix(in srgb, var(--m, #64748B) 86%, #111827); }
+
+.nx-home-side .nx-h-nav-off { opacity: 1; }
+
+/* menu as the reference (image 59): plain rows on the white panel, dark navy labels, module colour only on the icon;
+   the open module's label takes its colour in bold; hover is a light grey. No tinted rows, no accent bar. */
+.nx-home-side .nx-h-nav { background: transparent; box-shadow: none; color: #1F2937; margin-bottom: 0; }
+.nx-home-side .nx-h-nav-off { color: #1F2937; opacity: 1; }
+.nx-home-side .nx-h-nav:hover, .nx-home-side .nx-h-nav:focus-visible { background: #F3F5F8; }
+.nx-home-side .nx-h-nav.is-active, .nx-home-side .nx-h-nav[aria-current="page"] { background: transparent; color: var(--m, #1F2937); font-weight: 700; }
+.nx-home-side .nx-h-nav.is-active .nx-h-navico, .nx-home-side .nx-h-nav[aria-current="page"] .nx-h-navico { color: var(--m, #1F2937) !important; }
+
+/* PC, as the copy of image 60: the open « Tableau de bord » row is cream with brown bold text and a brown icon */
+@media (min-width: 900px) {
+  .nx-home-side .nx-h-cur { background: #F4EFE6; color: #8A5A1E; font-weight: 700; }
+  .nx-home-side .nx-h-cur .nx-h-navico { color: #B07A2E !important; }
+}
+
+/* ---- menu as specified: « Menu principal » on top, « Réglages » (Connexions, Paramètres) at the bottom */
+.nx-home-side { display: flex; flex-direction: column; }
+.nx-home-side ul:first-of-type { flex: 0 0 auto; }
+.nx-h-menu-title { margin: 14px 10px 6px; font-size: 13px; font-weight: 600; color: var(--nx-muted); }
+.nx-h-settings { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--nx-line); }
+.nx-h-settings ul { margin-top: 0; }
+
+/* ---- copy of the reference (image 61), PC: no chevrons on the functions, no note under Parle à Nordla, no connection dots, icon in the empty to-do */
+.nx-h-empty-blk { text-align: center; padding-top: 22px; color: var(--nx-muted); font-size: 13px; }
+.nx-h-empty-ico { display: flex; justify-content: center; margin-bottom: 10px; color: #B9C0CB; }
+@media (min-width: 900px) {
+  .nx-h-chev { display: none; }
+  .nx-h-fn > small { display: none; }
+  .nx-h-cdot { display: none; }
+}
+
+/* ---- copy of the reference (image 61), PC: light tiles behind the function icons, the empty activity centred with its icon */
+@media (min-width: 900px) {
+  .nx-h-fn-ico { background: #F3F4F6; color: #B07A2E; width: 34px; height: 34px; border-radius: 10px; }
+}
+.nx-h-acts li.nx-h-empty { display: block; text-align: center; padding-top: 22px; color: var(--nx-muted); font-size: 13px; border-bottom: 0; }
+
+/* ---- hero, as the close-up reference (images 62-65): the claim in dark grey, the photograph fades in from the left */
+.nx-h-claim { color: #3A3F47; }
+.nx-h-hero-img { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20%); mask-image: linear-gradient(to right, transparent 0, #000 20%); }
+
+/* ---- mini charts of the cards, as the reference (image 66), PC: narrow bars grouped on the right, the curve without fill */
+@media (min-width: 900px) {
+  .nx-h-spark { justify-content: flex-end; gap: 4px; }
+  .nx-h-spark span { flex: 0 0 9px; }
+}
+
+/* ---- mini charts beside the value, as the reference (images 50 and 66): the value and its pill on the left, the chart on the right, same baseline */
+.nx-h-kpi-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.nx-h-kpi-l { min-width: 0; }
+.nx-h-kpi-row .nx-h-spark { flex: 0 0 auto; height: 40px; margin: 0 0 6px; justify-content: flex-end; gap: 4px; }
+.nx-h-kpi-row .nx-h-spark span { flex: 0 0 8px; }
+.nx-h-kpi-row .nx-h-line { flex: 0 0 118px; width: 118px; height: 40px; margin: 0 0 6px; }

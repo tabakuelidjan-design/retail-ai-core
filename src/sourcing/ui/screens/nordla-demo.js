@@ -27,21 +27,27 @@ export const DEMO_SALES = Object.freeze({
 });
 
 export const DEMO_CONNECTIONS = Object.freeze([
-  { id: 'shopify', label: 'Shopify', statusLabel: 'Connecté', connected: true },
-  { id: 'instagram', label: 'Instagram', statusLabel: 'Connecté', connected: true },
-  { id: 'tiktok', label: 'TikTok', statusLabel: 'Bientôt disponible', connected: false },
-  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
+  { id: 'shopify', label: 'Shopify', statusLabel: 'Statut réel', connected: false },
+  { id: 'instagram', label: 'Instagram', statusLabel: 'Statut réel', connected: false },
+  { id: 'tiktok', label: 'TikTok', statusLabel: 'Statut réel', connected: false },
+  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'Statut réel', connected: false },
 ]);
 
-/** The menu of the example, in the reference's order. Entries without a Core module are example entries of the demonstration only: they open nothing. */
+/** The menu of the demonstration: the same list as the home, in the order of the Menu principal. */
 export const DEMO_MENU = Object.freeze([
   { key: 'finance', label: 'Finance' },
-  { key: 'procurement', label: 'Stock & Achats' },
-  { key: 'ventes', label: 'Ventes & CRM' },
-  { key: 'produits', label: 'Produits' },
   { key: 'analytics', label: 'Analyses' },
-  { key: 'fournisseurs', label: 'Fournisseurs' },
-  { key: 'conformite', label: 'Conformité' },
-  { key: 'parametres', label: 'Paramètres' },
+  { key: 'procurement', label: 'Stock & Achats' },
   { key: 'sourcing', label: 'Sourcing' },
+  { key: 'growth', label: 'Croissance' },
+  { key: 'branding', label: 'Branding' },
+  { key: 'marketing', label: 'Marketing' },
+  { key: 'creative', label: 'Création' },
 ]);
+
+/** Illustration of the mini charts of the cards, as the reference (heights in %). Demonstration only: production draws them from the real figures. */
+export const DEMO_SPARKS = Object.freeze({
+  ventes: [20, 32, 40, 50, 60, 100],
+  commandes: [22, 30, 40, 55, 72, 100],
+  panier: [84, 88, 86, 84, 82, 76],
+});

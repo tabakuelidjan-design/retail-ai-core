@@ -17,8 +17,8 @@ const SERVER = [
 
 test('cards: Sourcing is a module card, first, with a local action that works offline', () => {
   const cards = homeCards(SERVER, { online: false });
-  assert.equal(cards[cards.length - 1].key, 'sourcing', 'Sourcing is last in the menu');
-  assert.deepEqual(cards[cards.length - 1].action, { type: 'local', to: 'sourcing', label: 'Ouvrir Sourcing' });
+  assert.ok(cards.findIndex((c) => c.key === 'sourcing') < cards.findIndex((c) => c.key === 'growth'), 'Sourcing sits in the Menu principal order, before Croissance');
+  assert.deepEqual(cards.find((c) => c.key === 'sourcing').action, { type: 'local', to: 'sourcing', label: 'Ouvrir Sourcing' });
   assert.equal(cards.filter((c) => c.action && c.action.type !== 'local').length, 0, 'offline: no server action');
 });
 
