@@ -4,7 +4,7 @@
 // decisions journal, the connections overview). When a source is missing the panel says « Données indisponibles » and draws nothing: no zero,
 // no invented figure. The example figures live only in the demonstration (?demo=1), with a « DÉMO » tag.
 import { esc } from '../dom.js';
-import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU } from './nordla-demo.js';
+import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU, DEMO_SPARKS } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
@@ -107,7 +107,7 @@ export function salesModel(sales) {
   const orders = val(sales.values, 'order_count');
   const delta = (key) => { const r = (sales.comparison?.rows ?? []).find((x) => x?.key === key); return typeof r?.delta_pct === 'number' ? r.delta_pct : null; };
   const weekly = (sales.weekly ?? []).slice(-7).map((w) => ({
-    label: isoWeekLabel(w.week_start), net: typeof w.net_sales_ex_tax === 'number' ? w.net_sales_ex_tax : null,
+    label: isoWeekLabel(w.week_start), month: monthShort(w.week_start), net: typeof w.net_sales_ex_tax === 'number' ? w.net_sales_ex_tax : null,
     orders: typeof w.order_count === 'number' ? w.order_count : null,
     basket: typeof w.net_sales_ex_tax === 'number' && w.order_count > 0 ? w.net_sales_ex_tax / w.order_count : null,
   }));
@@ -139,22 +139,31 @@ const dayLabel = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Numbe
 const money = (v, cur = 'EUR', digits = 2) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
 const pct = (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1).replace('.', ',')} %`;
 const bars = (values) => { const max = Math.max(...values.map((v) => (v ?? 0)), 0); return values.map((v) => (max > 0 && v != null ? Math.max(4, Math.round((v / max) * 100)) : 0)); };
+// The four functions of the circle are links: Agents IA and Règles open the Nordla panel (questions, validations); Données goes to Paramètres; Outils to Connexions.
+const CIRCLE_LINKS = { top: { act: 'nx-open-panel' }, left: { href: '/settings' }, right: { href: '/settings/connections' }, bottom: { act: 'nx-open-panel' } };
+const linkWrap = (p, g) => {
+  const t = CIRCLE_LINKS[p.key];
+  if (!t) return g;
+  if (t.href) return `<a href="${t.href}" class="nx-h-svg-link" aria-label="${esc(p.name)}">${g}</a>`;
+  return `<g class="nx-h-svg-link" data-act="${t.act}" role="button" tabindex="0" aria-label="${esc(p.name)}">${g}</g>`;
+};
 const icon = (paths, size = 24) => `<svg class="nx-h-ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 /** Four pillars of Core: name, sub-line and an icon. They describe the parts of Core, not the live state of any connection. */
 const PILLARS = [
-  { key: 'top', name: 'Agents IA', sub: 'Orchestration', icon: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/>' },
+  { key: 'top', name: 'Agents IA', sub: 'Orchestration', mobileIcon: '<path d="M4 20h16"/><path d="M7 16v-4M12 16V8M17 16v-7"/>', icon: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/>' },
   { key: 'left', name: 'Données', sub: 'Sécurisées', icon: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>' },
-  { key: 'right', name: 'Outils', sub: 'Connectés', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/>' },
+  { key: 'right', name: 'Outils', sub: 'Connectés', mobileIcon: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/>' },
   { key: 'bottom', name: 'Règles', sub: 'et validations', icon: '<path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>' },
 ];
 
 /** A commercial indicator card. `spark` = values (0-100) from the real weekly series, drawn only when it exists; `line` draws a line (Ventes), otherwise bars. */
-function kpiCard({ title, value, delta, spark, colour = '#C9A24A', line = false, caption, demo }) {
+function kpiCard({ title, value, delta, spark, sparkMobile = null, colour = '#C9A24A', line = false, caption, demo }) {
   const v = value == null ? `<b class="nx-h-kpi-v na">Indisponible</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`;
   const d = typeof delta === 'number' ? `<span class="nx-h-delta ${delta < 0 ? 'down' : 'up'}">${delta < 0 ? '↘' : '↗'} ${esc(pct(delta))}</span>` : '';
-  const s = !spark ? '' : line ? sparkLine(spark, colour) : `<div class="nx-h-spark" aria-hidden="true">${spark.map((h) => `<span style="height:${h}%;background:${colour}"></span>`).join('')}</div>`;
-  return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header>${v}${d}${s}<small>${esc(caption)}</small></article>`;
+  const barsOf = (vals, cls) => `<div class="nx-h-spark ${cls}" aria-hidden="true">${vals.map((h) => `<span style="height:${h}%;background:${colour}"></span>`).join('')}</div>`;
+  const s = !spark ? '' : line ? sparkLine(spark, colour) : sparkMobile ? barsOf(spark, 'nx-h-spark-pc') + barsOf(sparkMobile, 'nx-h-spark-ph') : barsOf(spark, '');
+  return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header><div class="nx-h-kpi-row"><div class="nx-h-kpi-l">${v}${d}</div>${s}</div><small>${esc(caption)}</small></article>`;
 }
 
 /** A line through the values (0-100 heights), with its soft area and a dot on the last value, as the reference. Pure SVG; no data invented. */
@@ -168,6 +177,8 @@ function sparkLine(values, colour) {
   return `<svg class="nx-h-line" viewBox="0 0 120 46" preserveAspectRatio="none" aria-hidden="true"><polygon points="${area}" fill="${colour}" fill-opacity=".14"/><polyline fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" fill="${colour}" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+/** Short month of a week (phone chart, as the reference: Jan, Fév…). */
+const monthShort = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { month: 'short', timeZone: 'UTC' }).replace('.', ''); };
 /** ISO week label of a Monday (S40 for the week of 28 September 2026). */
 function isoWeekLabel(iso) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -180,13 +191,13 @@ function isoWeekLabel(iso) {
 /** The mobile and PC ring: the four pillars around Nordla. Same content in both layouts. */
 function ringSvg() {
   const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#A87932"/>`; }).join('');
-  const card = (p, cx, cy) => `<g class="nx-h-svg-node">
+  const card = (p, cx, cy) => linkWrap(p, `<g class="nx-h-svg-node">
       <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
       <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#A87932"/>
       <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
       <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#111827">${esc(p.name)}</text>
       <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#566170">${esc(p.sub)}</text>
-    </g>`;
+    </g>`);
   return `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
       ${dots}
       <circle cx="320" cy="230" r="150" fill="none" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
@@ -223,7 +234,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
   // Why a sales figure is missing, as the server said it: loading, reserved, not connected, or unavailable (never a zero).
   const WHY = { RESERVED: 'Accès réservé au propriétaire, à un administrateur ou au comptable', NOT_CONNECTED: 'Source commerciale non raccordée' };
   const waitOr = () => (!online && !demo ? 'Hors connexion' : sh === null ? 'Chargement…' : (WHY[sh.status] ?? 'Indisponible'));
-  const caption = (text) => (demo ? 'Données d’illustration (DÉMO)' : text);
+  const caption = (text) => (demo ? '' : text);
 
   // ---- commercial indicators (left on PC, top on phone)
   const ventes = sm.available
@@ -233,16 +244,18 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
     ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: bars(sm.weekly.map((w) => w.orders)), colour: '#3FA58A', caption: caption(`30 derniers jours · ${sm.source}`), demo })
     : kpiCard({ title: 'Commandes', value: null, caption: waitOr(false), demo });
   const panier = sm.available && sm.basket != null
-    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), colour: '#8FA7C6', caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), sparkMobile: demo ? DEMO_SPARKS.panierPh : null, colour: '#8FA7C6', caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
     : kpiCard({ title: 'Panier moyen', value: null, caption: waitOr(false), demo });
 
   // ---- charts: evolution (weekly bars) and split by channel (donut)
+  const topNet = sm.available ? sm.weekly.reduce((m, w) => Math.max(m, w.net ?? 0), 0) : 0;
+  const axisHtml = sm.available ? `<div class="nx-h-axis" aria-hidden="true">${[1, 0.75, 0.5, 0.25, 0].map((k) => `<span>${esc(Math.round((topNet * k) / 50) * 50 === 0 ? '0' : Math.round((topNet * k) / 50) * 50 >= 1000 ? (Math.round((topNet * k) / 50) * 50).toLocaleString('fr-FR') : String(Math.round((topNet * k) / 50) * 50))}</span>`).join('')}</div>` : '';
   const weeklyOk = sm.available && sm.weekly.some((w) => w.net != null);
   const evo = weeklyOk
-    ? `<div class="nx-h-chart" role="img" aria-label="Ventes par semaine">${bars(sm.weekly.map((w) => w.net)).map((h, i) => `<div class="nx-h-cbar"><span style="height:${h}%" title="${esc(money(sm.weekly[i].net, sm.currency))}"></span><small>${esc(sm.weekly[i].label)}</small></div>`).join('')}</div>`
+    ? `<div class="nx-h-chart" role="img" aria-label="Ventes par semaine">${axisHtml}${bars(sm.weekly.map((w) => w.net)).map((h, i) => `<div class="nx-h-cbar"><span style="height:${h}%" title="${esc(money(sm.weekly[i].net, sm.currency))}"></span><small class="nx-h-lbl-w">${esc(sm.weekly[i].label)}</small><small class="nx-h-lbl-m">${esc(sm.weekly[i].month)}</small></div>`).join('')}</div>`
     : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
   const split = sm.available && sm.channels.length
-    ? `<div class="nx-h-split"><div class="nx-h-donut" style="background:conic-gradient(${sm.channels.reduce((acc, c) => { const from = acc.at; const to = from + c.share * 100; acc.parts.push(`${c.colour} ${from.toFixed(2)}% ${to.toFixed(2)}%`); acc.at = to; return acc; }, { at: 0, parts: [] }).parts.join(', ')})" role="img" aria-label="Répartition des ventes par canal"><span>${esc(money(sm.net, sm.currency, 0))}<small>${esc(demo ? 'Données d’illustration (DÉMO)' : 'Ventes nettes HT')}</small></span></div>
+    ? `<div class="nx-h-split"><div class="nx-h-donut" style="background:conic-gradient(${sm.channels.reduce((acc, c) => { const from = acc.at; const to = from + c.share * 100; acc.parts.push(`${c.colour} ${from.toFixed(2)}% ${to.toFixed(2)}%`); acc.at = to; return acc; }, { at: 0, parts: [] }).parts.join(', ')})" role="img" aria-label="Répartition des ventes par canal"><span>${esc(money(sm.net, sm.currency, 0))}<small>${esc(demo ? '' : 'Ventes nettes HT')}</small></span></div>
         <ul class="nx-h-legend">${sm.channels.map((c) => `<li><i style="background:${c.colour}"></i><span>${esc(c.label)}</span>${demo ? DEMO_TAG : ''}<b>${Math.round(c.share * 100)} %</b></li>`).join('')}<li class="nx-h-total"><i></i><span>Total</span>${demo ? DEMO_TAG : ''}<b>100 %</b></li></ul></div>`
     : `<p class="nx-h-quiet-line">${esc(waitOr(false))}</p>`;
   const evoHead = sm.available
@@ -268,18 +281,18 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
   const CHEV = '<path d="M9 6l6 6-6 6"/>';
   const SEARCH = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>';
   const ARROW = '<path d="M5 12h14M13 6l6 6-6 6"/>';
-  const fnHead = (title, paths, extra = '') => `<header class="nx-h-ph"><span class="nx-h-fn-ico">${icon(paths, 18)}</span><h2>${esc(title)}</h2>${extra}<span class="nx-h-chev" aria-hidden="true">${icon(CHEV, 16)}</span></header>`;
+  const fnHead = (title, paths, extra = '', phPaths = null) => `<header class="nx-h-ph"><span class="nx-h-fn-ico">${phPaths ? `<span class="nx-h-ico-pc">${icon(paths, 18)}</span><span class="nx-h-ico-ph">${icon(phPaths, 18)}</span>` : icon(paths, 18)}</span><h2>${esc(title)}</h2>${extra}<span class="nx-h-chev" aria-hidden="true">${icon(CHEV, 16)}</span></header>`;
   const bottom = `<section class="nx-h-bottom" aria-label="Fonctions Core">
       <article class="nx-h-panel nx-h-fn">${fnHead('À traiter pour vous', CHECK, demo ? DEMO_TAG : '')}${todo}</article>
       <article class="nx-h-panel nx-h-fn">${fnHead('Parle à Nordla', CHAT, '<span class="nx-h-readonly">Lecture seule</span>')}
         <div class="nx-h-ask"><span class="nx-h-ask-ico">${icon(SEARCH, 15)}</span><input id="nx-home-q" maxlength="1000" placeholder="Posez une question sur vos données…" aria-label="Votre question"><button type="button" class="nx-h-ask-go" data-act="nx-home-ask" aria-label="Demander">${icon(ARROW, 16)}</button></div>
         <small>Nordla répond sur vos données, sans exécuter aucune action.</small></article>
       <article class="nx-h-panel nx-h-fn">${fnHead('Connexions', LINK, demo ? DEMO_TAG : '')}${connBody}</article>
-      <article class="nx-h-panel nx-h-fn nx-h-activity">${fnHead('Activité récente', TIMELINE)}<ul class="nx-h-acts">${act}</ul></article>
+      <article class="nx-h-panel nx-h-fn nx-h-activity">${fnHead('Activité récente', TIMELINE, '', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<ul class="nx-h-acts">${act}</ul></article>
     </section>`;
 
   // ---- ring (PC SVG + phone grid, the same four elements)
-  const pillarM = (p, cls) => `<div class="nx-h-rm ${cls}"><span class="nx-h-pillar-ico">${icon(p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`;
+  const pillarM = (p, cls) => `<div class="nx-h-rm ${cls}"><span class="nx-h-pillar-ico">${icon(p.mobileIcon ?? p.icon, 20)}</span><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`;
   const ringM = `<div class="nx-h-ring-m" role="img" aria-label="Nordla et ses quatre piliers">
       ${pillarM(PILLARS[0], 'nx-h-rm-top')}
       ${pillarM(PILLARS[1], 'nx-h-rm-left')}
@@ -288,12 +301,42 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       ${pillarM(PILLARS[3], 'nx-h-rm-bottom')}
     </div>`;
 
+  // Phone ring, as the reference (image 77): white background, wide pill cards with a soft outline, gold tiles filling the card height, a white circle with the Nordla N, grey connectors, a dotted gold ring behind.
+  const BARS_ICON = '<path d="M6 20v-7M11.5 20V9M17 20V5"/>';
+  const LAYERS_ICON = '<path d="M12 3l8.5 4.5L12 12 3.5 7.5z"/><path d="M3.5 12.5l8.5 4.5 8.5-4.5"/><path d="M3.5 17l8.5 4.5 8.5-4.5"/>';
+  const phCard = (p, x, y) => linkWrap(p, `<g class="nx-h-svg-node">
+      <rect x="${x}" y="${y}" width="200" height="60" rx="30" fill="#FFFFFF" stroke="#EDF0F4" filter="url(#nx-ph-shadow)"/>
+      <rect x="${x + 3}" y="${y + 3}" width="54" height="54" rx="16" fill="url(#nx-ph-gold)"/>
+      <g transform="translate(${x + 30} ${y + 30}) scale(0.92) translate(-12 -12)" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${p.key === 'top' ? BARS_ICON : p.key === 'right' ? LAYERS_ICON : p.icon}</g>
+      <text x="${x + 72}" y="${y + 28}" font-size="22" font-weight="700" fill="#0B1220">${esc(p.name)}</text>
+      <text x="${x + 72}" y="${y + 47}" font-size="15" fill="#3A4A5F">${esc(p.sub)}</text>
+    </g>`);
+  const dotsPh = Array.from({ length: 8 }, (_, i) => { const a = (i * 45 * Math.PI) / 180; return `<circle cx="${(282 + 150 * Math.cos(a)).toFixed(1)}" cy="${(165 + 150 * Math.sin(a)).toFixed(1)}" r="4.2" fill="#E8A51E"/>`; }).join('');
+  const ringPh = `<svg class="nx-h-svg-ph" viewBox="0 0 564 330" role="img" aria-label="Nordla et ses quatre piliers">
+      <defs>
+        <linearGradient id="nx-ph-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9A93F"/><stop offset="1" stop-color="#C98A27"/></linearGradient>
+        <filter id="nx-ph-shadow" filterUnits="userSpaceOnUse" x="-20" y="-20" width="604" height="370"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0F1B2D" flood-opacity="0.08"/></filter>
+      </defs>
+      <rect width="564" height="330" fill="#FFFFFF"/>
+      <circle cx="282" cy="165" r="150" fill="none" stroke="#E8A51E" stroke-width="1.6" stroke-dasharray="2 6" stroke-linecap="round"/>
+      ${dotsPh}
+      <line x1="282" y1="74" x2="282" y2="115" stroke="#8B939D" stroke-width="2"/>
+      <line x1="200" y1="165" x2="232" y2="165" stroke="#8B939D" stroke-width="2"/>
+      <line x1="332" y1="165" x2="364" y2="165" stroke="#8B939D" stroke-width="2"/>
+      <line x1="282" y1="215" x2="282" y2="256" stroke="#8B939D" stroke-width="2"/>
+      <circle cx="282" cy="165" r="50" fill="#FFFFFF" stroke="#EDF0F4" filter="url(#nx-ph-shadow)"/>
+      <svg x="252" y="135" width="60" height="60" viewBox="0 0 60 60" overflow="hidden"><image href="/assets/nordla-logo.png" x="-3" y="-3" width="205" height="60" preserveAspectRatio="xMinYMin meet"/></svg>
+      ${phCard(PILLARS[0], 182, 14)}
+      ${phCard(PILLARS[1], 0, 135)}
+      ${phCard(PILLARS[2], 364, 135)}
+      ${phCard(PILLARS[3], 182, 256)}
+    </svg>`;
   const searchBar = `<div class="nx-h-search" aria-hidden="true"><span class="nx-h-search-ico">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><span class="nx-h-search-txt">Rechercher dans Nordla…</span></div>`;
   return `<section class="nx-home${demo ? ' nx-home-demo' : ''}" aria-label="Nordla Core">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
       <img class="nx-h-logo-img nx-h-logo-top" src="/assets/nordla-logo.png" alt="Nordla" width="120" height="34">
-      <span class="nx-h-status ${statusClass}">${esc(status)}</span>
+      <span class="nx-h-avatar nx-h-top-av" aria-label="Profil">JD</span>
     </header>
     <aside class="nx-home-side" aria-label="Menu principal">
       <img class="nx-h-logo-img" src="/assets/nordla-logo.png" alt="Nordla, vos données en action" width="150" height="43">
@@ -328,7 +371,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       ${note}${salesNote}${err}
       <div class="nx-h-band">
         <div class="nx-h-kcol">${ventes}${commandes}${panier}</div>
-        <section class="nx-h-stage" aria-label="Nordla">${ringSvg()}${ringM}</section>
+        <section class="nx-h-stage" aria-label="Nordla">${ringSvg()}${ringPh}</section>
         <div class="nx-h-ccol">${evoCard}${splitCard}</div>
       </div>
       ${bottom}

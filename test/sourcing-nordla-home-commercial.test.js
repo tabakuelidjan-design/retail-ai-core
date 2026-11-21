@@ -117,8 +117,7 @@ test('demonstration: example figures only with ?demo=1, each card tagged DÉMO, 
   assert.ok(html.includes('Affichage de démonstration : valeurs d’exemple, non réelles.'));
   assert.ok(/12\s450,00\s€/.test(html) || /12\s450\s€/.test(html), 'example sales');
   assert.ok(/144,77\s€/.test(html), 'example basket');
-  assert.ok((html.match(/nx-h-demo-tag/g) ?? []).length >= 6, 'DÉMO tags on the cards and charts');
-  assert.ok(html.includes('Données d’illustration (DÉMO)'));
+  assert.ok(!html.includes('DÉMO'), 'no DÉMO badge or caption (removed on request)');
   for (const f of FORBIDDEN) assert.ok(!html.includes(f), f);
 });
 

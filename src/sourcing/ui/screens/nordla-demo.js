@@ -2,7 +2,7 @@
 // of the server's. Every figure carries a « DÉMO » tag and the banner says so. Nothing here is read from the server or from the merchant's data.
 // The shapes are the ones the server returns (GET /api/core/sales, GET /api/connections, GET /api/core/modules), so the same rendering runs.
 
-export const DEMO_TAG = '<span class="nx-h-demo-tag">DÉMO</span>';
+export const DEMO_TAG = ''; // the DÉMO badges are removed; the banner stays
 export const DEMO_BANNER = '<p class="nx-h-demo-banner" role="note">Affichage de démonstration : valeurs d’exemple, non réelles.</p>';
 
 /** Example sales of 30 days, consistent with each other: 12 450 € over 86 orders (average basket 144,77 €), weekly series summing to it. */
@@ -27,10 +27,10 @@ export const DEMO_SALES = Object.freeze({
 });
 
 export const DEMO_CONNECTIONS = Object.freeze([
-  { id: 'shopify', label: 'Shopify', statusLabel: 'Connecté', connected: true },
-  { id: 'instagram', label: 'Instagram', statusLabel: 'Connecté', connected: true },
-  { id: 'tiktok', label: 'TikTok', statusLabel: 'Bientôt disponible', connected: false },
-  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
+  { id: 'shopify', label: 'Shopify', statusLabel: 'Statut réel', connected: false },
+  { id: 'instagram', label: 'Instagram', statusLabel: 'Statut réel', connected: false },
+  { id: 'tiktok', label: 'TikTok', statusLabel: 'Statut réel', connected: false },
+  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'Statut réel', connected: false },
 ]);
 
 /** The menu of the example, in the reference's order. Entries without a Core module are example entries of the demonstration only: they open nothing. */
@@ -44,3 +44,6 @@ export const DEMO_MENU = Object.freeze([
   { key: 'marketing', label: 'Marketing' },
   { key: 'creative', label: 'Création' },
 ]);
+
+/** Illustration of the phone bars of Panier moyen, as the copy (image 72), in heights %. Demonstration only. */
+export const DEMO_SPARKS = Object.freeze({ panierPh: [30, 40, 50, 62, 80, 100] });

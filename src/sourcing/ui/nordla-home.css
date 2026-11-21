@@ -312,3 +312,86 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
 .nx-home-side .nx-h-nav:hover, .nx-home-side .nx-h-nav:focus-visible { background: #F3F5F8; }
 .nx-home-side .nx-h-nav.is-active, .nx-home-side .nx-h-nav[aria-current="page"] { background: transparent; color: var(--m, #1F2937); font-weight: 700; }
 .nx-home-side .nx-h-nav.is-active .nx-h-navico, .nx-home-side .nx-h-nav[aria-current="page"] .nx-h-navico { color: var(--m, #1F2937) !important; }
+
+/* the four function icons of the bottom row, as the copy: light grey tile, gold icon */
+.nx-h-fn-ico { background: #F3F4F6; color: #B07A2E; }
+
+/* phone, as the reference (image 69): chevrons on the function headers, each connection status on the same line as its name */
+@media (max-width: 899px) {
+  .nx-h-fn .nx-h-ph .nx-h-chev { display: inline-flex; }
+  .nx-h-conn li { grid-template-columns: 8px minmax(0, 1fr) auto; }
+  .nx-h-conn li em.nx-h-pill { grid-column: auto; justify-self: end; margin-top: 0; }
+}
+
+/* ---- phone evolution chart, as the reference (image 69): value axis on the left, months under the bars; the PC keeps the weeks */
+.nx-h-lbl-m { display: none; }
+.nx-h-axis { display: none; }
+@media (max-width: 899px) {
+  .nx-h-chart { position: relative; padding-left: 34px; }
+  .nx-h-axis { position: absolute; left: 0; top: 0; bottom: 22px; width: 32px; display: flex; flex-direction: column; justify-content: space-between; font-size: 9px; color: #6B7280; text-align: right; padding-right: 4px; }
+  .nx-h-lbl-w { display: none; }
+  .nx-h-lbl-m { display: block; font-size: 9px; }
+}
+
+/* ---- phone defects found on the capture (image 70 against 71): one status only (in the hero), no role chip, a single avatar in the top bar,
+   no example tags on the bottom cards, the donut keeps its value only, the chart titles on one line, the hero line on one line */
+@media (max-width: 899px) {
+  .nx-h-top .nx-h-top-av { width: 36px; height: 36px; font-size: 12px; }
+  .nx-h-chip { display: none; }
+  .nx-h-fn .nx-h-ph .nx-h-demo-tag { display: none; }
+  .nx-h-donut span small { display: none; }
+  .nx-h-chart-card .nx-h-ph h2 { font-size: 12px; white-space: nowrap; }
+  .nx-h-hero p { font-size: 13px; }
+  .nx-h-demo-banner { font-size: 12px; padding: 8px 10px; }
+}
+
+/* ---- beside-the-value mini charts (images 66, 70-72) */
+.nx-h-kpi-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.nx-h-kpi-l { min-width: 0; }
+.nx-h-kpi-row .nx-h-spark { flex: 0 0 auto; width: auto; height: 40px; margin: 0 0 6px; justify-content: flex-end; gap: 4px; }
+.nx-h-kpi-row .nx-h-spark span { flex: 0 0 8px; }
+.nx-h-kpi-row .nx-h-line { flex: 0 0 118px; width: 118px; height: 40px; margin: 0 0 6px; }
+/* ---- phone, as the copy (image 72): the Panier bars rise, the activity icon is a clock; the PC keeps its own */
+.nx-h-ico-ph { display: none; }
+.nx-h-ico-pc, .nx-h-ico-ph { align-items: center; justify-content: center; }
+.nx-h-spark-ph { display: none; }
+@media (max-width: 899px) {
+  .nx-h-ico-pc { display: none; }
+  .nx-h-ico-ph { display: inline-flex; }
+  .nx-h-spark-pc { display: none; }
+  .nx-h-spark-ph { display: flex; }
+}
+
+/* ---- phone ring, as the reference (image 74): horizontal cards and the dotted circle; the PC keeps its ring */
+.nx-h-svg-ph { display: none; }
+@media (max-width: 899px) {
+  .nx-h-svg { display: none; }
+  .nx-h-svg-ph { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto; }
+}
+
+
+
+/* the four functions of the circle are links */
+.nx-h-svg-link { cursor: pointer; }
+.nx-h-svg-link:hover rect:first-of-type { stroke: #B07A2E; }
+.nx-h-svg-link:focus-visible { outline: 2px solid #B07A2E; }
+
+/* phone KPI cards, as the reference (image 72): the value on its own line, the pill on the left and the mini chart on the right of the same row */
+@media (max-width: 899px) {
+  .nx-h-kpi-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; column-gap: 8px; }
+  .nx-h-kpi-l { display: contents; }
+  .nx-h-kpi-l .nx-h-kpi-v { grid-column: 1 / -1; white-space: nowrap; font-size: 21px; margin-top: 2px; }
+  .nx-h-kpi-l .nx-h-delta { grid-column: 1; grid-row: 2; justify-self: start; white-space: nowrap; margin-top: 6px; font-size: 11px; padding: 2px 8px; }
+  .nx-h-kpi-row > .nx-h-spark, .nx-h-kpi-row > .nx-h-line { grid-column: 2; grid-row: 2; justify-self: end; margin: 6px 0 0; }
+  .nx-h-kpi-row .nx-h-line { width: 84px; height: 34px; flex: none; }
+  .nx-h-kpi-row .nx-h-spark { height: 30px; gap: 3px; }
+  .nx-h-kpi-row .nx-h-spark span { flex: 0 0 6px; }
+  .nx-h-kpi-card { padding: 12px 14px; }
+}
+
+/* phone chart cards: titles may wrap so the DÉMO tag stays inside the card */
+@media (max-width: 899px) {
+  .nx-h-chart-card .nx-h-ph { flex-wrap: wrap; align-items: flex-start; }
+  .nx-h-chart-card .nx-h-ph h2 { white-space: normal; font-size: 13px; }
+  .nx-h-ccol > * { min-width: 0; }
+}
