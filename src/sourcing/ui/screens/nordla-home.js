@@ -4,7 +4,7 @@
 // decisions journal, the connections overview). When a source is missing the panel says « Données indisponibles » and draws nothing: no zero,
 // no invented figure. The example figures live only in the demonstration (?demo=1), with a « DÉMO » tag.
 import { esc } from '../dom.js';
-import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU, DEMO_SPARKS } from './nordla-demo.js';
+import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
@@ -154,18 +154,18 @@ function kpiCard({ title, value, delta, spark, colour = '#C9A24A', line = false,
   const v = value == null ? `<b class="nx-h-kpi-v na">Indisponible</b>` : `<b class="nx-h-kpi-v">${esc(value)}</b>`;
   const d = typeof delta === 'number' ? `<span class="nx-h-delta ${delta < 0 ? 'down' : 'up'}">${delta < 0 ? '↘' : '↗'} ${esc(pct(delta))}</span>` : '';
   const s = !spark ? '' : line ? sparkLine(spark, colour) : `<div class="nx-h-spark" aria-hidden="true">${spark.map((h) => `<span style="height:${h}%;background:${colour}"></span>`).join('')}</div>`;
-  return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header><div class="nx-h-kpi-row"><div class="nx-h-kpi-l">${v}${d}</div>${s}</div><small>${esc(caption)}</small></article>`;
+  return `<article class="nx-h-panel nx-h-kpi-card"><header class="nx-h-ph"><h2>${esc(title)}</h2>${demo ? DEMO_TAG : ''}</header>${v}${d}${s}<small>${esc(caption)}</small></article>`;
 }
 
-/** A line through the values (0-100 heights), with its soft area and a dot on each value, as the reference. Pure SVG; no data invented. */
+/** A line through the values (0-100 heights), with its soft area and a dot on the last value, as the reference. Pure SVG; no data invented. */
 function sparkLine(values, colour) {
   const n = values.length;
   const lo = Math.min(...values), hi = Math.max(...values);
   const xy = values.map((h, i) => [n > 1 ? (i * 120) / (n - 1) : 60, 40 - 3 - ((h - lo) / (hi - lo || 1)) * 34]);
   const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const dots = xy.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${colour}" vector-effect="non-scaling-stroke"/>`).join('');
+  const last = xy[xy.length - 1];
   const area = `0,46 ${pts} 120,46`;
-  return `<svg class="nx-h-line" viewBox="0 0 120 46" preserveAspectRatio="none" aria-hidden="true"><polygon points="${area}" fill="${colour}" fill-opacity="0"/><polyline fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/>${dots}</svg>`;
+  return `<svg class="nx-h-line" viewBox="0 0 120 46" preserveAspectRatio="none" aria-hidden="true"><polygon points="${area}" fill="${colour}" fill-opacity=".14"/><polyline fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" fill="${colour}" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 /** ISO week label of a Monday (S40 for the week of 28 September 2026). */
@@ -180,18 +180,13 @@ function isoWeekLabel(iso) {
 /** The mobile and PC ring: the four pillars around Nordla. Same content in both layouts. */
 function ringSvg() {
   const dots = Array.from({ length: 12 }, (_, i) => { const a = (i * 30 * Math.PI) / 180; return `<circle cx="${(320 + 190 * Math.cos(a)).toFixed(1)}" cy="${(230 + 190 * Math.sin(a)).toFixed(1)}" r="3.2" fill="#A87932"/>`; }).join('');
-  // Pictograms as the close-up reference (image 65): a larger tile, a smaller and finer icon, flat colours (gold or dark green).
-  const TILE = { top: '#A87932', left: '#1F5C4E', right: '#A87932', bottom: '#1F5C4E' };
-  const card = (p, cx, cy) => {
-    const tx = cx - 92, ty = cy - 24;
-    return `<g class="nx-h-svg-node">
+  const card = (p, cx, cy) => `<g class="nx-h-svg-node">
       <rect x="${cx - 100}" y="${cy - 40}" width="200" height="80" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
-      <rect x="${tx}" y="${ty}" width="48" height="48" rx="13" fill="${TILE[p.key]}"/>
-      <g transform="translate(${tx + 24} ${ty + 24}) scale(0.7) translate(-12 -12)" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
-      <text x="${cx - 36}" y="${cy - 4}" font-size="16" font-weight="700" fill="#111827">${esc(p.name)}</text>
-      <text x="${cx - 36}" y="${cy + 15}" font-size="12" fill="#566170">${esc(p.sub)}</text>
+      <rect x="${cx - 88}" y="${cy - 22}" width="44" height="44" rx="12" fill="#A87932"/>
+      <g transform="translate(${cx - 77} ${cy - 11})" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p.icon}</g>
+      <text x="${cx - 32}" y="${cy - 4}" font-size="17" font-weight="700" fill="#111827">${esc(p.name)}</text>
+      <text x="${cx - 32}" y="${cy + 16}" font-size="13" fill="#566170">${esc(p.sub)}</text>
     </g>`;
-  };
   return `<svg class="nx-h-svg" viewBox="0 0 640 460" role="img" aria-label="Nordla et ses quatre piliers">
       ${dots}
       <circle cx="320" cy="230" r="150" fill="none" stroke="#A87932" stroke-width="1.2" stroke-dasharray="3 5"/>
@@ -232,13 +227,13 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
 
   // ---- commercial indicators (left on PC, top on phone)
   const ventes = sm.available
-    ? kpiCard({ title: 'Ventes', value: money(sm.net, sm.currency, 0), delta: sm.deltas.net, spark: demo ? DEMO_SPARKS.ventes : bars(sm.weekly.map((w) => w.net)), line: true, colour: '#C2843A', caption: caption(`Ventes nettes HT, 30 derniers jours · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Ventes', value: money(sm.net, sm.currency, 0), delta: sm.deltas.net, spark: bars(sm.weekly.map((w) => w.net)), line: true, colour: '#E8891C', caption: caption(`Ventes nettes HT, 30 derniers jours · ${sm.source}`), demo })
     : kpiCard({ title: 'Ventes', value: null, caption: waitOr(false), demo });
   const commandes = sm.available
-    ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: demo ? DEMO_SPARKS.commandes : bars(sm.weekly.slice(-6).map((w) => w.orders)), colour: '#56A991', caption: caption(`30 derniers jours · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Commandes', value: String(sm.orders), delta: sm.deltas.orders, spark: bars(sm.weekly.map((w) => w.orders)), colour: '#3FA58A', caption: caption(`30 derniers jours · ${sm.source}`), demo })
     : kpiCard({ title: 'Commandes', value: null, caption: waitOr(false), demo });
   const panier = sm.available && sm.basket != null
-    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: demo ? DEMO_SPARKS.panier : bars(sm.weekly.slice(-6).map((w) => w.basket)), colour: '#8EA8C4', caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
+    ? kpiCard({ title: 'Panier moyen', value: money(sm.basket, sm.currency), delta: sm.deltas.basket, spark: bars(sm.weekly.map((w) => w.basket)), colour: '#8FA7C6', caption: caption(`Ventes nettes HT ÷ commandes · ${sm.source}`), demo })
     : kpiCard({ title: 'Panier moyen', value: null, caption: waitOr(false), demo });
 
   // ---- charts: evolution (weekly bars) and split by channel (donut)
@@ -258,14 +253,14 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
 
   // ---- four Core functions (bottom)
   const todo = dec === null ? '<p class="nx-h-quiet-line">Chargement…</p>' : !Array.isArray(dec) ? `<p class="nx-h-quiet-line">${esc(NO_DATA)} : le journal des décisions ne répond pas.</p>`
-    : sum.pending.length === 0 ? '<div class="nx-h-empty-blk"><span class="nx-h-empty-ico">' + icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>', 40) + '</span><p>Aucune validation en attente</p></div>'
+    : sum.pending.length === 0 ? '<p class="nx-h-quiet-line">Aucune validation en attente</p>'
     : `<ul class="nx-h-list">${sum.pending.slice(0, 3).map((d) => `<li><span>${esc(d.subject?.title ?? 'Décision d’achat')}</span></li>`).join('')}</ul><button type="button" class="nx-h-btn" data-act="nx-open-panel">Ouvrir les validations</button>`;
   const connBody = conn === null ? '<p class="nx-h-quiet-line">Chargement…</p>'
     : conn === 'UNAVAILABLE' ? `<p class="nx-h-quiet-line">${esc(NO_DATA)} : l’état des connexions ne répond pas.</p>`
     : `<ul class="nx-h-conn">${conn.map((c) => `<li><span class="nx-h-cdot${c.connected ? ' ok' : ''}" aria-hidden="true"></span><b>${esc(c.label)}</b><em class="nx-h-pill${c.connected ? ' ok' : ''}">${esc(c.statusLabel)}</em></li>`).join('')}</ul>${linkConnections && !demo ? '<a class="nx-h-link" href="/settings/connections">Voir les connexions</a>' : ''}`;
   const act = sum.available && sum.recent.length
     ? sum.recent.map((d) => `<li><div><b>${esc(d.subject?.title ?? 'Décision d’achat')}</b><span>${esc(dateFr(d.created_at))}</span></div><em class="nx-h-state">${esc(d.human_decision ? (DECIDED[d.human_decision.decision] ?? d.human_decision.decision) : 'En attente de décision')}</em></li>`).join('')
-    : `<li class="nx-h-empty"><span class="nx-h-empty-ico">${icon('<circle cx="12" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M12 8.5v7"/>', 40)}</span>${sum.available ? 'Les dernières actions enregistrées apparaîtront ici.' : 'Le journal des décisions est indisponible.'}</li>`;
+    : `<li class="nx-h-empty">${sum.available ? 'Les dernières actions enregistrées apparaîtront ici.' : 'Le journal des décisions est indisponible.'}</li>`;
   const CHECK = '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>';
   const CHAT = '<path d="M4 5h16v11H9l-5 4z"/>';
   const LINK = '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>';
