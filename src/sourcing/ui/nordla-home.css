@@ -433,3 +433,78 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-bcol:last-child > :nth-child(1) { order: 2; }
   .nx-h-bcol:last-child > :nth-child(2) { order: 4; }
 }
+
+/* PC, integrated into the home component (the validated design, image 84): sidebar 240 px, bands 250 | centre | 300 */
+@media (min-width: 900px) {
+  .nx-home { grid-template-columns: 240px minmax(0, 1fr); }
+  .nx-h-band { grid-template-columns: 250px minmax(0, 1fr) 300px; }
+}
+
+/* PC demonstration, as image 86: the status pill at the top right of the hero, the legend and the donut sized so each label fits on one line */
+@media (min-width: 900px) {
+  .nx-home-demo .nx-h-hero { position: relative; }
+  .nx-home-demo .nx-h-hero-txt .nx-h-status { position: absolute; left: 46%; top: 6px; }
+  .nx-h-split { grid-template-columns: 100px minmax(0, 1fr); gap: 12px; }
+  .nx-h-donut { width: 100px; height: 100px; }
+  .nx-h-donut span { max-width: 62px; font-size: 11px; }
+  .nx-h-legend li { font-size: 11.5px; gap: 5px; }
+  .nx-h-legend li > span { overflow: visible; text-overflow: clip; }
+}
+
+/* PC, as image 88: the demonstration banner across the top of the page; the role at the bottom of the page, not in the hero */
+@media (min-width: 900px) {
+  .nx-home-demo > .nx-h-demo-banner { grid-column: 1 / -1; grid-row: 1; margin: 0; border-radius: 0; border: 0; border-bottom: 1px dashed #C9A24A; background: #FFFFFF; color: #805C2D; font-size: 13px; padding: 7px 16px; text-align: center; }
+  .nx-home-demo > .nx-home-side, .nx-home-demo > .nx-h-main { grid-row: 2; }
+  .nx-home { grid-template-rows: auto minmax(0, 1fr); }
+  .nx-h-chip { display: none; }
+  .nx-h-role-line { font-size: 12px; color: #566170; margin: 10px 0 0; }
+}
+.nx-h-role-line { display: none; }
+@media (min-width: 900px) { .nx-h-role-line { display: block; } }
+
+/* PC demonstration, as image 93: the status pill sits above the photograph, at the top right of the title area; the donut at its full size */
+@media (min-width: 900px) {
+  .nx-home-demo .nx-h-hero-txt .nx-h-status { z-index: 2; top: 34px; }
+  .nx-h-split { grid-template-columns: 118px minmax(0, 1fr); }
+  .nx-h-donut { width: 118px; height: 118px; }
+  .nx-h-donut span { max-width: 80px; font-size: 12px; }
+}
+
+/* PC, as image 94: the empty messages of the bottom cards are centred; the status pill of the demonstration is the size of the reference */
+@media (min-width: 900px) {
+  .nx-h-fn .nx-h-quiet-line { text-align: center; margin: 22px 0 0; }
+  .nx-h-acts li.nx-h-empty { text-align: center; padding-top: 22px; }
+  .nx-home-demo .nx-h-hero-txt .nx-h-status { padding: 8px 16px; font-size: 13px; }
+}
+
+/* PC demonstration, as image 95: the status pill starts at the reference position and has its size */
+@media (min-width: 900px) {
+  .nx-home-demo .nx-h-hero-txt .nx-h-status { left: 47.2%; padding: 7px 18px; }
+}
+
+/* the PC circle is the reference picture (image 102) with four links over its cards; the phone keeps its own circle */
+.nx-h-ring-pc { position: relative; width: 100%; max-width: 640px; margin: 0 auto; }
+.nx-h-ring-pc img { display: block; width: 100%; height: auto; }
+.nx-h-hit { position: absolute; background: transparent; border: 0; padding: 0; margin: 0; border-radius: 22px; cursor: pointer; }
+.nx-h-hit:hover { background: rgba(176, 122, 46, .06); }
+.nx-h-hit:focus-visible { outline: 2px solid #B07A2E; }
+@media (max-width: 899px) { .nx-h-ring-pc { display: none; } }
+
+/* positions of the four links over the SVG circle (460 x 380) */
+.nx-h-hit-top { left: 34.78%; top: 6.58%; width: 30.43%; height: 15.79%; }
+.nx-h-hit-left { left: 1.96%; top: 43.16%; width: 30.43%; height: 15.53%; }
+.nx-h-hit-right { left: 65.65%; top: 43.16%; width: 29.57%; height: 15.53%; }
+.nx-h-hit-bottom { left: 34.78%; top: 77.63%; width: 30.43%; height: 15.79%; }
+
+/* PC: the circle (image 102) is enlarged to the height of the row; it overlaps the side columns slightly */
+@media (min-width: 900px) {
+  .nx-h-ring-pc { transform: scale(1.12); transform-origin: 50% 50%; z-index: 1; }
+  .nx-h-stage { overflow: visible; }
+}
+
+/* demonstration only: the evolution bars take the shape and the gold of the reference (image 105) */
+.nx-home-demo .nx-h-cbar span { background: linear-gradient(#E0B060, #B07A2E); }
+
+/* demonstration: the evolution chart is the reference of image 106 (fifteen thin gold bars) */
+.nx-h-chart-ref { gap: 8px; height: 150px; align-items: flex-end; justify-content: space-between; padding: 0 4px; }
+.nx-h-chart-ref span { flex: 0 0 9px; height: auto; max-height: 100%; border-radius: 2px 2px 0 0; background: linear-gradient(#E0B060, #B07A2E); }

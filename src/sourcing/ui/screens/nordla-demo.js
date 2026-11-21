@@ -27,10 +27,10 @@ export const DEMO_SALES = Object.freeze({
 });
 
 export const DEMO_CONNECTIONS = Object.freeze([
-  { id: 'shopify', label: 'Shopify', statusLabel: 'Connecté', connected: true },
-  { id: 'instagram', label: 'Instagram', statusLabel: 'Connecté', connected: true },
-  { id: 'tiktok', label: 'TikTok', statusLabel: 'Bientôt disponible', connected: false },
-  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
+  { id: 'shopify', label: 'Shopify', statusLabel: 'Statut réel', connected: false },
+  { id: 'instagram', label: 'Instagram', statusLabel: 'Statut réel', connected: false },
+  { id: 'tiktok', label: 'TikTok', statusLabel: 'Statut réel', connected: false },
+  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'Statut réel', connected: false },
 ]);
 
 /** The menu of the example, in the reference's order. Entries without a Core module are example entries of the demonstration only: they open nothing. */
@@ -46,4 +46,12 @@ export const DEMO_MENU = Object.freeze([
 ]);
 
 /** Illustration of the phone bars of Panier moyen, as the copy (image 72), in heights %. Demonstration only. */
-export const DEMO_SPARKS = Object.freeze({ panierPh: [30, 40, 50, 62, 80, 100] });
+export const DEMO_SPARKS = Object.freeze({
+  ventes: [20, 32, 40, 50, 60, 100],
+  commandes: [22, 30, 40, 55, 72, 100],
+  panier: [84, 88, 86, 84, 82, 76],
+  evo: [20, 30, 42, 36, 60, 50, 100],
+  // the fifteen bars of the reference (image 106), in % of the tallest
+  evoRef: [5, 10, 13, 20, 33, 24, 42, 32, 61, 40, 65, 51, 78, 100, 58],
+  panierPh: [30, 40, 50, 62, 80, 100],
+});
