@@ -283,12 +283,12 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
   const ARROW = '<path d="M5 12h14M13 6l6 6-6 6"/>';
   const fnHead = (title, paths, extra = '', phPaths = null) => `<header class="nx-h-ph"><span class="nx-h-fn-ico">${phPaths ? `<span class="nx-h-ico-pc">${icon(paths, 18)}</span><span class="nx-h-ico-ph">${icon(phPaths, 18)}</span>` : icon(paths, 18)}</span><h2>${esc(title)}</h2>${extra}<span class="nx-h-chev" aria-hidden="true">${icon(CHEV, 16)}</span></header>`;
   const bottom = `<section class="nx-h-bottom" aria-label="Fonctions Core">
-      <article class="nx-h-panel nx-h-fn">${fnHead('À traiter pour vous', CHECK, demo ? DEMO_TAG : '')}${todo}</article>
-      <article class="nx-h-panel nx-h-fn">${fnHead('Parle à Nordla', CHAT, '<span class="nx-h-readonly">Lecture seule</span>')}
+      <div class="nx-h-bcol"><article class="nx-h-panel nx-h-fn">${fnHead('À traiter pour vous', CHECK, demo ? DEMO_TAG : '')}${todo}</article>
+      <article class="nx-h-panel nx-h-fn">${fnHead('Connexions', LINK, demo ? DEMO_TAG : '')}${connBody}</article></div>
+      <div class="nx-h-bcol"><article class="nx-h-panel nx-h-fn">${fnHead('Parle à Nordla', CHAT, '<span class="nx-h-readonly">Lecture seule</span>')}
         <div class="nx-h-ask"><span class="nx-h-ask-ico">${icon(SEARCH, 15)}</span><input id="nx-home-q" maxlength="1000" placeholder="Posez une question sur vos données…" aria-label="Votre question"><button type="button" class="nx-h-ask-go" data-act="nx-home-ask" aria-label="Demander">${icon(ARROW, 16)}</button></div>
         <small>Nordla répond sur vos données, sans exécuter aucune action.</small></article>
-      <article class="nx-h-panel nx-h-fn">${fnHead('Connexions', LINK, demo ? DEMO_TAG : '')}${connBody}</article>
-      <article class="nx-h-panel nx-h-fn nx-h-activity">${fnHead('Activité récente', TIMELINE, '', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<ul class="nx-h-acts">${act}</ul></article>
+      <article class="nx-h-panel nx-h-fn nx-h-activity">${fnHead('Activité récente', TIMELINE, '', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<ul class="nx-h-acts">${act}</ul></article></div>
     </section>`;
 
   // ---- ring (PC SVG + phone grid, the same four elements)
@@ -317,7 +317,6 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
         <linearGradient id="nx-ph-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9A93F"/><stop offset="1" stop-color="#C98A27"/></linearGradient>
         <filter id="nx-ph-shadow" filterUnits="userSpaceOnUse" x="-20" y="-20" width="604" height="370"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0F1B2D" flood-opacity="0.08"/></filter>
       </defs>
-      <rect width="564" height="330" fill="#FFFFFF"/>
       <circle cx="282" cy="165" r="150" fill="none" stroke="#E8A51E" stroke-width="1.6" stroke-dasharray="2 6" stroke-linecap="round"/>
       ${dotsPh}
       <line x1="282" y1="74" x2="282" y2="115" stroke="#8B939D" stroke-width="2"/>

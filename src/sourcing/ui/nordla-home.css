@@ -395,3 +395,41 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
   .nx-h-chart-card .nx-h-ph h2 { white-space: normal; font-size: 13px; }
   .nx-h-ccol > * { min-width: 0; }
 }
+
+/* PC: the legend of « Répartition des ventes » stays on one line per channel (label and percentage), and the value in the donut fits its hole */
+@media (min-width: 900px) {
+  .nx-h-legend li { white-space: nowrap; grid-template-columns: 10px minmax(0, 1fr) auto; }
+  .nx-h-legend li > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx-h-legend b { white-space: nowrap; }
+  .nx-h-donut span { white-space: nowrap; max-width: 80px; font-size: 12px; }
+}
+
+/* ---- phone fixes from the review: the ring sits on the page (no white box), the Parle field fits its card, the connection names stay on one line, the bottom cards have no empty space */
+@media (max-width: 899px) {
+  .nx-h-ask, .nx-h-ask input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .nx-h-ask input { width: 100%; font-size: 12px; }
+  .nx-h-conn li { grid-template-columns: 8px minmax(0, 1fr) auto; }
+  .nx-h-conn li b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .nx-h-conn li em.nx-h-pill { font-size: 10px; padding: 2px 7px; }
+  .nx-h-bottom { align-items: start; }
+  .nx-h-fn { min-height: 0; height: auto; }
+  .nx-h-fn > small { margin-top: 6px; }
+}
+
+/* ---- bottom cards on the phone: two independent columns. Left: À traiter, then Connexions. Right: Parle à Nordla, then Activité récente. No empty band. PC unchanged. */
+.nx-h-bcol { display: contents; }
+.nx-h-bcol:first-child > :nth-child(2) { order: 3; }
+.nx-h-bcol:last-child > :nth-child(1) { order: 2; }
+.nx-h-bcol:last-child > :nth-child(2) { order: 4; }
+@media (max-width: 899px) {
+  .nx-h-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .nx-h-bcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .nx-h-bcol > * { order: 0; }
+}
+@media (max-width: 339px) {
+  .nx-h-bottom { grid-template-columns: minmax(0, 1fr); }
+  .nx-h-bcol { display: contents; }
+  .nx-h-bcol:first-child > :nth-child(2) { order: 3; }
+  .nx-h-bcol:last-child > :nth-child(1) { order: 2; }
+  .nx-h-bcol:last-child > :nth-child(2) { order: 4; }
+}

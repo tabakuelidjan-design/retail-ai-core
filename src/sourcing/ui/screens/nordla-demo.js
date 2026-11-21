@@ -27,10 +27,10 @@ export const DEMO_SALES = Object.freeze({
 });
 
 export const DEMO_CONNECTIONS = Object.freeze([
-  { id: 'shopify', label: 'Shopify', statusLabel: 'Statut réel', connected: false },
-  { id: 'instagram', label: 'Instagram', statusLabel: 'Statut réel', connected: false },
-  { id: 'tiktok', label: 'TikTok', statusLabel: 'Statut réel', connected: false },
-  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'Statut réel', connected: false },
+  { id: 'shopify', label: 'Shopify', statusLabel: 'Connecté', connected: true },
+  { id: 'instagram', label: 'Instagram', statusLabel: 'Connecté', connected: true },
+  { id: 'tiktok', label: 'TikTok', statusLabel: 'Bientôt disponible', connected: false },
+  { id: 'google_business_profile', label: 'Google Business Profile', statusLabel: 'En attente', connected: false },
 ]);
 
 /** The menu of the example, in the reference's order. Entries without a Core module are example entries of the demonstration only: they open nothing. */
