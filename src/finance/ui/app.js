@@ -305,6 +305,11 @@ async function loadSettings(pre) { const r = pre ?? await api('GET', '/api/setti
 
 // ---------- login ----------
 function renderLogin() {
+  // Hosted SSO-only mode: the server refuses the shared token, so no token form is shown; the way in is Nordla Core.
+  if (state.ssoOnly) {
+    show(h('div', { class: 'login card' }, h('div', { style: 'display:flex;justify-content:flex-end' }, langSwitch()), h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')), state.nordlaHome ? h('a', { class: 'primary', href: state.nordlaHome }, tt('Back to Nordla')) : null));
+    return;
+  }
   const inp = h('input', { type: 'password', placeholder: 'Access token', autocomplete: 'current-password' });
   const msg = h('div');
   const go = async () => { try { const r = await api('POST', '/api/login', { token: inp.value }); state.csrf = r.csrf; inp.value = ''; await loadSettings(); route(); } catch (e) { fail(e, msg); } };
@@ -1358,7 +1363,7 @@ try {
 
 async function route() {
   // One request instead of two at startup: the session answer carries the settings when signed in.
-  if (!state.csrf) { try { const s = await api('GET', '/api/session?include=settings'); if (s.authenticated) { state.csrf = s.csrf; state.nordlaHome = s.nordlaHome || null; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return renderLogin(); } }
+  if (!state.csrf) { try { const s = await api('GET', '/api/session?include=settings'); state.ssoOnly = s.ssoOnly === true; state.nordlaHome = s.nordlaHome || null; if (s.authenticated) { state.csrf = s.csrf; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return renderLogin(); } }
   if (pendingBankReturn) { const ret = pendingBankReturn; pendingBankReturn = null; await processBankReturn(ret); }
   const [path, qs] = (location.hash.slice(1) || '/').split('?'); const q = new URLSearchParams(qs || ''); const parts = path.split('/').filter(Boolean);
   try {

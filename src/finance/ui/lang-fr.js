@@ -33,7 +33,8 @@
     // shell
     'Overview': 'Vue d\'ensemble', 'Invoices': 'Factures', 'Quotes': 'Devis', 'Companies': 'Sociétés', 'Payments': 'Paiements', 'Accountant pack': 'Pack comptable', 'Settings': 'Paramètres', 'Finance': 'Finances',
     'New invoice': 'Nouvelle facture', 'Peppol: not configured': 'Peppol : non configuré', 'Nothing is sent externally': 'Rien n\'est envoyé à l\'extérieur', 'Log out': 'Se déconnecter',
-    'Access token': 'Jeton d\'accès', 'Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).': 'Saisissez le jeton d\'accès de votre fichier .env (FINANCE_DASHBOARD_TOKEN).', 'Log in': 'Se connecter',
+    'Open Finance from Nordla Core. This dashboard does not accept a direct access token.': 'Ouvrez Finance depuis Nordla Core. Ce tableau de bord n\'accepte pas de jeton d\'accès direct.', 'Back to Nordla': 'Retour à Nordla',
+    'Access token': 'Jeton d\'accès','Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).': 'Saisissez le jeton d\'accès de votre fichier .env (FINANCE_DASHBOARD_TOKEN).', 'Log in': 'Se connecter',
     'Interface language': 'Langue de l\'interface',
     // overview
     'Good morning': 'Bonjour', 'Good afternoon': 'Bon après-midi', 'Good evening': 'Bonsoir', 'Here is what needs your attention.': 'Voici ce qui demande votre attention.', 'New quote': 'Nouveau devis',
