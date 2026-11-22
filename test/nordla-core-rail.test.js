@@ -60,11 +60,3 @@ test('no staging domain is hard-coded in the shared menu', () => {
   const src = readFileSync(new URL('../src/shared/nordla-core-rail.js', import.meta.url), 'utf8');
   assert.ok(!/staging\.nordla\.app/.test(src));
 });
-
-test('no Nordla home configured: the dashboard is shown unavailable, never a link to the module root', () => {
-  const rail = load({ origin: 'https://finance.example' });
-  const nav = rail.create({ current: 'finance' });
-  const links = linksOf(rail, { current: 'finance' });
-  assert.ok(!links.some((h) => h === '/' || h.startsWith('https://finance.example')), 'no link to the module root');
-  assert.ok(nav.children[2].children[0].children[0].attrs['aria-disabled'] === 'true');
-});

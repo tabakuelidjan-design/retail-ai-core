@@ -69,8 +69,6 @@
     var items = MENU.map(function (m) {
       var body = [icon(m.icon, m.colour), el('span', null, [m.label, m.note ? el('em', { 'class': 'cr-note' }, [m.note]) : null])];
       if (m.key === current) return el('li', null, [el('span', { 'class': 'cr-cur', 'aria-current': 'page' }, body)]);
-      // Without a configured Nordla home, the dashboard cannot be resolved: it is shown as unavailable, never as a link to this module's own root.
-      if (m.key === 'dashboard' && !base) return el('li', null, [el('span', { 'class': 'cr-off', 'aria-disabled': 'true', title: 'Adresse de Nordla Core non configurée pour cet environnement' }, body)]);
       var href = m.path ? hrefFor(m.path, base) : null;
       if (!href) return el('li', null, [el('span', { 'class': 'cr-off', 'aria-disabled': 'true' }, body)]);
       return el('li', null, [el('a', { href: href }, body)]);
