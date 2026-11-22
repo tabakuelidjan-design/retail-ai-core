@@ -358,7 +358,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       <img class="nx-h-logo-img" src="/assets/nordla-logo.png" alt="Nordla, vos données en action" width="150" height="43">
       <p class="nx-h-menu-title">Menu principal</p>
       <ul>
-        <li class="nx-h-cur"><span class="nx-h-navico" style="color:#0F1B2D">${icon('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', 16)}</span><span>Tableau de bord</span></li>
+        <li><button type="button" class="nx-h-nav nx-h-cur" data-act="sl-nordla" aria-current="page"><span class="nx-h-navico" style="color:#0F1B2D">${icon('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', 16)}</span><span>Tableau de bord</span></button></li>
         <li><button type="button" class="nx-h-nav" data-act="nx-open-panel"><span class="nx-h-navico" style="color:#0F1B2D">${icon('<path d="M4 5h16v11H9l-5 4z"/>', 16)}</span><span>Parle à Nordla</span></button></li>
         ${menu.map((c) => `<li>${navHtml(c)}</li>`).join('')}
       </ul>

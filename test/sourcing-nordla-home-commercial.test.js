@@ -135,3 +135,9 @@ test('offline: no server figure is asked for or drawn, Sourcing stays reachable'
   assert.ok(html.includes('Hors connexion'));
   assert.ok(html.includes('data-act="sl-nav"'));
 });
+
+test('menu: Tableau de bord is a working button back to the Nordla home (on phone it closes the drawer too)', () => {
+  const html = nordlaHomeHtml({ modules: SERVER, decisions: [], sales: LIVE_SALES, connections: [] });
+  assert.ok(html.includes('data-act="sl-nordla" aria-current="page"'));
+  assert.ok(html.includes('<span>Tableau de bord</span></button>'));
+});
