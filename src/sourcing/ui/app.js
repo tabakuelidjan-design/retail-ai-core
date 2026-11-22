@@ -163,8 +163,9 @@ function gate() {
  *  Only fields that differ from what was rendered are kept; they are put back into the same form of the same case and tab. */
 let lastRenderKey = null; let discardDrafts = false;
 function render() {
+  document.body.classList.remove('nx-signin'); // the header menu button is shown except on the sign-in screen
   ensureCase(); const c = cur();
-  if ((!S.token && !S.offlineChoice) || S.authFailed) { $('#tabs').innerHTML = ''; $('#screen').innerHTML = S.authMode === 'session' ? loginScreen(S) : gate(); $('#case-name').textContent = S.authMode === 'session' ? 'Bienvenue chez Nordla' : 'Nordla - Sourcing'; return; }
+  if ((!S.token && !S.offlineChoice) || S.authFailed) { document.body.classList.add('nx-signin'); $('#tabs').innerHTML = ''; $('#screen').innerHTML = S.authMode === 'session' ? loginScreen(S) : gate(); $('#case-name').textContent = S.authMode === 'session' ? 'Bienvenue chez Nordla' : 'Nordla - Sourcing'; return; }
   const fm = S.mode === 'field'; const sl = S.mode === 'salon';
   document.body.classList.toggle('fm-mode', fm); document.body.classList.toggle('sl-mode', sl);
   if (sl) { // Field V1 salon: its own screens and bottom bar; the drafts the owner typed survive a re-render exactly like everywhere else

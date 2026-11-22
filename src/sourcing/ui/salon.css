@@ -73,3 +73,5 @@ body.sl-mode .tabs button{font-size:12.5px;min-height:56px;padding:6px 2px}
 .login-card .login-submit { width: 100%; box-sizing: border-box; display: block; }
 .login-forgot { margin: 12px 0 0; text-align: center; }
 .nx-login-link { color: var(--nx-accent, #1d4f91); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+/* ---- sign-in screen: no header menu button (the menu has nothing to show before sign-in) */
+body.nx-signin #btn-cases { display: none; }
