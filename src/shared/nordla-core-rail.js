@@ -55,10 +55,17 @@
     try { return base ? new URL(path, base).href : path; } catch (e) { return null; }
   }
 
-  /** The Core menu. `current` is the key of the module showing it; `base` is the Nordla home address (optional). */
+  /** The address of the Nordla home (Core) for this environment: options.coreHome, else <meta name="nordla-core-home">, else the base given by the page, else this origin.
+   *  Every entry of the menu is resolved on it, so a module served on its own domain still opens Core, not its own root. */
+  function coreHome(options) {
+    var meta = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('meta[name="nordla-core-home"]') : null;
+    return (options && options.coreHome) || (meta && meta.getAttribute('content')) || (options && options.base) || '';
+  }
+
+  /** The Core menu. `current` is the key of the module showing it; the Nordla home address comes from coreHome(). */
   function create(options) {
     var current = (options && options.current) || '';
-    var base = (options && options.base) || '';
+    var base = coreHome(options);
     var items = MENU.map(function (m) {
       var body = [icon(m.icon, m.colour), el('span', null, [m.label, m.note ? el('em', { 'class': 'cr-note' }, [m.note]) : null])];
       if (m.key === current) return el('li', null, [el('span', { 'class': 'cr-cur', 'aria-current': 'page' }, body)]);
