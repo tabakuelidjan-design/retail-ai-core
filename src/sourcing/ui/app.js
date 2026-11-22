@@ -164,7 +164,7 @@ function gate() {
 let lastRenderKey = null; let discardDrafts = false;
 function render() {
   ensureCase(); const c = cur();
-  if ((!S.token && !S.offlineChoice) || S.authFailed) { $('#tabs').innerHTML = ''; $('#screen').innerHTML = S.authMode === 'session' ? loginScreen(S) : gate(); $('#case-name').textContent = 'Nordla - Sourcing'; return; }
+  if ((!S.token && !S.offlineChoice) || S.authFailed) { $('#tabs').innerHTML = ''; $('#screen').innerHTML = S.authMode === 'session' ? loginScreen(S) : gate(); $('#case-name').textContent = S.authMode === 'session' ? 'Bienvenue chez Nordla' : 'Nordla - Sourcing'; return; }
   const fm = S.mode === 'field'; const sl = S.mode === 'salon';
   document.body.classList.toggle('fm-mode', fm); document.body.classList.toggle('sl-mode', sl);
   if (sl) { // Field V1 salon: its own screens and bottom bar; the drafts the owner typed survive a re-render exactly like everywhere else

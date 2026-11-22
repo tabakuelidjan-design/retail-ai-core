@@ -65,3 +65,11 @@ body.sl-mode .tabs button{font-size:12.5px;min-height:56px;padding:6px 2px}
 .sl-lang { margin: 6px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; opacity: .7; }
 .sl-q .sl-qen, .sl-q .sl-qzh { margin: 2px 0 4px; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
 .sl-zhwarn { font-size: 12px; }
+
+/* ---- sign-in screen (phone and browser): one width for the form, the Nordla link style, the card centred in the free space */
+.login-wrap { min-height: calc(100dvh - 150px); display: flex; align-items: center; }
+.login-card { width: 100%; box-sizing: border-box; }
+.login-card input { width: 100%; box-sizing: border-box; }
+.login-card .login-submit { width: 100%; box-sizing: border-box; display: block; }
+.login-forgot { margin: 12px 0 0; text-align: center; }
+.nx-login-link { color: var(--nx-accent, #1d4f91); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
