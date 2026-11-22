@@ -255,7 +255,7 @@ export function createSalon(ctx) {
     const act = t.dataset.act; const key = t.dataset.key; const val = t.dataset.val !== undefined ? JSON.parse(t.dataset.val) : undefined; const cid = t.dataset.case ?? key;
     try {
       switch (act) {
-        case 'sl-nordla': return go({ name: 'nordla' });
+        case 'sl-nordla': { const o = document.getElementById('overlay'); if (o) { o.hidden = true; o.className = ''; } return go({ name: 'nordla' }); } // Tableau de bord: leaves any open page (Parle à Nordla, menu copy) and shows the Core home
         case 'sl-nav': {
           if (key === 'home') return go({ name: 'home', caseId: null, offerId: null });
           if (key === 'suppliers') { pickFor = null; return go({ name: 'suppliers' }); }
