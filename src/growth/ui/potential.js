@@ -15,6 +15,7 @@ const ppNorm = (s) => String(s || '').toLocaleLowerCase().normalize('NFD').repla
 const ppPct = (v) => `${Math.round(v * 100)} %`;
 const ppDays = (v) => t('gr.pp.days', num(Math.round(v)));
 const ppDate = (iso) => new Date(iso).toLocaleDateString(tag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const ppDateTime = (iso) => `${new Date(iso).toLocaleDateString(tag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} ${new Date(iso).toISOString().slice(11, 16)} UTC`;
 // Unit counts: singular / plural wording ("1 unité vendue", "2 unités vendues").
 const ppSold = (n) => t(n === 1 ? 'gr.pp.unit1' : 'gr.pp.units', num(n));
 const ppUnitsN = (n) => t(n === 1 ? 'gr.pp.u1' : 'gr.pp.uN', num(n));
@@ -215,6 +216,23 @@ function ppWhy(r, d) {
 function ppStat(label, value, note) {
   return h('div', { class: 'gr-pp-stat' }, h('span', { class: 'gr-pp-stat-label' }, label), h('strong', { class: 'gr-pp-stat-value' }, value), note ? h('span', { class: 'gr-pp-stat-note' }, note) : null);
 }
+// Variant selected in the URL (#/potential?variant=<id>); local to this page, app.js has no hashParam helper.
+const ppVariantParam = () => new URLSearchParams((location.hash.split('?')[1]) || '').get('variant');
+// Detail by variant: exact window, net units with their deductions, sellable stock with its snapshot date and location. An unknown / stale stock is a dash with its reason, never 0.
+function ppVariantsSection(r, d) {
+  if (!Array.isArray(r.variants) || !d.variantWindow) return null;
+  const w = d.variantWindow; const days = (iso) => ppDate(iso);
+  const loc = (s) => (s.locations.length ? s.locations.map((l) => l.name || t('gr.pp.var.nolocation')).join(', ') : t('gr.pp.var.nolocation'));
+  return h('section', { class: 'gr-pp-sec gr-pp-vars' }, h('h3', null, t('gr.pp.var.title')),
+    h('p', { class: 'gr-pp-stat-note' }, t('gr.pp.var.window', days(w.since), days(w.until), d.window.weeks)),
+    r.variants.length ? h('div', { class: 'gr-pp-var-list' }, r.variants.map((v) => h('div', { class: `gr-pp-var${ppVariantParam() === v.id ? ' gr-pp-var-proposed' : ''}`, 'data-variant-id': v.id },
+      h('div', { class: 'gr-pp-var-name' }, v.title, ppVariantParam() === v.id ? chip(t('gr.pp.var.proposed'), 'gr-good') : null),
+      h('div', { class: 'gr-pp-var-net' }, h('strong', null, t('gr.pp.var.net', num(v.unitsNet))), h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.deduct', num(v.unitsGross), num(v.unitsRefunded), num(v.unitsCancelled)))),
+      h('div', { class: 'gr-pp-var-stock' },
+        v.stock.usable ? h('strong', null, t('gr.pp.var.stock', num(v.stock.units))) : h('strong', { class: 'gr-pp-warn' }, `${t('gr.dash')} · ${t(`gr.pp.var.${v.stock.state}`)}`),
+        v.stock.snapshotAt ? h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.snap', ppDateTime(v.stock.snapshotAt), loc(v.stock))) : null,
+        v.cover && v.cover.status === 'CALCULATED' && v.cover.weeks != null ? h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.cover', num(v.cover.weeks))) : null)))) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.var.none')));
+}
 function ppDrawer(d) {
   const r = d.rows.find((x) => x.id === ppState.sel);
   if (!r) return null;
@@ -244,6 +262,7 @@ function ppDrawer(d) {
             ppStat(t('gr.pp.col.cover'), r.cover.status === 'CALCULATED' ? ppDays(r.cover.days) : t('gr.dash'), coverNote),
             ppStat(t('gr.pp.ev.refunds'), r.refunds.rate == null ? t('gr.dash') : ppPct(r.refunds.rate), refundNote),
             ppStat(t('gr.pp.ev.history'), t('gr.pp.ev.weeks', e.observableWeeks), e.observableWeeks < d.thresholds.minObservableWeeks ? t('gr.pp.reason.TREND_INSUFFICIENT') : null))),
+        ppVariantsSection(r, d),
         h('section', { class: 'gr-pp-sec gr-pp-action' }, h('h3', null, t('gr.pp.d.action')), ppActionChip(r),
           h('p', { class: 'gr-pp-action-text' }, t(`gr.pp.actionText.${r.action}`))),
         h('section', { class: 'gr-pp-sec' }, h('p', { class: 'gr-pp-action-text' }, t('gr.pp.d.method'))))));
