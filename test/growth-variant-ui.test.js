@@ -19,6 +19,10 @@ function sandbox() {
   ctx.tag = () => 'fr-BE';
   ctx.num = (v) => String(v);
   ctx.location = { hash: '#/potential' };
+  // same logic as hashParam in src/growth/ui/app.js (kept identical so this test uses the app's behaviour)
+  ctx.hashParam = (name) => { const q = ctx.location.hash.split('?')[1]; if (!q) return null;
+    for (const part of q.split('&')) { const [k, v = ''] = part.split('='); if (k === name) { try { return decodeURIComponent(v); } catch { return null; } } }
+    return null; };
   ctx.URLSearchParams = URLSearchParams;
   ctx.chip = (label, cls) => ({ tag: 'span', cls, text: label, children: [] });
   ctx.h = (tag, attrs, ...children) => ({ tag, attrs, children: children.flat().filter((c) => c != null && c !== false), text: '' });
