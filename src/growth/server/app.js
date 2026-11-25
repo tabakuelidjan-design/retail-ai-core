@@ -56,7 +56,7 @@ const IMG = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp' };
 // productPotential: the tenant's Potentiel produits source (server/products.js), created from the Growth server's context
 // (NORDLA_MERCHANT_ID). Nothing in a request can choose or change the merchant: the route reads no parameter at all.
 // audience / content / store: the tenant's Audience, Contenu and Croissance magasin sources (server/*.js), same contract.
-export function createGrowthApp({ now = () => new Date(), productPotential = null, audience = null, content = null, store = null } = {}) {
+export function createGrowthApp({ now = () => new Date(), productPotential = null, audience = null, content = null, store = null, corrections = null } = {}) {
   const priorities = createPrioritiesSource({ productPotential, audience, content, store, now });
   const send = (res, status, type, body) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); res.end(body); };
   const json = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
@@ -86,6 +86,19 @@ export function createGrowthApp({ now = () => new Date(), productPotential = nul
       if (url.pathname === '/api/growth/products') {
         if (!productPotential) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
         try { return json(res, 200, await productPotential()); } catch (e) { console.error('growth products failed:', e?.message ?? e); return json(res, 503, { error: { code: 'DATA_UNAVAILABLE' } }); }
+      }
+      if (url.pathname === '/api/growth/corrections') {
+        // The "dossier de correction": a Markdown download built from what was already read. READ ONLY, merchant = server context (no merchant parameter).
+        if (!corrections) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
+        const category = url.searchParams.get('category') ?? 'all';
+        try {
+          const f = await corrections({ category });
+          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${f.filename}"`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+          return res.end(f.markdown);
+        } catch (e) {
+          if (e?.code === 'BAD_CATEGORY') return json(res, 400, { error: { code: 'BAD_REQUEST' } });
+          console.error('growth corrections failed:', e?.message ?? e); return json(res, 503, { error: { code: 'DATA_UNAVAILABLE' } });
+        }
       }
       if (url.pathname === '/api/growth/audience') {
         if (!audience) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
