@@ -163,10 +163,22 @@ function opSourcesNote(d) {
   return down.length ? h('div', { class: 'ex-card gr-pr-card' }, h('div', { class: 'gr-pp-empty' }, t('gr.op.srcUnavailable', down.join(', ')))) : null;
 }
 
+// Correction dossier: a read-only Markdown download of the diagnosed items (GET /api/growth/corrections). It changes no product, price or stock.
+const OP_DOSSIER_CATS = ['purchaseCost', 'noImage', 'noAltText', 'noType', 'noCollection', 'missingSku', 'duplicateTitle'];
+function opDossierCard() {
+  const select = h('select', { class: 'gr-dossier-cat', 'aria-label': t('gr.dossier.category') },
+    h('option', { value: 'all' }, t('gr.dossier.all')), ...OP_DOSSIER_CATS.map((id) => h('option', { value: id }, t(`gr.dossier.cat.${id}`))));
+  const button = h('button', { type: 'button', class: 'gr-dossier-go', on: { click: (e) => {
+    const sel = e.currentTarget.parentNode.querySelector('select');
+    window.location.href = `/api/growth/corrections?category=${encodeURIComponent(sel.value)}`; } } }, t('gr.dossier.button'));
+  return h('section', { class: 'ex-card gr-pr-card gr-dossier' }, h('h3', null, t('gr.dossier.title')), h('p', { class: 'gr-pr-note' }, t('gr.dossier.intro')),
+    h('div', { class: 'gr-dossier-row' }, select, button));
+}
 function renderOpportunities(main, safe) {
   main.appendChild(safe(opKpiRow));
   const note = safe(opSourcesNote);
   if (note) main.appendChild(note);
   main.appendChild(h('div', { class: 'gr-pr-sections' }, safe(opFixCard), safe(opCommercialCard), safe(opWatchCard)));
+  main.appendChild(safe(opDossierCard));
   main.appendChild(h('p', { class: 'ex-foot gr-pr-foot' }, t('gr.op.foot')));
 }
