@@ -238,6 +238,8 @@ export function createProcurementApp({ procurement, users, sourcingDir = null, s
 
     // ---- photos (stored by SHA-256; the module keeps only the reference)
     if (p === '/api/uploads' && m === 'POST') {
+      // a photo is written only by someone who may write something (prepare visits, receive, adjust); a reader or an ungranted employee may not
+      const canWrite = capabilitiesOf(user); if (!(canWrite.prepare || canWrite.canReceive || canWrite.canAdjust)) return send(res, 403, { error: 'FORBIDDEN', message: 'your access cannot add photos' });
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
       if (!IMAGE_EXT[type]) return send(res, 415, { error: 'UNSUPPORTED_MEDIA', message: 'JPEG, PNG or WebP only' });
       const raw = await readRaw(req, maxUpload);
