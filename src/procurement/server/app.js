@@ -47,7 +47,9 @@ export function createProcurementApp({ procurement, users, sourcingDir = null, s
   const fails = new Map();
   const blocked = (ip) => { const f = (fails.get(ip) ?? []).filter((t) => now().getTime() - t < FAIL_WINDOW_MS); fails.set(ip, f); return f.length >= FAIL_LIMIT; };
   const failed = (ip) => { const f = fails.get(ip) ?? []; f.push(now().getTime()); fails.set(ip, f); };
-  const clientIp = (req) => String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+  // The lockout key is the socket peer. x-forwarded-for is client-controlled (rotating it gave every guess a fresh counter), so it is never read; behind the local tunnel
+  // (peer = loopback) the proxy's own cf-connecting-ip is used, as in the China Sourcing server. Shared edge address => shared lockout (fail-safe), never a bypass.
+  const clientIp = (req) => { const peer = req.socket.remoteAddress ?? 'unknown'; const loop = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer); const fwd = loop ? String(req.headers['cf-connecting-ip'] ?? '').trim() : ''; return /^[0-9a-f.:]{3,45}$/i.test(fwd) ? fwd : peer; };
   const hostOk = (req) => { const h = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, ''); return ['localhost', '127.0.0.1', '[::1]', ...allowedHosts.map((x) => String(x).toLowerCase())].includes(h); };
   const files = new Map();
   const asset = async (name) => { if (!cacheAssets || !files.has(name)) files.set(name, await readFile(join(UI_DIR, name))); return files.get(name); };
