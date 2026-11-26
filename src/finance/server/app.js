@@ -1445,7 +1445,7 @@ export function createFinanceApp(deps) {
     }
     failures.delete(ip);
     const sid = randomBytes(32).toString('hex');
-    sessions.set(sid, { csrf: randomBytes(24).toString('hex'), expires: Date.now() + UNCONFIRMED_SESSION_MS, unconfirmed: true, ...(r.claims ? { sso: { userId: r.claims.userId, role: r.access?.role ?? r.claims.role, ...(r.claims.authSessionId ? {authSessionId:r.claims.authSessionId} : {}) } } : {}) });
+    sessions.set(sid, { csrf: randomBytes(24).toString('hex'), expires: Date.now() + UNCONFIRMED_SESSION_MS, unconfirmed: true, ...(r.claims ? { sso: { merchantId: r.claims.merchantId, userId: r.claims.userId, role: r.access?.role ?? r.claims.role, ...(r.claims.authSessionId ? {authSessionId:r.claims.authSessionId} : {}) } } : {}) });
     await audit({ at: clock.now(), action: 'LOGIN_SSO' });
     const openId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(url.searchParams.get('open') ?? '') ? url.searchParams.get('open').toLowerCase() : null; // a landing hint (which supplier-invoice file to show): it is not a credential, the page reads it under the session
     send(res, 302, '', { Location: openId ? `/#/purchases?open=${openId}` : '/', 'Cache-Control': 'no-store', 'Set-Cookie': `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${cookieFlags}` });
@@ -1470,6 +1470,8 @@ export function createFinanceApp(deps) {
       if (openedSid && sessions.get(openedSid)?.sso) {
         const sso = sessions.get(openedSid).sso;
         const accessTrace = []; // per-step timings of this check (durations only), shown in Server-Timing
+        // the session's merchant is fixed when it opens (the verified ticket): a session of another merchant is never used here (fail closed)
+        if (sso.merchantId !== merchantId) sessions.delete(openedSid);
         const accessKey = createHash('sha256').update(`${openedSid}|${merchantId}|finance`).digest('hex'); // the key is a hash: no session value is kept in clear
         const again = deps.sso?.checkAccess ? await timed(res, 'access', () => sharedAccess(accessKey, () => deps.sso.checkAccess({ trace: accessTrace, merchantId, userId: sso.userId, role: sso.role, module: 'finance', ...(sso.authSessionId ? {authSessionId:sso.authSessionId} : {}) }).catch(() => null))) : null;
         for (const x of accessTrace) res.__timings.push(`access-${x}`);
