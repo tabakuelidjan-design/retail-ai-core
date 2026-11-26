@@ -25,7 +25,7 @@ const asNode = (c) => (typeof c === 'string' || typeof c === 'number' ? { nodeTy
 export class Node { constructor(tag) { this.tagName = String(tag).toUpperCase(); this.nodeType = 1; this.children = []; this.attrs = {}; this.className = ''; this.style = { cssText: '' }; this.listeners = {}; }
   setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; }
   append(...c) { this.children.push(...c.map(asNode)); } appendChild(c) { this.children.push(c); return c; } replaceChildren(...c) { this.children = c.map(asNode); }
-  addEventListener(e, f) { (this.listeners[e] ||= []).push(f); } replaceWith() {} }
+  addEventListener(e, f) { (this.listeners[e] ||= []).push(f); } replaceWith() {} insertBefore(c, ref) { const i = this.children.indexOf(ref); if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; } remove() {} }
 export const text = (n) => (n.nodeType === 3 ? n.data : (n.children || []).map(text).join(''));
 export const all = (n, pred, out = []) => { if (n.nodeType === 1) { if (pred(n)) out.push(n); n.children.forEach((c) => all(c, pred, out)); } return out; };
 export const hasClass = (n, c) => ` ${n.className} `.includes(` ${c} `);
@@ -73,13 +73,14 @@ export function overviewPayload({ store = storePayload(), priorities = prioritie
 
 export async function growthDom(hash, { products = potentialPayload(), productsStatus = 200, audience = audiencePayload(), audienceStatus = 200, content = contentPayload(), contentStatus = 200, store = storePayload(), storeStatus = 200, overview = overviewPayload(), opportunities = prioritiesPayload(), lang = 'fr', review = null, dropoff = null } = {}) {
   const root = new Node('div');
+  const bodyHost = new Node('body'); bodyHost.children.push(root); root.parentNode = bodyHost; // the app root sits in a page body, as in the browser
   const errors = [];
   const listeners = {};
-  const doc = { createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), createTextNode: (s) => ({ nodeType: 3, data: s }), getElementById: () => root, querySelector: () => null, documentElement: { lang: '' } };
+  const doc = { createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), createTextNode: (s) => ({ nodeType: 3, data: s }), getElementById: () => root, querySelector: () => null, documentElement: { lang: '' }, head: new Node('head'), body: bodyHost };
   const payloads = { '/api/growth/overview': overview, '/api/growth/opportunities': opportunities, '/api/growth/products': products, '/api/growth/audience': audience, '/api/growth/content': content, '/api/growth/store': store, '/api/growth/dropoff': dropoff };
   const el = () => new Node('div');
   const ctx = {
-    document: doc, location: { hash }, console: { error: (...a) => errors.push(a.join(' ')), log() {} },
+    document: doc, location: { hash, pathname: '/', search: '' }, console: { error: (...a) => errors.push(a.join(' ')), log() {} },
     localStorage: { getItem: () => lang, setItem() {} }, Intl, Math, Date, JSON, Object, Array, Set, Number, String, Error, Promise, setTimeout,
     fetch: async (u) => (String(u).startsWith('/api/growth/review') ? (review ? { ok: true, json: async () => JSON.parse(JSON.stringify(typeof review === 'function' ? await review(u) : review)) } : { ok: false, status: 503, json: async () => ({ error: { code: 'DATA_UNAVAILABLE' } }) }) : ((u === '/api/growth/products' && productsStatus !== 200) || (u === '/api/growth/audience' && audienceStatus !== 200) || (u === '/api/growth/content' && contentStatus !== 200) || (u === '/api/growth/store' && storeStatus !== 200) ? { ok: false, status: productsStatus, json: async () => ({ error: { code: 'TENANT_NOT_CONFIGURED' } }) } : { ok: true, json: async () => JSON.parse(JSON.stringify(payloads[u])) })),
     NordlaIcon: { semantic: (n) => Object.assign(new Node('img'), { className: `nordla-icon official ${n}` }), parle: () => new Node('img') },

@@ -134,6 +134,7 @@ var growthHosted = (() => {
   }
   async function logout() {
     try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch { /* the cookies are cleared server-side; the page goes to the sign-in anyway */ }
+    growthPersist.server = null; // the merchant's follow-up handle must not outlive the session (tenant isolation)
     state.role = null; state.message = null; state.importable = []; state.done = null; showLogin();
   }
 
