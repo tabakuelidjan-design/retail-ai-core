@@ -27,6 +27,11 @@ export function loadShopifyConfigFromEnv(env = process.env) {
 // straddles the token's real cutoff.
 const TOKEN_REFRESH_SKEW_SECONDS = 60;
 
+/** The store refuses this app: the merchant must reconnect it. Carries a stable code, never a secret. */
+function reauthRequired(status, where) {
+  return Object.assign(new Error(`Shopify ${where} HTTP ${status}: reconnectez la boutique (accès refusé).`), { code: 'REAUTH_REQUIRED', status });
+}
+
 /**
  * Exchanges client_id/client_secret for a short-lived Admin API access
  * token via the client credentials grant. Only works when the app and the
@@ -45,6 +50,8 @@ async function requestAccessToken(config, fetchImpl) {
   });
 
   if (!res.ok) {
+    // 401/403 here = the app's credentials were refused (revoked or rotated): only the merchant can fix that.
+    if (res.status === 401 || res.status === 403) throw reauthRequired(res.status, 'token exchange');
     const body = await res.text().catch(() => '');
     // Deliberately not including client_secret in the error - it's already
     // in the request, but never echo it back into logs.
@@ -82,7 +89,7 @@ export function createShopifyClient(config, deps = {}) {
     return cachedToken;
   }
 
-  async function graphql(query, variables = {}) {
+  async function graphql(query, variables = {}, { retried = false } = {}) {
     const accessToken = await getValidAccessToken();
 
     const res = await fetchImpl(endpoint, {
@@ -93,6 +100,13 @@ export function createShopifyClient(config, deps = {}) {
       },
       body: JSON.stringify({ query, variables }),
     });
+
+    if (res.status === 401) {
+      // The token expired or was revoked: never keep it. One fresh token is tried; if the store still refuses, reconnection is needed.
+      cachedToken = null; cachedTokenExpiresAt = 0;
+      if (!retried) return graphql(query, variables, { retried: true });
+      throw reauthRequired(401, 'GraphQL');
+    }
 
     if (!res.ok) {
       const body = await res.text().catch(() => '');
