@@ -60,6 +60,13 @@ Le module `src/shared/proposals.js` factorise ce principe sans exécuter : une p
 | 6 | Vidéo : TikTok / Instagram | publication | comptes, API | - | **bloqué : accès à décider** |
 | 7 | Market Radar | - | **aucune source de données fiable** | - | **ne pas implémenter** |
 
+### Growth A4 (branche locale `feature/growth-a4-proposals`, non fusionnée)
+
+- Fait : la décision sur un brouillon Stratège (validé / rejeté) passe par `proposals.js`. La version est le sha-256 canonique du contenu affiché ; le serveur l'envoie (`draft_versions`) et la page la renvoie avec la décision ; toute différence est refusée (`VERSION_CHANGED`) sans écriture. Révocation possible (`/api/growth/agents/revoke`, version exigée).
+- Fait : une approbation historique sans version vérifiable est affichée en attente. Un brouillon de plus de 16 Ko ne peut pas être approuvé (413 `DRAFT_TOO_LARGE`), sans approbation partielle.
+- Tests : `growth-a4-version` 7/7, `growth-a4-shared` 6/6, `growth-a4` et `growth-a5` verts ; suite Growth de la branche : 545 réussis, 0 échec, 1 ignoré.
+- Limites : aucun bouton de révocation dans l'interface (route seulement) ; une approbation d'avant ce lot reste en attente jusqu'à nouvelle décision ; pas de vérification visuelle de la page.
+
 ### Lot suivant recommandé
 
 - **Growth A4 sur la validation partagée**, dans une branche dédiée créée depuis `release/growth-staging`. Valeur : une seule règle de décision pour les brouillons d'agents. Preuve : les tests Growth existants restent verts, un brouillon proposé par un agent ne peut être approuvé que par un humain, et une modification du texte retire l'approbation. Dépendance : revue de Growth par le propriétaire. Aucun coût, aucun fournisseur.
