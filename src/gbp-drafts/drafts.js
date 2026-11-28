@@ -9,6 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ACTOR_KIND, ProposalError, createProposal, decide, revoke, STATE as PSTATE } from '../shared/proposals.js';
 
 export const STATE = Object.freeze({ REVIEW: 'REVIEW', APPROVED: 'APPROVED', PUBLISHED: 'PUBLISHED' });
 export const STATE_FR = Object.freeze({ REVIEW: 'À examiner', APPROVED: 'Approuvé', PUBLISHED: 'Publié (attesté par vous)' });
@@ -28,13 +29,37 @@ export async function loadDrafts({ dir }) {
 }
 
 const EVENTS = new Set(['approve', 'revoke', 'published']);
-export const stateOf = (events, draft) => {
-  let state = STATE.REVIEW; let info = {};
+/**
+ * The draft as a SHARED proposal (src/shared/proposals.js), in the state its events give. The version is this file's own
+ * (text, button, link, image), so approvals recorded before the shared module existed keep applying. The payload only names the draft.
+ */
+function replay(events, draft) {
+  let p = createProposal({ id: draft.id, module: 'gbp', kind: 'post', payload: { draft: draft.id }, version: draft.version, proposer: { id: 'system', kind: ACTOR_KIND.SYSTEM }, at: '1970-01-01T00:00:00.000Z' });
+  let published = false; let info = {};
   for (const e of events.filter((x) => x.draft === draft.id)) {
-    if (e.type === 'approve' && e.version === draft.version) { state = STATE.APPROVED; info = { approvedAt: e.at, approvedBy: e.by, publishedAt: null, publishedUrl: null }; }
-    else if (e.type === 'revoke') { state = STATE.REVIEW; info = {}; }
-    else if (e.type === 'published' && state === STATE.APPROVED && e.version === draft.version) { state = STATE.PUBLISHED; info = { ...info, publishedAt: e.at, publishedBy: e.by, publishedUrl: e.url ?? null }; }
+    if (e.type === 'published') { // an attestation, kept here: it only exists on an approved version
+      if (p.state === PSTATE.APPROVED && e.version === draft.version) { published = true; info = { ...info, publishedAt: e.at, publishedBy: e.by, publishedUrl: e.url ?? null }; }
+      continue;
+    }
+    const actor = { id: e.by, kind: ACTOR_KIND.HUMAN };
+    try { // the rights were checked when the event was written (gbp-host); here the shared rules decide what the event changes
+      if (e.type === 'approve') p = decide(p, { decision: 'approve', actor, at: e.at, expectedVersion: e.version, canDecide: () => true });
+      else if (e.type === 'revoke') p = revoke(p, { actor, at: e.at, expectedVersion: p.version, canDecide: () => true });
+      else continue;
+    } catch (err) { if (!(err instanceof ProposalError)) throw err; continue; } // another version, or nothing to revoke: the event changes nothing
+    info = e.type === 'approve' ? { approvedAt: e.at, approvedBy: e.by, publishedAt: null, publishedUrl: null } : {};
+    published = false;
   }
+  return { proposal: p, published, info };
+}
+
+/** The draft as a SHARED proposal (src/shared/proposals.js) in the state its events give, for the decision check in gbp-host. */
+export function proposalOf(events, draft) { return replay(events, draft).proposal; }
+
+/** REVIEW (no approval of the current version), APPROVED, or PUBLISHED (attested by the owner after an approval of that version). */
+export const stateOf = (events, draft) => {
+  const { proposal, published, info } = replay(events, draft);
+  const state = proposal.state !== PSTATE.APPROVED ? STATE.REVIEW : published ? STATE.PUBLISHED : STATE.APPROVED;
   return { state, ...info };
 };
 

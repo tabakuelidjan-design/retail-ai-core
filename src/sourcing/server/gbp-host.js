@@ -5,7 +5,8 @@
 // "Publier" from Nordla does not exist while Google has not granted API access (case 8-1074000042712): the screen says so instead of pretending.
 // RIGHTS. Reading: any session of this merchant. Approving, withdrawing an approval, attesting a publication: OWNER or ADMIN only (a read-only role is refused with FORBIDDEN_ROLE).
 import { readFile } from 'node:fs/promises';
-import { loadDrafts, createDraftStore, stateOf, STATE, STATE_FR } from '../../gbp-drafts/drafts.js';
+import { loadDrafts, createDraftStore, stateOf, proposalOf, STATE, STATE_FR } from '../../gbp-drafts/drafts.js';
+import { decide, revoke, ProposalError } from '../../shared/proposals.js';
 import { readNordlaShared } from '../../shared/nordla-static.js';
 
 const UI = new URL('../../gbp-drafts/ui/', import.meta.url);
@@ -55,13 +56,17 @@ export async function createGbpHost({ gate, merchantId, dataDir, draftsDir = DRA
             const d = content.drafts.find((x) => x.id === act[1]); if (!d) { json(res, 404, { error: { code: 'NOT_FOUND' } }); return true; }
             let body; try { body = await readBody(req); } catch (e) { json(res, e.code === 'BODY_TOO_LARGE' ? 413 : 400, { error: { code: e.code ?? 'BODY_INVALID' } }); return true; }
             const events = await store.list(); const cur = stateOf(events, d); const kind = act[2];
+            // The shared rules (src/shared/proposals.js) decide whether the person may approve or revoke THIS version; a refusal is answered with their code.
+            const human = { id: access.userId, kind: 'human' }; const canDecide = () => GBP_WRITERS.has(access.role);
             if (kind === 'approve') {
               if (d.hold) { json(res, 409, { error: { code: 'ON_HOLD' }, reason: d.hold }); return true; } // a draft with an open condition (e.g. a real photo to provide) cannot be approved
-              if (body.expected_version !== d.version) { json(res, 409, { error: { code: 'VERSION_CHANGED' }, current: d.version }); return true; } // the screen the owner read is not the current version
+              try { decide(proposalOf(events, d), { decision: 'approve', actor: human, at: now().toISOString(), expectedVersion: body.expected_version, canDecide }); }
+              catch (e) { if (!(e instanceof ProposalError)) throw e; json(res, 409, { error: { code: e.code === 'VERSION_CHANGED' || e.code === 'DECISION_INVALID' ? 'VERSION_CHANGED' : e.code }, current: d.version }); return true; } // the screen the owner read is not the current version
               if (cur.state !== STATE.REVIEW) { json(res, 409, { error: { code: 'ALREADY_APPROVED' } }); return true; }
               await store.append({ type: 'approve', draft: d.id, version: d.version, by: access.userId, role: access.role, at: now().toISOString() });
             } else if (kind === 'revoke') {
-              if (cur.state === STATE.REVIEW) { json(res, 409, { error: { code: 'NOT_APPROVED' } }); return true; }
+              try { revoke(proposalOf(events, d), { actor: human, at: now().toISOString(), expectedVersion: d.version, canDecide }); }
+              catch (e) { if (!(e instanceof ProposalError)) throw e; json(res, 409, { error: { code: e.code === 'NOT_APPROVED' ? 'NOT_APPROVED' : e.code } }); return true; }
               await store.append({ type: 'revoke', draft: d.id, version: d.version, by: access.userId, role: access.role, at: now().toISOString() });
             } else {
               if (cur.state !== STATE.APPROVED) { json(res, cur.state === STATE.PUBLISHED ? 409 : 409, { error: { code: cur.state === STATE.PUBLISHED ? 'ALREADY_PUBLISHED' : 'NOT_APPROVED' } }); return true; } // only an APPROVED version can be attested as published

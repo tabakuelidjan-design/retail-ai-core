@@ -22,32 +22,48 @@ Statut : document de travail, non publié. Aucune fusion, aucun push, aucun dép
 | Création (Creator) | DEMO | création créative, campagnes, production, critique, rafraîchissement | agents creative-runtime (8 fichiers) et creative-intelligence (4) : rôles définis par fabrique, ports fournisseur ; bout en bout sans fournisseur | nombreux tests, rejeu sans modèle |
 | Marketing | PLANNED | briefs, passerelle de création | aucun | oui (partiel) |
 | Branding | PLANNED | profil de marque, preuves d'allégations | aucun | oui (partiel) |
-| Vidéo | DEMO | brouillons MP4 + une légende par réseau, aucun envoi | aucun | 1 fichier de test |
-| Google Business | DEMO | brouillons de publication, approbation liée à la version, publication **attestée à la main** (pas d'API Google) | aucun | 1 fichier de test |
+| Vidéo | DEMO | brouillons MP4 + une légende par réseau, aucun envoi, **aucun flux d'approbation** (état unique « brouillon ») | aucun | 1 fichier de test |
+| Google Business | DEMO | brouillons de publication, approbation liée à la version, publication **attestée à la main** (pas d'API Google) ; **validation branchée sur `proposals.js` (lot 1)** | aucun | 1 fichier de test + 4 tests de branchement (`test/gbp-shared-proposals.test.js`) |
 | Connexions | DEMO | connecteurs, fournisseurs | aucun | 1 fichier de test |
 | Réseaux sociaux | (sous Marketing) | calendrier, règle « publication manuelle seulement » (`autoPublishBlockers`) | 3 fichiers mentionnent agent/assistant : non lus | oui |
 | Market Radar | PLANNED | **aucun code** (mention dans le catalogue uniquement) | aucun | aucun |
 | Paramètres | AVAILABLE/partiel | sécurité, préférences, notifications, équipe, général | aucun | oui |
 
+## 2 bis. État d'intégration (vérifié dans le code de cette branche)
+
+| Flux | Présent sur cette branche | Branché sur `proposals.js` | Note |
+|---|---|---|---|
+| Google Business (approbation par version, attestation) | oui (`src/gbp-drafts/`, `src/sourcing/server/gbp-host.js`) | **oui** | Versions et événements existants conservés : une approbation enregistrée avant ce lot reste valide. |
+| Growth (brouillons d'agents, états A4) | **non** : absent de cette ligne (présent sur `release/growth-staging`, `47595f1e`) | non | À brancher sur sa propre ligne, après revue de Growth. |
+| Vidéo (brouillons MP4) | oui, mais **sans approbation** (un seul état « brouillon ») | sans objet | Rien à brancher : ajouter une validation serait une nouvelle fonction, à décider. |
+
+Modules réellement intégrés à la validation partagée : **Google Business uniquement**. Les autres sont planifiés ou sans flux d'approbation.
+
 ## 3. Constat principal : la validation humaine existe trois fois
 
-- Growth : brouillons d'agents avec états `to_validate / pending / validated / rejected` (A4), décision humaine.
-- Google Business : approbation liée à la version (texte, bouton, lien, image), publication attestée.
-- Vidéo : brouillons seulement, aucune publication.
+- Growth : brouillons d'agents avec états `to_validate / pending / validated / rejected` (A4), décision humaine (ligne Growth, non présente ici).
+- Google Business : approbation liée à la version (texte, bouton, lien, image), publication attestée. **Branché.**
+- Vidéo : brouillons seulement, aucune publication, aucune approbation.
 
-Le module `src/shared/proposals.js` (premier lot) factorise ce principe sans exécuter : une proposition a une version (SHA-256), seul un humain autorisé peut approuver cette version, toute modification retire l'approbation, et `canExecute()` est le seul point de contrôle pour un futur exécutant.
+Le module `src/shared/proposals.js` factorise ce principe sans exécuter : une proposition a une version (SHA-256, ou celle du module si elle en a déjà une), seul un humain autorisé peut approuver ou révoquer cette version, toute modification retire l'approbation, et `canExecute()` est le seul point de contrôle pour un futur exécutant. Aucun appel externe n'est fait par ce module ni par le branchement GBP (test G-4).
 
 ## 4. Matrice de priorités
 
 | # | Lot | Gain attendu | Dépendances | Preuve de réussite | Coût / accord |
 |---|---|---|---|---|---|
-| 1 | Validation partagée des propositions (fait, branche dédiée) | une seule règle pour toute action qui modifie une donnée ou contacte un tiers | aucune | 12 tests : humain seul, version liée, pas d'exécution | aucun |
-| 2 | Brancher Growth (A4) sur la validation partagée | moins de code dupliqué | lot 1 + revue de Growth | tests Growth existants verts, comportement identique | aucun, mais refactor à valider |
+| 1 | Validation partagée des propositions (fait, branche dédiée) | une seule règle pour toute action qui modifie une donnée ou contacte un tiers | aucune | 14 tests unitaires : humain seul, version liée, révocation, pas d'exécution | aucun |
+| 1 bis | Google Business branché sur la validation partagée (fait, même branche) | une seule règle de décision pour le seul flux existant | lot 1 | 18 tests GBP + branchement verts (anciennes approbations conservées) | aucun |
+| 2 | Brancher Growth (A4) sur la validation partagée, sur la ligne Growth | moins de code dupliqué | lot 1 + revue de Growth | tests Growth existants verts, comportement identique | aucun, mais refactor à valider |
 | 3 | Évaluation réelle de Growth | savoir si les agents sont utiles | fournisseur choisi, budget | cas notés, taux d'échec, aucune fuite de donnée personnelle | **coût API, à approuver** |
 | 4 | Parle à Nordla (routeur lecture seule) | réponses sur les chiffres Analyses | fournisseur, droits par module | réponses fondées sur le rapport, refus si pas de donnée | **coût API, à approuver** |
 | 5 | Google Business : publication par API | publication automatique | accès API Google, validation | - | **bloqué : pas d'accès API** |
 | 6 | Vidéo : TikTok / Instagram | publication | comptes, API | - | **bloqué : accès à décider** |
 | 7 | Market Radar | - | **aucune source de données fiable** | - | **ne pas implémenter** |
+
+### Lot suivant recommandé
+
+- **Growth A4 sur la validation partagée**, dans une branche dédiée créée depuis `release/growth-staging`. Valeur : une seule règle de décision pour les brouillons d'agents. Preuve : les tests Growth existants restent verts, un brouillon proposé par un agent ne peut être approuvé que par un humain, et une modification du texte retire l'approbation. Dépendance : revue de Growth par le propriétaire. Aucun coût, aucun fournisseur.
+- Ensuite seulement, les lots qui demandent un accord : évaluation réelle de Growth et Parle à Nordla (fournisseur et budget), publication GBP par API (accès Google), TikTok/Instagram (accès à décider).
 
 ## 5. Architecture cible (minimale)
 

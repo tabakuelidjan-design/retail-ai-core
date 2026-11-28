@@ -59,13 +59,18 @@ export function versionOf(payload) {
 const actorOk = (a) => a && typeof a.id === 'string' && a.id.length > 0 && a.id.length <= 120 && Object.values(ACTOR_KIND).includes(a.kind);
 const nonEmpty = (s) => typeof s === 'string' && s.length > 0 && s.length <= 200;
 
-/** A new proposal, in state PROPOSED. `at` is the time of the proposal (an ISO string), kept as given. */
-export function createProposal({ id, module, kind, payload, proposer, at }) {
+/**
+ * A new proposal, in state PROPOSED. `at` is the time of the proposal (an ISO string), kept as given.
+ * `version` is optional: a module that already versions its content (GBP drafts) passes its own sha-256 so that approvals it
+ * recorded earlier keep applying. Without it, the version is the sha-256 of the payload.
+ */
+export function createProposal({ id, module, kind, payload, proposer, at, version: givenVersion }) {
   if (!nonEmpty(id) || !NAME.test(String(module ?? '')) || !NAME.test(String(kind ?? ''))) throw new ProposalError('PROPOSAL_INVALID', 'id, module and kind are required (module and kind: short lowercase names)');
   if (!actorOk(proposer)) throw new ProposalError('PROPOSAL_INVALID', 'the proposer must be an actor (human, agent or system)');
   if (!nonEmpty(at)) throw new ProposalError('PROPOSAL_INVALID', 'the time of the proposal is required');
+  if (givenVersion !== undefined && !/^[0-9a-f]{64}$/.test(String(givenVersion))) throw new ProposalError('PROPOSAL_INVALID', 'a given version must be a sha-256 in hex');
   const { copy } = checkedPayload(payload);
-  const version = versionOf(copy);
+  const version = givenVersion ?? versionOf(copy);
   return Object.freeze({
     id, module, kind, payload: copy, version, state: STATE.PROPOSED,
     events: Object.freeze([Object.freeze({ type: 'proposed', by: proposer.id, kind: proposer.kind, at, version })]),
@@ -90,6 +95,21 @@ export function decide(proposal, { decision, actor, at, expectedVersion, canDeci
   return Object.freeze({
     ...proposal, state,
     events: Object.freeze([...proposal.events, Object.freeze({ type: decision === 'approve' ? 'approved' : 'rejected', by: actor.id, kind: actor.kind, at, version: proposal.version })]),
+  });
+}
+
+/** A human takes back an approval of THIS version: the proposal returns to PROPOSED, with the same version, and can be approved again. */
+export function revoke(proposal, { actor, at, expectedVersion, canDecide = () => false }) {
+  if (!actorOk(actor) || !nonEmpty(at)) throw new ProposalError('DECISION_INVALID', 'the revocation needs an actor and a time');
+  if (!nonEmpty(expectedVersion)) throw new ProposalError('DECISION_INVALID', 'the revocation must name the version it applies to (expectedVersion)');
+  if (FINAL.includes(proposal.state)) throw new ProposalError('STATE_FINAL', `the proposal is ${proposal.state}`);
+  if (proposal.state !== STATE.APPROVED) throw new ProposalError('NOT_APPROVED', 'only an approved version can be revoked');
+  if (actor.kind !== ACTOR_KIND.HUMAN) throw new ProposalError('DECISION_FORBIDDEN', 'only a person can revoke an approval');
+  if (canDecide(actor, proposal.module) !== true) throw new ProposalError('DECISION_FORBIDDEN', 'this person may not decide for this module');
+  if (expectedVersion !== proposal.version) throw new ProposalError('VERSION_CHANGED', 'the proposal changed since it was shown: decide on the current version');
+  return Object.freeze({
+    ...proposal, state: STATE.PROPOSED,
+    events: Object.freeze([...proposal.events, Object.freeze({ type: 'revoked', by: actor.id, kind: actor.kind, at, version: proposal.version })]),
   });
 }
 

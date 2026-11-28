@@ -112,3 +112,22 @@ test('the module exposes no execution function: an executor must go through canE
     assert.ok(!names.some((n) => n.toLowerCase().startsWith(forbidden)), `no acting function named ${forbidden}*: ${names.join(', ')}`); // canExecute is the gate, it only answers
   }
 });
+
+test('a revocation returns an approved version to PROPOSED with the SAME version, and it can be approved again; only a human with the right may revoke', () => {
+  const p = base();
+  const approved = P.decide(p, { decision: 'approve', actor: HUMAN, at: AT, expectedVersion: p.version, canDecide: allowAll });
+  assert.throws(() => P.revoke(approved, { actor: AGENT, at: AT, expectedVersion: p.version, canDecide: allowAll }), { code: 'DECISION_FORBIDDEN' });
+  assert.throws(() => P.revoke(approved, { actor: HUMAN, at: AT, expectedVersion: p.version }), { code: 'DECISION_FORBIDDEN' }, 'default: nobody');
+  assert.throws(() => P.revoke(approved, { actor: HUMAN, at: AT, expectedVersion: 'c'.repeat(64), canDecide: allowAll }), { code: 'VERSION_CHANGED' });
+  assert.throws(() => P.revoke(p, { actor: HUMAN, at: AT, expectedVersion: p.version, canDecide: allowAll }), { code: 'NOT_APPROVED' }, 'nothing to revoke');
+  const back = P.revoke(approved, { actor: HUMAN, at: AT, expectedVersion: p.version, canDecide: allowAll });
+  assert.equal(back.state, P.STATE.PROPOSED); assert.equal(back.version, p.version);
+  assert.equal(P.canExecute(back).ok, false);
+  assert.equal(P.decide(back, { decision: 'approve', actor: HUMAN, at: AT, expectedVersion: p.version, canDecide: allowAll }).state, P.STATE.APPROVED);
+});
+
+test('a module that already versions its content can pass its own version (a sha-256 in hex), and a malformed one is refused', () => {
+  const v = 'd'.repeat(64);
+  assert.equal(P.createProposal({ id: 'p', module: 'gbp', kind: 'post', payload: { draft: 'x' }, version: v, proposer: AGENT, at: AT }).version, v);
+  assert.throws(() => P.createProposal({ id: 'p', module: 'gbp', kind: 'post', payload: { draft: 'x' }, version: 'not-a-hash', proposer: AGENT, at: AT }), { code: 'PROPOSAL_INVALID' });
+});
