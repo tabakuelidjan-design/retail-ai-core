@@ -1,0 +1,69 @@
+# Nordla - inventaire des modules, des agents IA et priorités (28 novembre 2026)
+
+Statut : document de travail, non publié. Aucune fusion, aucun push, aucun déploiement, aucun appel de fournisseur IA, aucun secret `GROWTH_AI_*` configuré.
+
+## 1. Méthode et limites
+
+- Lecture du code, pas des documents. Référence : la ligne **déployée sur le Core** (`feature/finance-core-screen` à `ef98f028`). La ligne Growth (`release/growth-staging` à `47595f1e`) ne contient pas quatre modules déployés (`asset-library`, `connections`, `gbp-drafts`, `video-drafts`) et trois réglages (`settings-notifications`, `settings-preferences`, `settings-team`).
+- Référence de statut : le catalogue d'entitlements `src/identity/module-catalog.js` (AVAILABLE / DEMO / PLANNED), qui se déclare lui-même « honnête ».
+- Non vérifié : l'état réel des services en production pour chaque module, le contenu des fichiers `finance/` qui portent un nom d'agent (5 fichiers, non lus), et si `aiProvider` est configuré sur Analyses en production.
+
+## 2. Modules
+
+| Module | Statut catalogue | Ce qui existe (code) | Agents IA | Preuve de test |
+|---|---|---|---|---|
+| Core (tenant, sécurité, sync) | - | passerelle, session, tenant, sync | aucun | oui |
+| Parle à Nordla | - (module map : `implemented: false`) | routeur par module : assistant Analyses (déterministe + orchestrateur optionnel si un fournisseur est passé) | assistant Analyses, non configuré ici | partiel |
+| Finance | AVAILABLE | 87 fichiers, factures, trésorerie, Peppol, OCR | 5 fichiers nommés agent, rôle non lu | 75 fichiers de test |
+| Analyses | AVAILABLE | rapports, outils, assistant | assistant (voir Parle) | partiel |
+| Stock / Achats (sourcing, buying, procurement) | AVAILABLE (Sourcing / Achats / Stock) | achats, stock, sourcing terrain | vision produit (Claude Haiku) **seulement si une clé est fournie**, sinon désactivée | oui |
+| Sourcing (Chine) | incluse ci-dessus | champ, dossiers, décisions | vision (voir ci-dessus) | oui |
+| Développement des ventes (Growth) | AVAILABLE | 14 pages, objectif hebdomadaire, SSO, sources (produits, audience, contenu, magasin, abandons, publicité, réseaux, boîte de réception, suivi commercial) | **8 agents** : strategist, products, audience, content, store, conversion, ads, experiments ; passerelle Anthropic | 27/27 hébergé-SSO ; évaluation offline 24+5+3+7 cas ; **0 réponse réelle notée** |
+| Création (Creator) | DEMO | création créative, campagnes, production, critique, rafraîchissement | agents creative-runtime (8 fichiers) et creative-intelligence (4) : rôles définis par fabrique, ports fournisseur ; bout en bout sans fournisseur | nombreux tests, rejeu sans modèle |
+| Marketing | PLANNED | briefs, passerelle de création | aucun | oui (partiel) |
+| Branding | PLANNED | profil de marque, preuves d'allégations | aucun | oui (partiel) |
+| Vidéo | DEMO | brouillons MP4 + une légende par réseau, aucun envoi | aucun | 1 fichier de test |
+| Google Business | DEMO | brouillons de publication, approbation liée à la version, publication **attestée à la main** (pas d'API Google) | aucun | 1 fichier de test |
+| Connexions | DEMO | connecteurs, fournisseurs | aucun | 1 fichier de test |
+| Réseaux sociaux | (sous Marketing) | calendrier, règle « publication manuelle seulement » (`autoPublishBlockers`) | 3 fichiers mentionnent agent/assistant : non lus | oui |
+| Market Radar | PLANNED | **aucun code** (mention dans le catalogue uniquement) | aucun | aucun |
+| Paramètres | AVAILABLE/partiel | sécurité, préférences, notifications, équipe, général | aucun | oui |
+
+## 3. Constat principal : la validation humaine existe trois fois
+
+- Growth : brouillons d'agents avec états `to_validate / pending / validated / rejected` (A4), décision humaine.
+- Google Business : approbation liée à la version (texte, bouton, lien, image), publication attestée.
+- Vidéo : brouillons seulement, aucune publication.
+
+Le module `src/shared/proposals.js` (premier lot) factorise ce principe sans exécuter : une proposition a une version (SHA-256), seul un humain autorisé peut approuver cette version, toute modification retire l'approbation, et `canExecute()` est le seul point de contrôle pour un futur exécutant.
+
+## 4. Matrice de priorités
+
+| # | Lot | Gain attendu | Dépendances | Preuve de réussite | Coût / accord |
+|---|---|---|---|---|---|
+| 1 | Validation partagée des propositions (fait, branche dédiée) | une seule règle pour toute action qui modifie une donnée ou contacte un tiers | aucune | 12 tests : humain seul, version liée, pas d'exécution | aucun |
+| 2 | Brancher Growth (A4) sur la validation partagée | moins de code dupliqué | lot 1 + revue de Growth | tests Growth existants verts, comportement identique | aucun, mais refactor à valider |
+| 3 | Évaluation réelle de Growth | savoir si les agents sont utiles | fournisseur choisi, budget | cas notés, taux d'échec, aucune fuite de donnée personnelle | **coût API, à approuver** |
+| 4 | Parle à Nordla (routeur lecture seule) | réponses sur les chiffres Analyses | fournisseur, droits par module | réponses fondées sur le rapport, refus si pas de donnée | **coût API, à approuver** |
+| 5 | Google Business : publication par API | publication automatique | accès API Google, validation | - | **bloqué : pas d'accès API** |
+| 6 | Vidéo : TikTok / Instagram | publication | comptes, API | - | **bloqué : accès à décider** |
+| 7 | Market Radar | - | **aucune source de données fiable** | - | **ne pas implémenter** |
+
+## 5. Architecture cible (minimale)
+
+- **Agents partagés** : une seule passerelle (`createAgentGateway` de Growth : registre, sortie stricte, délai, quota, filtre de données personnelles, provider séparé). Elle sera extraite vers `src/shared/agents/` seulement quand un second module l'utilisera.
+- **Agents spécialisés** : uniquement là où le métier l'exige (Growth, Création, Analyses).
+- **Accès** : depuis le Core, avec l'entitlement du module ; un agent ne voit que les données du module qui l'appelle.
+- **Finance et Analyses** : lecture seule pour les agents.
+- **Actions** : toujours une proposition (lot 1), approuvée par un humain autorisé, puis exécutée par un exécutant distinct qui passe par `canExecute()`.
+
+## 6. Critères d'évaluation par ajout
+
+- Un agent n'est retenu que s'il a un cas d'usage, des données fiables et un critère mesurable (taux de réponses fondées sur les données, refus corrects quand la donnée manque, zéro donnée personnelle dans les entrées).
+- Pas d'agent générique : chaque agent porte un rôle métier nommé.
+
+## 7. Points à décider par le propriétaire
+
+1. Fournisseur IA et budget (aucun n'est configuré).
+2. Accès API Google Business et TikTok/Instagram, ou publication manuelle maintenue.
+3. Faut-il masquer le formulaire de connexion en mode SSO-only (voir le chantier du 28 novembre).
