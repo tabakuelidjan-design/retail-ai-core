@@ -137,7 +137,8 @@ test('A5 with A4: a reference survives a review, and a reviewed draft keeps its 
   const handler = createHostedGrowth({ gate, merchantId: M, historyScope: S, app, store });
   const s = http.createServer(handler); await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${s.address().port}`;
-  const call = (path, { token, body }) => fetch(base + path, { method: 'POST', headers: { cookie: `sid=${token}`, 'x-nordla-csrf': `csrf-${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
+  const call = async (path, { token, body }) => { if (/\/agents\/review$/.test(path) && body.version === undefined) { const f = await fetch(base + '/api/growth/follow-up', { headers: { cookie: `sid=${token}` } }).then((r) => r.json()); body = { ...body, version: (f.draft_versions ?? {})[body.id] ?? null }; } return callRaw(path, { token, body }); };
+  const callRaw = (path, { token, body }) => fetch(base + path, { method: 'POST', headers: { cookie: `sid=${token}`, 'x-nordla-csrf': `csrf-${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
   try {
     const viewer = await call('/api/growth/agents/run', { token: 'tok-viewer', body: { agentId: 'strategist', priorityId: 'inquiry:alpha' } });
     assert.equal(viewer.status, 403); assert.equal(viewer.json.error.code, 'FORBIDDEN_ROLE');

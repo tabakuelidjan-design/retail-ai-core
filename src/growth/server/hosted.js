@@ -9,7 +9,7 @@
 //   - Roles: OWNER, ADMIN and COLLABORATOR may save follow-up; every other role reads (a change is refused with FORBIDDEN_ROLE).
 import { followUpKeyOk, followUpValueError, agentDraftKey, draftId, isDraftId, normalizeDraftState, REVIEW_STATUSES } from './follow-up-store.js';
 import { COLLECT_PATH } from './collect-personalizer.js';
-import { reviewDraft, revokeDraft, sanitizeAgentDrafts } from './draft-review.js';
+import { VERSION_RE, effectiveDraft, refusalOf, reviewDraft, revokeDraft, sanitizeAgentDrafts, versionOrNull } from './draft-review.js';
 import { ProposalError } from '../../shared/proposals.js';
 
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -40,7 +40,14 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const method = String(req.method ?? '').toUpperCase();
     if (method === 'GET') {
       const rows = await store.list(access.merchantId); // the SESSION's merchant (equal to this server's: checked before)
-      return json(res, 200, { merchant_scope: historyScope, entries: rows.filter((r) => followUpKeyOk(r.key, historyScope)).map((r) => ({ key: r.key, value: r.value, version: r.version, updated_at: r.updated_at })) });
+      const agentKey = agentDraftKey(historyScope); let draftVersions = {};
+      const entries = rows.filter((r) => followUpKeyOk(r.key, historyScope)).map((r) => {
+        if (r.key !== agentKey || !Array.isArray(r.value?.drafts)) return { key: r.key, value: r.value, version: r.version, updated_at: r.updated_at };
+        const drafts = r.value.drafts.map(effectiveDraft); // an approval without a verifiable version is shown as pending
+        draftVersions = Object.fromEntries(drafts.map((d) => [draftId(d), versionOrNull(d)])); // the version of each draft as shown: sent back with a decision
+        return { key: r.key, value: { ...r.value, drafts }, version: r.version, updated_at: r.updated_at };
+      });
+      return json(res, 200, { merchant_scope: historyScope, entries, draft_versions: draftVersions });
     }
     if (method !== 'PUT') return json(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
     if (!GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
@@ -76,15 +83,18 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
     const idx = drafts.findIndex((d) => draftId(d) === id);
     if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
-    const current = normalizeDraftState(drafts[idx].state);
+    const cur = effectiveDraft(drafts[idx]);
+    const current = normalizeDraftState(cur.state);
     if (current !== 'pending') {
       if (current === status) return json(res, 200, { ok: true, unchanged: true, draft: { id, state: current } }); // the same decision twice: nothing changes
       return json(res, 409, { error: { code: 'ALREADY_REVIEWED' } }); // a reviewed draft keeps its decision
     }
+    const expected = body?.version; // the version of the draft AS SHOWN to the person: refused when the current content differs
+    if (typeof expected !== 'string' || !VERSION_RE.test(expected)) return json(res, 400, { error: { code: 'VERSION_REQUIRED', message: 'La version du brouillon affiché est requise.' } });
     const at = now().toISOString();
     let reviewed;
-    try { reviewed = reviewDraft(drafts[idx], { status, userId: access.userId, at, canDecide: () => GROWTH_WRITERS.has(access.role) }); }
-    catch (e) { if (!(e instanceof ProposalError)) throw e; return json(res, 409, { error: { code: e.code } }); }
+    try { reviewed = reviewDraft(cur, { status, userId: access.userId, at, canDecide: () => GROWTH_WRITERS.has(access.role), expectedVersion: expected }); }
+    catch (e) { if (!(e instanceof ProposalError)) throw e; const x = refusalOf(e, cur); return json(res, x.status, x.body); } // refused: nothing is written
     const value = { v: 1, drafts: drafts.map((d, i) => (i === idx ? reviewed : d)) };
     const r = await store.put(access.merchantId, key, value, row.version, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
@@ -104,9 +114,11 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
     const idx = drafts.findIndex((d) => draftId(d) === id);
     if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
+    const expected = body?.version;
+    if (typeof expected !== 'string' || !VERSION_RE.test(expected)) return json(res, 400, { error: { code: 'VERSION_REQUIRED', message: 'La version du brouillon affiché est requise.' } });
     let next;
-    try { next = revokeDraft(drafts[idx], { userId: access.userId, at: now().toISOString(), canDecide: () => GROWTH_WRITERS.has(access.role) }); }
-    catch (e) { if (!(e instanceof ProposalError)) throw e; return json(res, 409, { error: { code: e.code } }); }
+    try { next = revokeDraft(effectiveDraft(drafts[idx]), { userId: access.userId, at: now().toISOString(), canDecide: () => GROWTH_WRITERS.has(access.role), expectedVersion: expected }); }
+    catch (e) { if (!(e instanceof ProposalError)) throw e; const x = refusalOf(e, drafts[idx]); return json(res, x.status, x.body); }
     const value = { v: 1, drafts: drafts.map((d, i) => (i === idx ? next : d)) };
     const r = await store.put(access.merchantId, key, value, row.version, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });

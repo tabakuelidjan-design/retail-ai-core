@@ -43,6 +43,9 @@ async function boot(store) {
   const base = `http://127.0.0.1:${s.address().port}`;
   const req = async (path, { token = 'tok-owner', method = 'GET', body = null } = {}) => {
     const headers = { cookie: `sid=${token}`, ...(method !== 'GET' ? { 'x-nordla-csrf': `csrf-${token}`, 'content-type': 'application/json' } : {}) };
+    if (method === 'POST' && /\/agents\/(review|revoke)$/.test(path) && body && body.version === undefined) { // the version AS SHOWN, as the page sends it
+      body = { ...body, version: ((await req('/api/growth/follow-up', { token })).json?.draft_versions ?? {})[body.id] ?? null };
+    }
     const r = await fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     let json = null; try { json = JSON.parse(await r.text()); } catch { /* not json */ } return { status: r.status, json };
   };
@@ -55,8 +58,8 @@ test('B-1 the wiring: the A4 routes call the shared rules, and the review is nev
   const hosted = readFileSync(new URL('../src/growth/server/hosted.js', import.meta.url), 'utf8');
   const dr = readFileSync(new URL('../src/growth/server/draft-review.js', import.meta.url), 'utf8');
   assert.match(dr, /from '\.\.\/\.\.\/shared\/proposals\.js'/);
-  assert.match(hosted, /reviewDraft\(drafts\[idx\]/);
-  assert.match(hosted, /revokeDraft\(drafts\[idx\]/);
+  assert.match(hosted, /reviewDraft\(cur, \{/);
+  assert.match(hosted, /revokeDraft\(effectiveDraft\(drafts\[idx\]\)/);
   assert.match(hosted, /sanitizeAgentDrafts\(value\.drafts/);
 });
 
@@ -67,9 +70,9 @@ test('B-2 the version is the canonical content: same text, same version; a chang
   assert.equal(contentVersion(draft({ id: 'other-id-000' })), v, 'the id is not content');
   assert.notEqual(contentVersion(draft({ draft: 'Autre texte.' })), v);
   assert.notEqual(contentVersion(draft({ limits: [] })), v);
-  const r = reviewDraft(draft(), { status: 'validated', userId: 'u-owner', at: AT, canDecide: () => true });
+  const r = reviewDraft(draft(), { status: 'validated', userId: 'u-owner', at: AT, canDecide: () => true, expectedVersion: v });
   assert.equal(r.reviewedVersion, v, 'the decision names the content version it applies to');
-  assert.throws(() => reviewDraft(draft(), { status: 'validated', userId: 'u-viewer', at: AT, canDecide: () => false }), { code: 'DECISION_FORBIDDEN' });
+  assert.throws(() => reviewDraft(draft(), { status: 'validated', userId: 'u-viewer', at: AT, canDecide: () => false, expectedVersion: v }), { code: 'DECISION_FORBIDDEN' });
 });
 
 test('B-3 a change of the text after an approval puts the draft back to pending (even when the client still says validated)', async () => {
