@@ -98,3 +98,17 @@ test('a suspended member, a suspended module and a member of another merchant ar
     assert.equal((await w.login(P.foreign)).body?.error, 'LOGIN_FAILED', 'a member of another merchant cannot enter this merchant');
   } finally { await w.close(); }
 });
+
+test('the Stock / Achats screen links back to the Nordla home in hosted mode; the home answers the same session', async () => {
+  const w = await world();
+  try {
+    const v = await w.login(P.viewer);
+    const page = await w.call('GET', '/procurement/');
+    assert.equal(page.status, 200); assert.match(String(page.headers['content-type']), /text\/html/);
+    const html = await new Promise((resolve, reject) => { const r = http.request({ host: '127.0.0.1', port: w.srv.port, path: '/procurement/', headers: { host: HOST } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve(t)); }); r.on('error', reject); r.end(); });
+    assert.match(html, /id="nordla-home"/, 'the home link exists on the Stock / Achats page');
+    const home = await w.call('GET', '/', { cookie: v.cookie });
+    assert.equal(home.status, 200, 'the link target (/) opens with the existing session');
+    assert.match(String(home.headers['content-type']), /text\/html/);
+  } finally { await w.close(); }
+});

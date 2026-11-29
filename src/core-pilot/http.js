@@ -76,13 +76,16 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
     const b = branding ? await branding.status() : { status: 'NOT_CONNECTED' };
     const c = creativeCapability(env);
     const active = await activeModules(); // what this merchant may use: a module without an ACTIVE entitlement is shown as not activated
+    // Sourcing and Stock / Achats share ONE entitlement ('sourcing') and the same door check as the server gate (decideModuleOpen). Hosted (a reader is configured):
+    // no ACTIVE entitlement, or a failed read, shows NON ACTIVÉ. Local PC (no reader, offline by design): unchanged.
+    const sourcingOpen = typeof entitlements === 'function' ? decideModuleOpen({ key: 'sourcing', role: null, activeCodes: active }).ok : true;
     const row =(key, label, state, detail, offline = false) => ({ key, label, state, detail, offline });
     return { modules: [
       row('core', 'Nordla Core', runtime ? 'DISPONIBLE' : 'NON CONFIGURÉ', runtime ? 'Sujets d’achat, décisions humaines, suivi, journal.' : String(configError ?? '')),
       { dashboard: Boolean(finance && financeSso && openable('finance', active)), ...row('finance', 'Finance', !active.has('finance') ? 'NON ACTIVÉ' : !openable('finance', active) ? 'ACCÈS RÉSERVÉ' : finance ? 'LECTURE SEULE' : 'NON RACCORDÉ', !active.has('finance') ? 'Module non activé pour ce commerce.' : finance ?`Factures à payer, échéances, trésorerie, achats — ${finance.source}. Aucun paiement.` : NOT_CONNECTED.FINANCE) },
       { dashboard: Boolean(analytics && analyticsSso && openable('analytics', active)), ...row('analytics', 'Analyses', !active.has('analytics') ? 'NON ACTIVÉ' : !openable('analytics', active) ? 'ACCÈS RÉSERVÉ' : analytics ? 'LECTURE SEULE' : 'NON RACCORDÉ', !active.has('analytics') ? 'Module non activé pour ce commerce.' : analytics ? `Évolution des ventes, produits et canaux — ${analytics.source}.` : NOT_CONNECTED.ANALYTICS), ...(active.has('analytics') && httpsOrigin(env?.ANALYTICS_PUBLIC_URL) ?{ analytics_url: httpsOrigin(env.ANALYTICS_PUBLIC_URL) } : {}) },
-      row('procurement', 'Stock / Achats', procurement ? 'DISPONIBLE' : 'NON RACCORDÉ', procurement ? 'Commandes d’achat, réceptions, stock : consultation par Parle à Nordla ; commander, approuver et réceptionner passent par l’écran Achats (approbation nommée).' : NOT_CONNECTED.STOCK_SALES),
-      row('sourcing', 'Sourcing', 'DISPONIBLE', 'Dossiers, photos, analyses d’achat ; fonctionne hors ligne.', true),
+      row('procurement', 'Stock / Achats', !procurement ? 'NON RACCORDÉ' : sourcingOpen ? 'DISPONIBLE' : 'NON ACTIVÉ', !procurement ? NOT_CONNECTED.STOCK_SALES : sourcingOpen ? 'Commandes d’achat, réceptions, stock : consultation par Parle à Nordla ; commander, approuver et réceptionner passent par l’écran Achats (approbation nommée).' : 'Module non activé pour ce commerce.'),
+      row('sourcing', 'Sourcing', sourcingOpen ? 'DISPONIBLE' : 'NON ACTIVÉ', sourcingOpen ? 'Dossiers, photos, analyses d’achat ; fonctionne hors ligne.' : 'Module non activé pour ce commerce.', true),
       row('branding', 'Branding', b.status === 'APPROVED' ? 'DISPONIBLE' : b.status === 'PROPOSED_NOT_APPROVED' ? 'À APPROUVER' : 'NON RACCORDÉ', b.status === 'APPROVED' ? 'Règles de marque approuvées : vérification officielle.' : b.status === 'PROPOSED_NOT_APPROVED' ? 'Proposition de règles de marque en attente de votre approbation : vérification indicative seulement.' : 'Aucune règle de marque.'),
       row('marketing', 'Marketing', 'EN PRÉPARATION', `Accès fermé : aucune proposition ni décision ne peut être enregistrée. Bloqué par : ${[
         'aucun droit Marketing défini dans le catalogue (le module reste en préparation)',
