@@ -24,3 +24,12 @@ Not yet run: the Finance PostgreSQL 17 bench (`test/pg`, needs Docker) with thes
 
 Rollback: the tables are new (drop them if empty); the policies are named `nordla_*` (drop them); the search_path is a function setting
 (`alter function ... reset search_path`).
+
+## Deferred from the production list (N0 consolidation, 2026-11-29)
+
+`prep/production-migrations` (b98771d4) removed these two files from `supabase/migrations/` to build the ordered production list. The consolidation keeps them here, unchanged, so nothing is lost; they are NOT part of any `db push` and wait for an explicit decision.
+
+| File | Status |
+|---|---|
+| `20260929170000_merchants_deprecate_legacy_identity.sql` | deferred (not applied on staging, 2026-11-16 note) |
+| `20261009100000_channel_execution_jobs.sql` | deferred (not applied on staging, 2026-11-16 note) |
