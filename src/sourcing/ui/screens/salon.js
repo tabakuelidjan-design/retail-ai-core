@@ -18,6 +18,7 @@ import { MIN_CANDIDATES, MAX_CANDIDATES } from '/core/comparison.js';
 import { getBlob, putBlob } from '../storage.js';
 import * as V from './salon-views.js';
 import * as N from './nx.js';
+import { createSupplierAudioUi } from './supplier-audio.js';
 import { fr } from './salon-fr.js';
 
 const VIEW_KEY = 'nordla.sourcing.salon.view'; const PROFILE_KEY = 'nordla.sourcing.merchantProfile'; const WS_BLOB = 'field-workspace'; const WS_DIRTY = 'nordla.sourcing.wsDirty'; const DRAFT_KEY = 'nordla.sourcing.nxdraft';
@@ -28,7 +29,7 @@ const CATEGORY_FR = { household_general: 'Article ménager (non électrique)', k
 import { nordlaHomeHtml, nordlaBackBar } from './nordla-home.js';
 // Demonstration values on the Core home only when the page was opened with ?demo=1 (read once, at load).
 const DEMO_FROM_URL = typeof location !== 'undefined' && /[?&]demo=1/.test(location.search);
-const MAIN_NAV = { nordla: 'home', thread: 'suppliers', home: 'home', new: 'home', suppliers: 'suppliers', case: 'suppliers', review: 'suppliers', capture: 'suppliers', compare: 'suppliers', ask: 'suppliers', negotiate: 'suppliers', changed: 'suppliers', note: 'note', visits: 'visits', more: 'more', sync: 'more', live: 'suppliers', expert: 'suppliers' };
+const MAIN_NAV = { audio: 'suppliers', nordla: 'home', thread: 'suppliers', home: 'home', new: 'home', suppliers: 'suppliers', case: 'suppliers', review: 'suppliers', capture: 'suppliers', compare: 'suppliers', ask: 'suppliers', negotiate: 'suppliers', changed: 'suppliers', note: 'note', visits: 'visits', more: 'more', sync: 'more', live: 'suppliers', expert: 'suppliers' };
 const NAV_ITEMS = [['home', 'Accueil', 'home'], ['suppliers', 'Fournisseurs', 'suppliers'], ['note', 'Noter', 'note'], ['visits', 'Visites', 'visits'], ['more', 'Plus', 'more']];
 const CONFLICT_FR = { OLD: (l) => l.replace(/^Keep the earlier value/, 'Garder la valeur précédente'), NEW: (l) => l.replace(/^Use the new value/, 'Utiliser la nouvelle valeur') };
 const HELP_FR = { MODEL_MISMATCH: 'Vérifiez le modèle exact sur le produit ou sur le papier. Les modèles sont comparés caractère par caractère.', OTHER: 'L\'une des deux valeurs peut concerner un autre cas (par exemple avec votre logo). Demandez au fournisseur si vous hésitez.' };
@@ -77,6 +78,7 @@ export function createSalon(ctx) {
     try { ws = eng().record(ws, S.cases[id]).ws; saveWs(ws); } catch (e) { console.error(e); }
   };
   const go = (next) => { editing = null; view = { ...view, ...next }; if (view.caseId && S.cases[view.caseId] && S.currentId !== view.caseId) { S.currentId = view.caseId; ctx.persist(); } save(); flash = ''; remember(); ctx.render(); window.scrollTo(0, 0); };
+  const audioUi = createSupplierAudioUi({ S, ls, render: () => ctx.render(), go, commit, caseOf, authHeaders: () => ctx.authHeaders(), syncCase: () => ctx.syncNow() });
   const remember = () => { ws = eng().setView(ws, { lastCaseId: view.caseId ?? null, lastComparisonId: view.cmpId ?? null, lastScreen: view.name }); saveWs(ws); };
 
   // ---- what a case says about its own follow-ups (cached by case + revision: cheap on every render) ------------------------------------------------------------------------------------------------
@@ -188,6 +190,7 @@ export function createSalon(ctx) {
       if (name === 'sync') return N.syncHtml({ versions: ctx.conflictVersions(), confirmingServer, flash: takeFlash() });
       if (name === 'note') return noteScreen(cases);
       if (name === 'thread') { const c = caseOf(view.caseId); if (!c) return go({ name: 'suppliers' }); const sc = sync(); return N.threadHtml({ info: infoOf(c), items: c.conversations.flatMap((x) => x.items.map((it) => ({ it, convId: x.id }))).sort((a, b) => String(b.it.at).localeCompare(String(a.it.at))).map(({ it, convId }) => ({ ...itemViewOf(c, convId, it), panel: lastNote && lastNote.caseId === c.id && lastNote.itemId === it.id ? panelFor(c, it.id, 'Ce que Nordla a compris de cette phrase') : '' })), flash: takeFlash(), sync: sc, conflicts: Object.keys(S.conflicts ?? {}).length }); }
+      if (name === 'audio') { const ac = view.caseId && caseOf(view.caseId) ? view.caseId : null; return ac ? audioUi.html(ac) : homeFallback(); }
       if (name === 'live' || name === 'expert') return embeddedScreen(name);
       if (name === 'capture') { const info = view.caseId && caseOf(view.caseId) ? infoOf(caseOf(view.caseId)) : null; return V.captureHtml({ caseInfo: info, mode: capMode, flash, online: S.online }); }
       if (name === 'review') { const c = caseOf(view.caseId); const oid = view.offerId ?? c?.offers?.at(-1)?.id; if (!c || !oid) return homeFallback(); const d = offerDraft(c, oid); const groupable = classifyCandidates(c).group.filter((x) => x.offerId === oid).map((x) => x.id);
@@ -255,6 +258,8 @@ export function createSalon(ctx) {
   const lastCaseId = () => view.caseId && caseOf(view.caseId) ? view.caseId : (ws.views.lastCaseId && caseOf(ws.views.lastCaseId) ? ws.views.lastCaseId : allCases()[0]?.id ?? null);
   async function click(ev, t) {
     const act = t.dataset.act; const key = t.dataset.key; const val = t.dataset.val !== undefined ? JSON.parse(t.dataset.val) : undefined; const cid = t.dataset.case ?? key;
+    if (act === 'sa-open') return go({ name: 'audio', caseId: key }); // supplier audio: the whole screen lives in supplier-audio.js
+    if (act?.startsWith('sa-') && await audioUi.handle(act, key, t, val)) return undefined;
     try {
       switch (act) {
         case 'sl-nordla': { const o = document.getElementById('overlay'); if (o) { o.hidden = true; o.className = ''; } if (typeof history !== 'undefined' && location.pathname !== '/') history.pushState(null, '', '/'); return go({ name: 'nordla' }); } // Tableau de bord: leaves any open page (Parle à Nordla, menu copy, module frame) and goes back to the Core home at the root address (N0: both lines)

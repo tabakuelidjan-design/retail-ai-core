@@ -1,0 +1,329 @@
+{
+ "SIMULATED": "hand-written test transcript, not the output of any ASR engine",
+ "tokens": [
+  {
+   "text": "Hello, ",
+   "startSec": 2,
+   "endSec": 2.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 2.7,
+   "endSec": 3.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "model ",
+   "startSec": 3.05,
+   "endSec": 3.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 3.75,
+   "endSec": 4.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "RB-980HB.",
+   "startSec": 4.1,
+   "endSec": 5.15,
+   "confidence": 0.55
+  },
+  {
+   "text": "MOQ ",
+   "startSec": 6,
+   "endSec": 6.35,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 6.35,
+   "endSec": 6.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "five ",
+   "startSec": 6.7,
+   "endSec": 7.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "hundred ",
+   "startSec": 7.4,
+   "endSec": 8.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "pieces, ",
+   "startSec": 8.45,
+   "endSec": 9.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "unit ",
+   "startSec": 9.5,
+   "endSec": 10.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "price ",
+   "startSec": 10.2,
+   "endSec": 10.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "three ",
+   "startSec": 10.9,
+   "endSec": 11.6,
+   "confidence": 0.93
+  },
+  {
+   "text": "point ",
+   "startSec": 11.6,
+   "endSec": 12.3,
+   "confidence": 0.93
+  },
+  {
+   "text": "two ",
+   "startSec": 12.3,
+   "endSec": 12.65,
+   "confidence": 0.93
+  },
+  {
+   "text": "dollars ",
+   "startSec": 12.65,
+   "endSec": 13.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "FOB ",
+   "startSec": 13.7,
+   "endSec": 14.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "Shenzhen.",
+   "startSec": 14.05,
+   "endSec": 15.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "起订量",
+   "startSec": 12,
+   "endSec": 12.35,
+   "confidence": 0.93
+  },
+  {
+   "text": "500",
+   "startSec": 12.35,
+   "endSec": 12.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "个",
+   "startSec": 12.7,
+   "endSec": 13.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "，",
+   "startSec": 13.05,
+   "endSec": 13.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "交期",
+   "startSec": 13.4,
+   "endSec": 13.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "20",
+   "startSec": 13.75,
+   "endSec": 14.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "天",
+   "startSec": 14.1,
+   "endSec": 14.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "，",
+   "startSec": 14.45,
+   "endSec": 14.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "定金",
+   "startSec": 14.8,
+   "endSec": 15.15,
+   "confidence": 0.93
+  },
+  {
+   "text": "30%，",
+   "startSec": 15.15,
+   "endSec": 15.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "尾款发货前付清",
+   "startSec": 15.85,
+   "endSec": 16.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "。",
+   "startSec": 16.9,
+   "endSec": 17.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "如果一千个",
+   "startSec": 19,
+   "endSec": 19.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "，",
+   "startSec": 19.7,
+   "endSec": 20.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "单价三块五",
+   "startSec": 20.05,
+   "endSec": 20.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "。",
+   "startSec": 20.75,
+   "endSec": 21.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "Twenty ",
+   "startSec": 25,
+   "endSec": 25.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "four ",
+   "startSec": 25.7,
+   "endSec": 26.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "pieces ",
+   "startSec": 26.4,
+   "endSec": 27.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "per ",
+   "startSec": 27.1,
+   "endSec": 27.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "carton, ",
+   "startSec": 27.45,
+   "endSec": 28.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "CE ",
+   "startSec": 28.5,
+   "endSec": 28.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "and ",
+   "startSec": 28.85,
+   "endSec": 29.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "RoHS ",
+   "startSec": 29.2,
+   "endSec": 29.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "no ",
+   "startSec": 29.9,
+   "endSec": 30.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "problem.",
+   "startSec": 30.25,
+   "endSec": 31.3,
+   "confidence": 0.93
+  },
+  {
+   "text": "Actually ",
+   "startSec": 31,
+   "endSec": 32.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 32.05,
+   "endSec": 32.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "price ",
+   "startSec": 32.4,
+   "endSec": 33.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 33.1,
+   "endSec": 33.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "3.5 ",
+   "startSec": 33.45,
+   "endSec": 33.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "dollars ",
+   "startSec": 33.8,
+   "endSec": 34.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "for ",
+   "startSec": 34.85,
+   "endSec": 35.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 35.2,
+   "endSec": 35.55,
+   "confidence": 0.93
+  },
+  {
+   "text": "one ",
+   "startSec": 35.55,
+   "endSec": 35.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "thousand.",
+   "startSec": 35.9,
+   "endSec": 36.95,
+   "confidence": 0.93
+  }
+ ]
+}

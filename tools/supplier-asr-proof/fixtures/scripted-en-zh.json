@@ -1,0 +1,533 @@
+{
+ "SIMULATED": "hand-scripted EN+ZH conversation, not the output of any ASR engine",
+ "tokens": [
+  {
+   "text": "Hello, ",
+   "startSec": 1,
+   "endSec": 1.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "this ",
+   "startSec": 1.7,
+   "endSec": 2.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "one ",
+   "startSec": 2.4,
+   "endSec": 2.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 2.75,
+   "endSec": 3.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "model ",
+   "startSec": 3.1,
+   "endSec": 3.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "RB-980HB.",
+   "startSec": 3.8,
+   "endSec": 4.85,
+   "confidence": 0.55
+  },
+  {
+   "text": "价格是",
+   "startSec": 6,
+   "endSec": 6.35,
+   "confidence": 0.93
+  },
+  {
+   "text": " 3.2 ",
+   "startSec": 6.35,
+   "endSec": 6.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "美元，",
+   "startSec": 6.7,
+   "endSec": 7.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "FOB ",
+   "startSec": 7.05,
+   "endSec": 7.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "深圳。",
+   "startSec": 7.4,
+   "endSec": 7.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "MOQ ",
+   "startSec": 11,
+   "endSec": 11.35,
+   "confidence": 0.93
+  },
+  {
+   "text": "500 ",
+   "startSec": 11.35,
+   "endSec": 11.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "pieces, ",
+   "startSec": 11.7,
+   "endSec": 12.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "and ",
+   "startSec": 12.75,
+   "endSec": 13.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "for ",
+   "startSec": 13.1,
+   "endSec": 13.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "1000 ",
+   "startSec": 13.45,
+   "endSec": 14.15,
+   "confidence": 0.93
+  },
+  {
+   "text": "pieces ",
+   "startSec": 14.15,
+   "endSec": 14.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 14.85,
+   "endSec": 15.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "price ",
+   "startSec": 15.2,
+   "endSec": 15.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 15.9,
+   "endSec": 16.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "2.9 ",
+   "startSec": 16.25,
+   "endSec": 16.6,
+   "confidence": 0.93
+  },
+  {
+   "text": "dollars.",
+   "startSec": 16.6,
+   "endSec": 17.65,
+   "confidence": 0.93
+  },
+  {
+   "text": "如果人民币的话，每个",
+   "startSec": 18,
+   "endSec": 19.4,
+   "confidence": 0.93
+  },
+  {
+   "text": " 23 ",
+   "startSec": 19.4,
+   "endSec": 19.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "元，含税。",
+   "startSec": 19.75,
+   "endSec": 20.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "起订量",
+   "startSec": 24,
+   "endSec": 24.35,
+   "confidence": 0.93
+  },
+  {
+   "text": " 500 ",
+   "startSec": 24.35,
+   "endSec": 24.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "个，交期",
+   "startSec": 24.7,
+   "endSec": 25.4,
+   "confidence": 0.93
+  },
+  {
+   "text": " 20 ",
+   "startSec": 25.4,
+   "endSec": 25.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "天，定金",
+   "startSec": 25.75,
+   "endSec": 26.45,
+   "confidence": 0.93
+  },
+  {
+   "text": " 30%",
+   "startSec": 26.45,
+   "endSec": 26.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "，尾款发货前付清。",
+   "startSec": 26.8,
+   "endSec": 27.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "Lead ",
+   "startSec": 32,
+   "endSec": 32.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "time ",
+   "startSec": 32.7,
+   "endSec": 33.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 33.4,
+   "endSec": 33.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "about ",
+   "startSec": 33.75,
+   "endSec": 34.45,
+   "confidence": 0.93
+  },
+  {
+   "text": "25 ",
+   "startSec": 34.45,
+   "endSec": 34.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "days ",
+   "startSec": 34.8,
+   "endSec": 35.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "after ",
+   "startSec": 35.5,
+   "endSec": 36.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "deposit, ",
+   "startSec": 36.2,
+   "endSec": 37.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "EXW ",
+   "startSec": 37.25,
+   "endSec": 37.6,
+   "confidence": 0.93
+  },
+  {
+   "text": "Yiwu ",
+   "startSec": 37.6,
+   "endSec": 38.3,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 38.3,
+   "endSec": 38.65,
+   "confidence": 0.93
+  },
+  {
+   "text": "also ",
+   "startSec": 38.65,
+   "endSec": 39.35,
+   "confidence": 0.93
+  },
+  {
+   "text": "possible.",
+   "startSec": 39.35,
+   "endSec": 40.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "参考型号是",
+   "startSec": 40,
+   "endSec": 40.7,
+   "confidence": 0.93
+  },
+  {
+   "text": " ZF-024",
+   "startSec": 40.7,
+   "endSec": 41.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "，嗯，",
+   "startSec": 41.4,
+   "endSec": 41.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "ZF-041 ",
+   "startSec": 41.75,
+   "endSec": 42.45,
+   "confidence": 0.55
+  },
+  {
+   "text": "也有。",
+   "startSec": 42.45,
+   "endSec": 42.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "Each ",
+   "startSec": 47,
+   "endSec": 47.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "carton ",
+   "startSec": 47.7,
+   "endSec": 48.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 48.4,
+   "endSec": 48.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "24 ",
+   "startSec": 48.75,
+   "endSec": 49.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "pieces, ",
+   "startSec": 49.1,
+   "endSec": 50.15,
+   "confidence": 0.93
+  },
+  {
+   "text": "CE ",
+   "startSec": 50.15,
+   "endSec": 50.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "and ",
+   "startSec": 50.5,
+   "endSec": 50.85,
+   "confidence": 0.93
+  },
+  {
+   "text": "RoHS ",
+   "startSec": 50.85,
+   "endSec": 51.55,
+   "confidence": 0.93
+  },
+  {
+   "text": "no ",
+   "startSec": 51.55,
+   "endSec": 51.9,
+   "confidence": 0.93
+  },
+  {
+   "text": "problem.",
+   "startSec": 51.9,
+   "endSec": 52.95,
+   "confidence": 0.93
+  },
+  {
+   "text": "样品三十块钱，一周可以到。",
+   "startSec": 54,
+   "endSec": 55.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "交期二十五天，起订量一千个。",
+   "startSec": 60,
+   "endSec": 61.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "Payment ",
+   "startSec": 66,
+   "endSec": 67.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 67.05,
+   "endSec": 67.4,
+   "confidence": 0.93
+  },
+  {
+   "text": "30% ",
+   "startSec": 67.4,
+   "endSec": 67.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "deposit ",
+   "startSec": 67.75,
+   "endSec": 68.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "and ",
+   "startSec": 68.8,
+   "endSec": 69.15,
+   "confidence": 0.93
+  },
+  {
+   "text": "70% ",
+   "startSec": 69.15,
+   "endSec": 69.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "against ",
+   "startSec": 69.5,
+   "endSec": 70.55,
+   "confidence": 0.93
+  },
+  {
+   "text": "copy ",
+   "startSec": 70.55,
+   "endSec": 71.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "of ",
+   "startSec": 71.25,
+   "endSec": 71.6,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 71.6,
+   "endSec": 71.95,
+   "confidence": 0.93
+  },
+  {
+   "text": "bill ",
+   "startSec": 71.95,
+   "endSec": 72.65,
+   "confidence": 0.93
+  },
+  {
+   "text": "of ",
+   "startSec": 72.65,
+   "endSec": 73,
+   "confidence": 0.93
+  },
+  {
+   "text": "lading.",
+   "startSec": 73,
+   "endSec": 74.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "Sorry, ",
+   "startSec": 74,
+   "endSec": 74.7,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 74.7,
+   "endSec": 75.05,
+   "confidence": 0.93
+  },
+  {
+   "text": "price ",
+   "startSec": 75.05,
+   "endSec": 75.75,
+   "confidence": 0.93
+  },
+  {
+   "text": "is ",
+   "startSec": 75.75,
+   "endSec": 76.1,
+   "confidence": 0.93
+  },
+  {
+   "text": "three ",
+   "startSec": 76.1,
+   "endSec": 76.8,
+   "confidence": 0.93
+  },
+  {
+   "text": "point ",
+   "startSec": 76.8,
+   "endSec": 77.5,
+   "confidence": 0.93
+  },
+  {
+   "text": "five ",
+   "startSec": 77.5,
+   "endSec": 78.2,
+   "confidence": 0.93
+  },
+  {
+   "text": "dollars ",
+   "startSec": 78.2,
+   "endSec": 79.25,
+   "confidence": 0.93
+  },
+  {
+   "text": "for ",
+   "startSec": 79.25,
+   "endSec": 79.6,
+   "confidence": 0.93
+  },
+  {
+   "text": "the ",
+   "startSec": 79.6,
+   "endSec": 79.95,
+   "confidence": 0.93
+  },
+  {
+   "text": "black ",
+   "startSec": 79.95,
+   "endSec": 80.65,
+   "confidence": 0.93
+  },
+  {
+   "text": "one.",
+   "startSec": 80.65,
+   "endSec": 81.35,
+   "confidence": 0.93
+  }
+ ]
+}

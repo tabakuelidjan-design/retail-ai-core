@@ -44,6 +44,7 @@
     "sourcing:bench:fieldv1": "node --test test/sourcing-field-v1-perf.test.js",
     "sourcing:mutation:fieldv1": "node tools/field-v1-mutation.mjs",
     "asr:e2e": "node test/e2e/asr-canon.e2e.js",
+    "supplier-audio:e2e": "node test/e2e/supplier-audio.e2e.js",
     "sync:backfill": "node --env-file=.env src/sync/index.js orders --full-history",
     "analytics-premium": "node --env-file=.env src/analytics-premium/server/serve.js",
     "marketing-creative:smoke": "node src/marketing-creative/alibaba/smoke-cli.js",

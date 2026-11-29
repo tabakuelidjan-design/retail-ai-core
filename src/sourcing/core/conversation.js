@@ -66,7 +66,9 @@ function reextract(s, conv, item, at) {
   let d = item.derived.find((x) => x.kind === 'TRANSCRIPTION');
   if (!d) { d = { id: `${item.id}-d1`, kind: 'TRANSCRIPTION', lang, text: '', provider: segs[0]?.provider ?? null, ...(segs[0]?.version ? { version: String(segs[0].version) } : {}), review: 'MACHINE', at }; item.derived.push(d); }
   d.text = joined; d.lang = lang; d.segmentIds = segs.map((x) => x.id); d.provider = segs[0]?.provider ?? d.provider; if (segs[0]?.version) d.version = String(segs[0].version);
-  const english = lang === 'en'; const per = english ? segs.map((x) => normalizeSpoken(x.text)) : segs.map((x) => String(x.text).trim()); const exText = english ? normalizeSpoken(joined) : joined;
+  // a turn labelled with ONE language (the last segment's) may hold English and Mandarin segments: spoken English numbers are read as digits per SEGMENT language, not by the turn label (an English
+  // "five hundred pieces" followed by a Mandarin sentence used to be left unread)
+  const english = lang === 'en'; const per = english ? segs.map((x) => normalizeSpoken(x.text)) : segs.map((x) => (detectLang(x.text) === 'en' ? normalizeSpoken(x.text) : String(x.text).trim())); const exText = english ? normalizeSpoken(joined) : per.join(' ');
   if (exText !== joined) d.normalized = exText; else delete d.normalized;
   const exact = per.join(' ') === exText; const offsets = []; if (exact) { let pos = 0; for (const p of per) { offsets.push([pos, pos + p.length]); pos += p.length + 1; } }
   const r = extractFacts({ text: exText, lang }); const last = segs.at(-1);

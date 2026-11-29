@@ -201,7 +201,7 @@ const embeddedHtml = createEmbedded({ S, ls, cur, run, status, render: () => ren
 
 // SALON (Field V1): the whole field loop on the phone. Created on first use, after the local storage has been read.
 let salonInstance = null;
-const salon = () => (salonInstance ??= createSalon({ S, ls, loadHomeModules: () => nxPanel.loadHomeModules(), growthHomeCard: () => nxPanel.growthHomeCard(), render: () => render(), persist, markDirty, queueSync, externals, setMode: (m) => setMode(m), openMenu: () => openMenu(), embedded: embeddedHtml, expertSections: () => TABS, syncInfo, conflictVersions, keepBoth, takeServer, syncNow, exportCase, voice: () => voice, capabilities: () => showCapabilities() }));
+const salon = () => (salonInstance ??= createSalon({ S, ls, authHeaders: () => (S.authMode === 'session' ? { 'x-nordla-csrf': csrfToken() } : { 'x-sourcing-token': S.token }), loadHomeModules: () => nxPanel.loadHomeModules(), growthHomeCard: () => nxPanel.growthHomeCard(), render: () => render(), persist, markDirty, queueSync, externals, setMode: (m) => setMode(m), openMenu: () => openMenu(), embedded: embeddedHtml, expertSections: () => TABS, syncInfo, conflictVersions, keepBoth, takeServer, syncNow, exportCase, voice: () => voice, capabilities: () => showCapabilities() }));
 
 const backup = createBackup({ S, ls, api, getBlob, photoKeysFor, dirty, isSyncing: () => syncing, persist, paintHeader, refresh: () => openMenu() }); const corePanel = createCorePanel({ S, api, refresh: () => (S.parlePage ? openParle() : openMenu()) }); const nxPanel = createModulesPanel({ S, api, refresh: () => openMenu(), repaintHome: () => render() }); const { syncInfo, conflictVersions, keepBoth, takeServer, syncNow, exportCase } = createSyncHelpers({ S, dirty, status, persist, markDirty, queueSync, ping, sync, getBlob, putBlob, buildExport, exportSummary });
 
@@ -344,7 +344,7 @@ function showUserQuestion(id) {
 }
 async function onClick(ev) {
   const t = ev.target.closest('[data-act]'); if (!t) return; const act = t.dataset.act; const key = t.dataset.key; const val = t.dataset.val !== undefined ? JSON.parse(t.dataset.val) : undefined;
-  if (act.startsWith('sl-')) { if (act === 'sl-menu') return openMenu(); return salon().click(ev, t); }
+  if (act.startsWith('sl-') || act.startsWith('sa-')) { if (act === 'sl-menu') return openMenu(); return salon().click(ev, t); }
   if (act === 'mode-salon') return setMode('salon');
   if (!LEGACY_UI && act === 'review-expert') { S.fstep = 'capture'; return salon().openEmbedded('field'); }
   if (!LEGACY_UI && act === 'attach-doc') { S.attach = false; S.flash = ''; return salon().openEmbedded('docs'); }

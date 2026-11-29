@@ -1,0 +1,362 @@
+{
+ "source": {
+  "engine": "whisper.cpp b5454 (CPU)",
+  "model": "ggml-base-q5_1",
+  "input": "SYNTHETIC audio (software voices, no person recorded)",
+  "language": "en"
+ },
+ "segmentCount": 8,
+ "languagesDetected": [
+  "en"
+ ],
+ "facts": [
+  {
+   "section": "Modèle / référence",
+   "key": "identifier.model",
+   "context": "product",
+   "value": "RB980HB",
+   "said": "RB980HB",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED",
+    "IDENTIFIER_VERIFY_ON_LABEL"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 0,
+    "endSec": 5.24,
+    "segments": [
+     {
+      "text": "Hello, the model is RB980HB.",
+      "startSec": 0,
+      "endSec": 5.24
+     }
+    ]
+   }
+  },
+  {
+   "section": "MOQ",
+   "key": "quote.moq",
+   "context": "product",
+   "value": "500",
+   "said": "minimum order is 500 pieces",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 5.24,
+    "endSec": 13.92,
+    "segments": [
+     {
+      "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+      "startSec": 5.24,
+      "endSec": 13.92
+     }
+    ]
+   }
+  },
+  {
+   "section": "Devise",
+   "key": "quote.currency",
+   "context": "product",
+   "value": "USD",
+   "said": "$3.2",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "CURRENCY_FROM_SYMBOL",
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 5.24,
+    "endSec": 13.92,
+    "segments": [
+     {
+      "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+      "startSec": 5.24,
+      "endSec": 13.92
+     }
+    ]
+   }
+  },
+  {
+   "section": "Prix",
+   "key": "quote.unitPrice",
+   "context": "product",
+   "value": "3.2",
+   "said": "$3.2",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 5.24,
+    "endSec": 13.92,
+    "segments": [
+     {
+      "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+      "startSec": 5.24,
+      "endSec": 13.92
+     }
+    ]
+   }
+  },
+  {
+   "section": "Incoterm / port",
+   "key": "quote.incoterm",
+   "context": "product",
+   "value": "FOB",
+   "said": "FOB",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 5.24,
+    "endSec": 13.92,
+    "segments": [
+     {
+      "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+      "startSec": 5.24,
+      "endSec": 13.92
+     }
+    ]
+   }
+  },
+  {
+   "section": "Incoterm / port",
+   "key": "quote.port",
+   "context": "product",
+   "value": "Shenzhen",
+   "said": "Shenzhen",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 5.24,
+    "endSec": 13.92,
+    "segments": [
+     {
+      "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+      "startSec": 5.24,
+      "endSec": 13.92
+     }
+    ]
+   }
+  },
+  {
+   "section": "Prix",
+   "key": "quote.unitPrice",
+   "context": "product",
+   "value": "2.9",
+   "said": "$2.9",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 13.92,
+    "endSec": 19.32,
+    "segments": [
+     {
+      "text": "For 1000 pieces the price is $2.9.",
+      "startSec": 13.92,
+      "endSec": 19.32
+     }
+    ]
+   }
+  },
+  {
+   "section": "Délai",
+   "key": "quote.leadTime",
+   "context": "product",
+   "value": {
+    "min": "25",
+    "max": "25",
+    "unit": "days"
+   },
+   "said": "Lead time is 25 days",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 19.32,
+    "endSec": 22.2,
+    "segments": [
+     {
+      "text": "Lead time is 25 days.",
+      "startSec": 19.32,
+      "endSec": 22.2
+     }
+    ]
+   }
+  },
+  {
+   "section": "Paiement",
+   "key": "payment.depositPct",
+   "context": "product",
+   "value": "30",
+   "said": "30% deposit",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 22.2,
+    "endSec": 28.08,
+    "segments": [
+     {
+      "text": "Payment is 30% deposit and 70% before shipment.",
+      "startSec": 22.2,
+      "endSec": 28.08
+     }
+    ]
+   }
+  },
+  {
+   "section": "Paiement",
+   "key": "payment.balancePct",
+   "context": "product",
+   "value": "70",
+   "said": "70% before shipment",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 22.2,
+    "endSec": 28.08,
+    "segments": [
+     {
+      "text": "Payment is 30% deposit and 70% before shipment.",
+      "startSec": 22.2,
+      "endSec": 28.08
+     }
+    ]
+   }
+  },
+  {
+   "section": "Paiement",
+   "key": "payment.balanceDue",
+   "context": "product",
+   "value": "before shipment",
+   "said": "before shipment",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 22.2,
+    "endSec": 28.08,
+    "segments": [
+     {
+      "text": "Payment is 30% deposit and 70% before shipment.",
+      "startSec": 22.2,
+      "endSec": 28.08
+     }
+    ]
+   }
+  },
+  {
+   "section": "Prix",
+   "key": "quote.samplePrice",
+   "context": "sample",
+   "value": "3.5",
+   "said": "$3.5",
+   "status": "A_CONFIRMER",
+   "extractorConfidence": "MEDIUM",
+   "needsCorrection": false,
+   "flags": [
+    "MACHINE_DERIVED"
+   ],
+   "asrMinConfidence": null,
+   "source": {
+    "startSec": 34.2,
+    "endSec": 36.92,
+    "segments": [
+     {
+      "text": "The sample price is $3.5.",
+      "startSec": 34.2,
+      "endSec": 36.92
+     }
+    ]
+   }
+  }
+ ],
+ "uncertainties": [
+  {
+   "type": "NUMBER_NOT_FILED",
+   "startSec": 28.08,
+   "endSec": 31.32,
+   "text": "The other model is ZF024.",
+   "note": "Ce segment contient un nombre qu'aucune rubrique n'a retenu (chiffre en lettres chinoises, formulation non prévue, ou hors sujet). À réécouter."
+  },
+  {
+   "type": "NUMBER_NOT_FILED",
+   "startSec": 31.32,
+   "endSec": 34.2,
+   "text": "Each carton has 24 pieces.",
+   "note": "Ce segment contient un nombre qu'aucune rubrique n'a retenu (chiffre en lettres chinoises, formulation non prévue, ou hors sujet). À réécouter."
+  },
+  {
+   "type": "DIVERGING_VALUES",
+   "key": "quote.unitPrice|product",
+   "values": [
+    "3.2",
+    "2.9"
+   ],
+   "startSec": 5.24,
+   "note": "Le fournisseur a dit des valeurs différentes : aucune n'est retenue automatiquement."
+  }
+ ],
+ "unparsed": [
+  "Hello",
+  "the model is",
+  "The",
+  "and the unit price is",
+  "For 1000 pieces the price is",
+  "Payment is",
+  "and",
+  "The other model is ZF024",
+  "Each carton has 24 pieces",
+  "The sample price is"
+ ],
+ "notices": [
+  "Aucune traduction : le texte chinois est conservé tel que transcrit.",
+  "Aucun fait n'est confirmé : tout est « à confirmer » par le propriétaire."
+ ]
+}

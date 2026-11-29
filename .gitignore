@@ -49,3 +49,6 @@ replay.json
 
 # Python bytecode of the local creative engines
 __pycache__/
+# Soniox trial key file (lives in %USERPROFILE%\.nordla, outside the repo; never commit)
+supplier-asr.env
+**/.nordla/

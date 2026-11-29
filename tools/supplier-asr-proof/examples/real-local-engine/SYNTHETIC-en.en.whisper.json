@@ -1,0 +1,59 @@
+{
+ "engine": "whisper.cpp b5454 (CPU)",
+ "model": "ggml-base-q5_1",
+ "language": "en",
+ "simulated": false,
+ "synthetic_input": true,
+ "segments": [
+  {
+   "text": "Hello, the model is RB980HB.",
+   "startSec": 0,
+   "endSec": 5.24
+  },
+  {
+   "text": "The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen.",
+   "startSec": 5.24,
+   "endSec": 13.92
+  },
+  {
+   "text": "For 1000 pieces the price is $2.9.",
+   "startSec": 13.92,
+   "endSec": 19.32
+  },
+  {
+   "text": "Lead time is 25 days.",
+   "startSec": 19.32,
+   "endSec": 22.2
+  },
+  {
+   "text": "Payment is 30% deposit and 70% before shipment.",
+   "startSec": 22.2,
+   "endSec": 28.08
+  },
+  {
+   "text": "The other model is ZF024.",
+   "startSec": 28.08,
+   "endSec": 31.32
+  },
+  {
+   "text": "Each carton has 24 pieces.",
+   "startSec": 31.32,
+   "endSec": 34.2
+  },
+  {
+   "text": "The sample price is $3.5.",
+   "startSec": 34.2,
+   "endSec": 36.92
+  }
+ ],
+ "rawText": "Hello, the model is RB980HB. The minimum order is 500 pieces, and the unit price is $3.2, FOB Shenzhen. For 1000 pieces the price is $2.9. Lead time is 25 days. Payment is 30% deposit and 70% before shipment. The other model is ZF024. Each carton has 24 pieces. The sample price is $3.5.",
+ "metrics": {
+  "audioSec": 38.9,
+  "wallSec": 11.48,
+  "realTimeFactor": 0.295,
+  "peakRamMB": 251,
+  "cpuSec": 40.36,
+  "threads": 4,
+  "cpuLoadAvgCores": 3.52
+ }
+}
