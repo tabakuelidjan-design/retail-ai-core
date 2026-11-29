@@ -19,7 +19,9 @@ import { ProviderError } from './peppol-provider.js';
 export const RECOMMAND_HOST = 'https://app.recommand.eu';
 export const RECOMMAND_API = `${RECOMMAND_HOST}/api/v1`;
 export const RECOMMAND_INVOICE_DOCTYPE_ID = 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1';
-export const RECOMMAND_CREDIT_NOTE_DOCTYPE_ID = null; // NOT confirmed by Recommand's documentation: credit notes stay refused until it is
+// Credit note doctypeId given by the owner (Peppol BIS Billing 3.0, UBL CreditNote). NOT yet confirmed by Recommand: to be tested in the Playground;
+// if Recommand refuses it, the exact error is recorded for its support.
+export const RECOMMAND_CREDIT_NOTE_DOCTYPE_ID = 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2::CreditNote##urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1';
 export const RECOMMAND_SECRET_NAMES = ['RECOMMAND_API_KEY', 'RECOMMAND_API_SECRET', 'RECOMMAND_COMPANY_ID', 'RECOMMAND_WEBHOOK_SECRET', 'RECOMMAND_ENV'];
 
 /** Names of the server-side variables that are missing. Returns NAMES only, never values. */
@@ -71,7 +73,6 @@ export function createRecommandProvider(cfg = {}) {
       const xml = Buffer.from(payload).toString('utf8');
       const isCredit = /<(?:[A-Za-z0-9]+:)?CreditNote[\s>]/.test(xml.slice(0, 2000));
       const doctypeId = isCredit ? RECOMMAND_CREDIT_NOTE_DOCTYPE_ID : RECOMMAND_INVOICE_DOCTYPE_ID;
-      if (!doctypeId) { outcomes.set(idempotencyKey, { state: 'REFUSED' }); throw new ProviderError('REJECTED', 'CREDIT_NOTE_DOCTYPE_NOT_CONFIRMED'); }
       const body = { recipient: receiver ? `${receiver.scheme}:${receiver.id}` : null, documentType: 'xml', document: xml, doctypeId, pdfGeneration: { enabled: false } };
       let json;
       try { json = await call(`${RECOMMAND_API}/${encodeURIComponent(companyId)}/send`, 'POST', body); }
