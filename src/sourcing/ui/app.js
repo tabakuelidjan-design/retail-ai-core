@@ -166,6 +166,7 @@ function gate() {
 let lastRenderKey = null; let discardDrafts = false;
 function finishBoot() { document.body.classList.remove('ui-booting'); }
 function render() {
+  document.body.classList.remove('nx-signin'); // the header menu button is shown except on the sign-in screen
   ensureCase(); const c = cur();
   // Signed out: on the Nordla home (/) the Core sign-in; the Sourcing entry (/sourcing) keeps its own sign-in, folders and offline choice.
   const onSourcing = location.pathname === '/sourcing';

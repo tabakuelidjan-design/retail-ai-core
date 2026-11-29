@@ -27,15 +27,22 @@ export async function detectAuth(S) {
   return S.authMode;
 }
 
+/** True only when the page runs as the INSTALLED application (home-screen icon). A browser tab is never installed: the offline choice is not offered there. */
+export function isInstalledApp() {
+  const g = globalThis;
+  return g.matchMedia?.('(display-mode: standalone)')?.matches === true || g.navigator?.standalone === true;
+}
+
 export function loginScreen(S) {
-  return `<div class="card"><h2>Connexion</h2><p class="small muted">Connectez-vous avec votre compte Nordla. Vos dossiers et photos déjà sur ce téléphone restent ici, connectés ou non.</p>
+  const installed = isInstalledApp();
+  return `<div class="login-wrap"><div class="card login-card"><h2>Bienvenue chez Nordla</h2>${installed ? '<p class="small muted">Connectez-vous avec votre compte Nordla. Vos dossiers et photos déjà sur ce téléphone restent ici, connectés ou non.</p>' : '<p class="small muted">Connectez-vous avec votre compte Nordla.</p>'}
   ${S.loginError ? `<p class="warn">${esc(S.loginError)}</p>` : ''}
   <label>Adresse e-mail<input id="login-email" type="email" autocomplete="username" inputmode="email"></label>
   <label>Mot de passe<input id="login-password" type="password" autocomplete="current-password"></label>
   ${S.loginMfa ? '<label>Code de votre application d’authentification (ou code de récupération)<input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20" autofocus></label>' : ''}
-  <button class="btn" data-act="login-go" style="margin-top:10px" ${S.loginBusy ? 'disabled' : ''}>${S.loginBusy ? 'Connexion…' : 'Se connecter'}</button>
-  ${S.recoveryOn ? '<p class="small" style="margin:10px 0 0"><a href="/reset-password">Mot de passe oublié ?</a></p>' : ''}
-  <button class="btn sec" data-act="gate-offline" style="margin-top:8px">Travailler sur ce téléphone seulement (hors ligne)</button></div>`;
+  <button class="btn login-submit" data-act="login-go" style="margin-top:10px" ${S.loginBusy ? 'disabled' : ''}>${S.loginBusy ? 'Connexion…' : 'Se connecter'}</button>
+  ${S.recoveryOn ? '<p class="login-forgot"><a class="nx-login-link" href="/reset-password">Mot de passe oublié ?</a></p>' : ''}
+  ${installed ? '<button class="btn sec login-submit" data-act="gate-offline" style="margin-top:8px">Travailler sur ce téléphone seulement (hors ligne)</button>' : ''}</div></div>`;
 }
 
 /** Sign-in on the Nordla home (/): the Core identity, nothing of Sourcing (no folders, no offline choice). Same sign-in request as loginScreen. */

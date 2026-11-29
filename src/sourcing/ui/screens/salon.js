@@ -257,7 +257,7 @@ export function createSalon(ctx) {
     const act = t.dataset.act; const key = t.dataset.key; const val = t.dataset.val !== undefined ? JSON.parse(t.dataset.val) : undefined; const cid = t.dataset.case ?? key;
     try {
       switch (act) {
-        case 'sl-nordla': if (typeof history !== 'undefined' && location.pathname !== '/') history.pushState(null, '', '/'); return go({ name: 'nordla' }); // back to the Core home at the root address
+        case 'sl-nordla': { const o = document.getElementById('overlay'); if (o) { o.hidden = true; o.className = ''; } if (typeof history !== 'undefined' && location.pathname !== '/') history.pushState(null, '', '/'); return go({ name: 'nordla' }); } // Tableau de bord: leaves any open page (Parle à Nordla, menu copy, module frame) and goes back to the Core home at the root address (N0: both lines)
         case 'sl-nav': {
           if (key === 'sourcing') { if (typeof history !== 'undefined' && location.pathname !== '/sourcing') history.pushState(null, '', '/sourcing'); return go({ name: 'home', caseId: null, offerId: null }); } // the Sourcing home from Core, never the last case
           if (key === 'home') return go({ name: 'home', caseId: null, offerId: null });

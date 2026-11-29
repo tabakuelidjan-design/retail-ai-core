@@ -68,7 +68,7 @@ const categoryLabel = (A) => (A.identity.category ? (CATEGORIES[A.identity.categ
 
 function header(fm) {
   const bad = fm.alerts.length > 0;
-  return `<header class="fm-hd"><div class="fm-brand">Nordla<small>China Sourcing</small></div><div class="fm-hd-r">${S.online ? '' : '<span class="fm-off">Hors ligne</span>'}${btn(ICON.dots, 'fm-menu', undefined, 'fm-ic', 'aria-label="Réglages, dossiers, mode expert"')}<button type="button" class="fm-ic fm-bell" data-act="fm-sheet" data-key="alerts" aria-label="Alertes">${ICON.bell}${bad ? '<i></i>' : ''}</button></div></header>`;
+  return `<header class="fm-hd"><div class="fm-brand">Nordla<small>Sourcing</small></div><div class="fm-hd-r">${S.online ? '' : '<span class="fm-off">Hors ligne</span>'}${btn(ICON.dots, 'fm-menu', undefined, 'fm-ic', 'aria-label="Réglages, dossiers, mode expert"')}<button type="button" class="fm-ic fm-bell" data-act="fm-sheet" data-key="alerts" aria-label="Alertes">${ICON.bell}${bad ? '<i></i>' : ''}</button></div></header>`;
 }
 function productCard(c, A, o) {
   const photo = refPhoto(c); const name = c.identity.workingName || A.identity.category && categoryLabel(A) || ''; const started = (c.conversations ?? []).length > 0;

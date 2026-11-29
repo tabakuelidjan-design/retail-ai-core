@@ -25,13 +25,15 @@ const REFUND_COLUMNS = 'id,order_id,amount,refunded_at,shipping_subtotal,shippin
 const REFUND_LINE_COLUMNS = 'id,refund_id,order_line_id,quantity,amount,tax_amount';
 
 import { readCostPolicy, applyCostPolicy } from './cost-policy.js';
+// Pilot orders (synthetic identifiers PILOT-<n>, inserted before the real Shopify sync) are excluded from every indicator. They stay in the database; nothing is deleted.
+const NOT_PILOT = { source_id: 'not.like.*PILOT-*' };
 
 export async function loadDataset(supabase, merchantId, { since }) {
   const eq = { merchant_id: `eq.${merchantId}` };
   const [products, variants, orders, rawCosts, collections, locations] = await Promise.all([
     supabase.selectAll('products', { select: 'id,title,handle,product_type,source_created_at,source_status,image_url,image_alt_text,source_id', ...eq }),
     supabase.selectAll('variants', { select: 'id,product_id,sku,title,source_id', ...eq }),
-    supabase.selectAll('orders', { select: ORDER_COLUMNS, ...eq, ordered_at: `gte.${since.toISOString()}` }),
+    supabase.selectAll('orders', { select: ORDER_COLUMNS, ...eq, ...NOT_PILOT, ordered_at: `gte.${since.toISOString()}` }),
     supabase.selectAll('product_costs', { select: 'variant_id,unit_cost,currency,effective_from,source,validation_status', ...eq }),
     supabase.selectAll('product_collections', { select: 'product_id,source_id,title,is_current', ...eq, is_current: 'eq.true' }),
     supabase.selectAll('locations', { select: 'id,name,type,source_id', ...eq }),
@@ -59,7 +61,7 @@ export async function loadDataset(supabase, merchantId, { since }) {
   const loadedOrders = new Set(orderIds);
   const contextOrderIds = [...new Set(extraRefunds.map((r) => r.order_id))].filter((id) => !loadedOrders.has(id));
   const [contextOrders, contextLines, extraRefundLines] = await Promise.all([
-    selectByIds(supabase, 'orders', 'id', contextOrderIds, ORDER_COLUMNS, eq),
+    selectByIds(supabase, 'orders', 'id', contextOrderIds, ORDER_COLUMNS, { ...eq, ...NOT_PILOT }),
     selectByIds(supabase, 'order_lines', 'order_id', contextOrderIds, LINE_COLUMNS, eq),
     selectByIds(supabase, 'refund_lines', 'refund_id', extraRefunds.map((r) => r.id), REFUND_LINE_COLUMNS, eq),
   ]);
