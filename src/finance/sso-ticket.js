@@ -68,7 +68,7 @@ export function createTicketVerifier({ secret, merchantId, audience = SSO_AUDIEN
     prune(nowS);
     if (used.has(p.jti)) return { ok: false, code: 'SSO_REPLAYED' };
     used.set(p.jti, p.exp);
-    return hasPerson ? { ok: true, claims: Object.freeze({ userId: p.u, role: p.r, module: p.mod, ...(p.sid ? {authSessionId:p.sid} : {}) }) } : { ok: true };
+    return hasPerson ? { ok: true, claims: Object.freeze({ merchantId: p.m, userId: p.u, role: p.r, module: p.mod, ...(p.sid ? {authSessionId:p.sid} : {}) }) } : { ok: true };
   }
   /**
    * The full check, used by the services: the ticket (as verify) AND, when a checkAccess is given, the person's CURRENT access

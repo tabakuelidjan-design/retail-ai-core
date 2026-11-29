@@ -27,6 +27,11 @@ export function loadShopifyConfigFromEnv(env = process.env) {
 // straddles the token's real cutoff.
 const TOKEN_REFRESH_SKEW_SECONDS = 60;
 
+/** The store refuses this app: the merchant must reconnect it. Carries a stable code, never a secret. */
+function reauthRequired(status, where) {
+  return Object.assign(new Error(`Shopify ${where} HTTP ${status}: reconnectez la boutique (accès refusé).`), { code: 'REAUTH_REQUIRED', status });
+}
+
 /**
  * Exchanges client_id/client_secret for a short-lived Admin API access
  * token via the client credentials grant. Only works when the app and the
@@ -45,6 +50,8 @@ async function requestAccessToken(config, fetchImpl) {
   });
 
   if (!res.ok) {
+    // 401/403 here = the app's credentials were refused (revoked or rotated): only the merchant can fix that.
+    if (res.status === 401 || res.status === 403) throw reauthRequired(res.status, 'token exchange');
     const body = await res.text().catch(() => '');
     // Deliberately not including client_secret in the error - it's already
     // in the request, but never echo it back into logs.

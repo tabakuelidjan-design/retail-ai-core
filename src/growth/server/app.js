@@ -113,6 +113,19 @@ export function createGrowthApp({ now = () => new Date(), generalContext = null,
         if (!productPotential) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
         try { return json(res, 200, await productPotential()); } catch (e) { console.error('growth products failed:', errorLabel(e)); return json(res, 503, { error: { code: 'DATA_UNAVAILABLE' } }); }
       }
+      if (url.pathname === '/api/growth/corrections') {
+        // The "dossier de correction": a Markdown download built from what was already read. READ ONLY, merchant = server context (no merchant parameter).
+        if (!corrections) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
+        const category = url.searchParams.get('category') ?? 'all';
+        try {
+          const f = await corrections({ category });
+          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${f.filename}"`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+          return res.end(f.markdown);
+        } catch (e) {
+          if (e?.code === 'BAD_CATEGORY') return json(res, 400, { error: { code: 'BAD_REQUEST' } });
+          console.error('growth corrections failed:', e?.message ?? e); return json(res, 503, { error: { code: 'DATA_UNAVAILABLE' } });
+        }
+      }
       if (url.pathname === '/api/growth/audience') {
         if (!audience) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });
         try { return json(res, 200, await audience()); } catch (e) { console.error('growth audience failed:', errorLabel(e)); return json(res, 503, { error: { code: 'DATA_UNAVAILABLE' } }); }

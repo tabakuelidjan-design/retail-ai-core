@@ -34,9 +34,11 @@ export function variantDetailsByProduct(data, { window, now, maxSnapshotAgeHours
     const list = byProduct.get(r.product_local_id) ?? [];
     const stock = stockStateOf(e, r.stock, { now, maxSnapshotAgeHours });
     const ex = exposureByProduct.get(r.product_local_id);
-    const cover = !demandConfig || !ex ? null : { minWeeks: demandConfig.cover.lowWeeks, ...(stock.usable
-      ? computeCover({ stockUnits: stock.units, units: e.units_net, exposureWeeks: ex.exposureWeeks, observableWeeks: ex.observableWeeks }, demandConfig)
-      : { status: 'STOCK_UNUSABLE', weeks: null, days: null }) };
+    const exposureKnown = ex != null && Number.isFinite(ex.exposureWeeks) && ex.exposureWeeks > 0; // no product exposure = no weekly rate: no cover is computed
+    const cover = !demandConfig || !ex ? null : { minWeeks: demandConfig.cover.lowWeeks, ...(!stock.usable
+      ? { status: 'STOCK_UNUSABLE', weeks: null, days: null }
+      : !exposureKnown ? { status: 'EXPOSURE_UNKNOWN', weeks: null, days: null }
+      : computeCover({ stockUnits: stock.units, units: e.units_net, exposureWeeks: ex.exposureWeeks, observableWeeks: ex.observableWeeks }, demandConfig)) };
     list.push({ id: r.variant_id, title: r.variant_title, unitsGross: e.units_gross, unitsRefunded: e.units_refunded, unitsCancelled: e.units_cancelled, unitsNet: e.units_net, lastSale: r.last_sale, stock, cover });
     byProduct.set(r.product_local_id, list);
   }

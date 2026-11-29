@@ -1470,6 +1470,8 @@ export function createFinanceApp(deps) {
       if (openedSid && sessions.get(openedSid)?.sso) {
         const sso = sessions.get(openedSid).sso;
         const accessTrace = []; // per-step timings of this check (durations only), shown in Server-Timing
+        // the session's merchant is fixed when it opens (the verified ticket): a session of another merchant is never used here (fail closed)
+        if (sso.merchantId !== merchantId) sessions.delete(openedSid);
         const accessKey = createHash('sha256').update(`${openedSid}|${merchantId}|finance`).digest('hex'); // the key is a hash: no session value is kept in clear
         const again = deps.sso?.checkAccess ? await timed(res, 'access', () => sharedAccess(accessKey, () => deps.sso.checkAccess({ trace: accessTrace, merchantId, userId: sso.userId, role: sso.role, module: 'finance', ...(sso.authSessionId ? {authSessionId:sso.authSessionId} : {}) }).catch(() => null))) : null;
         for (const x of accessTrace) res.__timings.push(`access-${x}`);

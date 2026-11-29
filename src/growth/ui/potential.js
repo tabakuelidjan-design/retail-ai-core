@@ -229,7 +229,7 @@ function ppVariantsSection(r, d) {
       h('div', { class: 'gr-pp-var-stock' },
         v.stock.usable ? h('strong', null, t('gr.pp.var.stock', num(v.stock.units))) : h('strong', { class: 'gr-pp-warn' }, `${t('gr.dash')} · ${t(`gr.pp.var.${v.stock.state}`)}`),
         v.stock.snapshotAt ? h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.snap', ppDateTime(v.stock.snapshotAt), loc(v.stock))) : null,
-        v.cover && v.cover.status === 'CALCULATED' ? h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.cover', num(v.cover.weeks))) : null)))) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.var.none')));
+        v.cover && v.cover.status === 'CALCULATED' && v.cover.weeks != null ? h('span', { class: 'gr-pp-stat-note' }, t('gr.pp.var.cover', num(v.cover.weeks))) : null)))) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.var.none')));
 }
 function ppDrawer(d) {
   const r = d.rows.find((x) => x.id === ppState.sel);

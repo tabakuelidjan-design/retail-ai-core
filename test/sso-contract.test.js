@@ -45,7 +45,7 @@ test('contract: version 2, issuer nordla-core, one audience per module, 60 s def
 
 test('happy path: an OWNER with an ACTIVE membership and entitlement opens Finance; the claims name the person and the module', async () => {
   const r = await verifierFor(activeDb()).verifyAsync(ticket());
-  assert.equal(r.ok, true); assert.deepEqual(r.claims, { userId: U, role: 'OWNER', module: 'finance' });
+  assert.equal(r.ok, true); assert.deepEqual(r.claims, { merchantId: M, userId: U, role: 'OWNER', module: 'finance' }); // the verified merchant is a claim: the session is bound to it
 });
 
 test('ticket without person claims (contract v1) is refused where a person is required: no anonymous access', async () => {
