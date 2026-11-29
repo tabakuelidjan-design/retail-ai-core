@@ -66,16 +66,23 @@ test('Nordla single entry: 7 modules with their REAL state, Finance / Analytics 
     assert.equal((await w.call('GET', '/api/core/modules')).status, 401, 'no session, nothing');
     const owner = await w.login(PO); const buyer = await w.login(PB);
     const mods = (await w.call('GET', '/api/core/modules', { who: owner })).body.modules;
-    assert.deepEqual(mods.map((m) => [m.key, m.state]), [['core', 'DISPONIBLE'], ['finance', 'LECTURE SEULE'], ['analytics', 'LECTURE SEULE'], ['procurement', 'DISPONIBLE'], ['sourcing', 'DISPONIBLE'], ['branding', 'À APPROUVER'], ['marketing', 'LIMITÉ'], ['creative', 'LIMITÉ']]);
+    assert.deepEqual(mods.map((m) => [m.key, m.state]), [['core', 'DISPONIBLE'], ['finance', 'LECTURE SEULE'], ['analytics', 'LECTURE SEULE'], ['procurement', 'DISPONIBLE'], ['sourcing', 'DISPONIBLE'], ['branding', 'À APPROUVER'], ['marketing', 'EN PRÉPARATION'], ['creative', 'LIMITÉ']]);
     assert.match(mods.find((m) => m.key === 'creative').detail, /Génération IA : aucun fournisseur connecté/, 'AI generation stays said as not connected');
     assert.deepEqual(mods.filter((m) => m.offline).map((m) => m.key), ['sourcing'], 'only Sourcing is said to work offline');
     // Finance and Analytics through Parle à Nordla, with sources
+    // A COLLABORATOR (not OWNER / ADMIN / ACCOUNTANT) gets no Finance or Analyses figure; the owner gets them, with sources
+    const finBuyer = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?' } })).body;
+    assert.doesNotMatch(finBuyer.answer, /Yiwu Greenline/, 'no Finance figure for a collaborator');
+    const salesBuyer = (await w.call('POST', '/api/core/ask', { who: buyer, body: { text: 'comment évoluent mes ventes ?' } })).body;
+    assert.doesNotMatch(salesBuyer.answer, /489,25/, 'no Analyses figure for a collaborator');
     const fin = (await w.call('POST', '/api/core/ask', { who: owner, body: { text: 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?' } })).body;
     assert.match(fin.answer, /EN RETARD de 5 j — Yiwu Greenline/); assert.equal(fin.sources[0].source, 'Finance · données de test isolées');
     const sales = (await w.call('POST', '/api/core/ask', { who: owner, body: { text: 'comment évoluent mes ventes ?' } })).body;
     assert.match(sales.answer, /Chiffre d’affaires net HT : 489,25 €/); assert.equal(sales.sources[0].kind, 'analytics');
     // Branding: proposal, preview (not official), collaborator cannot approve, owner approves -> official verdicts
     assert.equal((await w.call('GET', '/api/core/branding', { who: buyer })).body.status, 'PROPOSED_NOT_APPROVED');
+    assert.equal((await w.call('GET', '/api/core/branding', { who: buyer })).body.viewer_can_approve, false, 'a collaborator cannot approve');
+    assert.equal((await w.call('GET', '/api/core/branding', { who: owner })).body.viewer_can_approve, true);
     const pre = (await w.call('POST', '/api/core/branding/check', { who: buyer, body: { text: 'Dernière chance !!! Le meilleur cadeau de Namur.' } })).body;
     assert.equal(pre.official, false); assert.equal(pre.status, 'RULES_NOT_APPROVED'); assert.ok(pre.findings.some((f) => f.forbidden === 'dernière chance'));
     const refused = await w.call('POST', '/api/core/branding/approve', { who: buyer }); assert.equal(refused.status, 403);
@@ -83,21 +90,18 @@ test('Nordla single entry: 7 modules with their REAL state, Finance / Analytics 
     const off = (await w.call('POST', '/api/core/branding/check', { who: buyer, body: { text: 'Dernière chance !!! Le meilleur cadeau de Namur.' } })).body;
     assert.equal(off.official, true); assert.equal(off.outcome, 'FAIL');
     assert.equal((await w.call('POST', '/api/core/branding/check', { who: buyer, body: { text: 'Un cadeau personnalisé, imprimé avec soin dans notre boutique de Namur.' } })).body.outcome, 'PASS');
-    // Marketing proposal from identified data -> blockers said -> owner decision; never publishable
-    const camp = (await w.call('POST', '/api/core/campaigns', { who: buyer, body: { product: 'Fixture Widget', objective: 'ventes en boutique', audience: 'parents', channel: 'Instagram', copy: 'Un cadeau personnalisé, imprimé avec soin dans notre boutique de Namur.' } })).body;
-    assert.equal(camp.publishable, false); assert.equal(camp.contract.published, false); assert.equal(camp.creative.status, 'PROVIDER_NOT_CONNECTED');
-    assert.equal(camp.brand.outcome, 'PASS'); assert.ok(camp.blockers.some((b) => /affirmation approuvée/.test(b)) && camp.blockers.some((b) => /aucun fournisseur/.test(b)));
-    assert.equal(camp.opportunity.source, 'Analytics · données de test isolées');
-    assert.equal((await w.call('POST', `/api/core/campaigns/${encodeURIComponent(camp.id)}/decision`, { who: buyer, body: { decision: 'APPROVED_FOR_CREATION', reason: 'ok' } })).status, 403);
-    assert.equal((await w.call('POST', `/api/core/campaigns/${encodeURIComponent(camp.id)}/decision`, { who: owner, body: { decision: 'DEFERRED', reason: '' } })).status, 400, 'a reason is required');
-    const dec = (await w.call('POST', `/api/core/campaigns/${encodeURIComponent(camp.id)}/decision`, { who: owner, body: { decision: 'DEFERRED', reason: 'attendre les affirmations produit vérifiées' } })).body;
-    assert.equal(dec.by, `user:${PO.id}`); assert.equal(dec.published, false);
-    // restart: approval and campaign decisions are still there (server volume)
+    // Marketing: door CLOSED (catalogue PLANNED, no entitlement): no proposal and no decision, even for the owner; the blockers are said
+    const closed = await w.call('POST', '/api/core/campaigns', { who: owner, body: { product: 'Fixture Widget', objective: 'ventes en boutique', audience: 'parents', channel: 'Instagram', copy: 'Un cadeau personnalisé, imprimé avec soin dans notre boutique de Namur.' } });
+    assert.equal(closed.status, 403); assert.equal(closed.body.state, 'NON_DISPONIBLE'); assert.equal(closed.body.error, 'MODULE_NOT_AVAILABLE');
+    assert.equal((await w.call('POST', '/api/core/campaigns/camp-unknown/decision', { who: owner, body: { decision: 'DEFERRED', reason: 'attendre' } })).status, 403);
+    const mkt = (await w.call('GET', '/api/core/modules', { who: owner })).body.modules.find((m) => m.key === 'marketing');
+    assert.equal(mkt.state, 'EN PRÉPARATION'); assert.match(mkt.detail, /aucun droit Marketing défini/); assert.doesNotMatch(mkt.detail, /marque non approuvée/, 'brand is approved here');
+    // restart: the approval is still there (server volume); no campaign was ever recorded
     await w.stop(); await w.start(); const again = await w.login(PO);
     assert.equal((await w.call('GET', '/api/core/branding', { who: again })).body.status, 'APPROVED');
-    const list = (await w.call('GET', '/api/core/campaigns', { who: again })).body.campaigns; assert.equal(list.length, 1); assert.equal(list[0].decision.decision, 'DEFERRED');
+    const list = (await w.call('GET', '/api/core/campaigns', { who: again })).body.campaigns; assert.equal(list.length, 0);
     assert.equal((await w.call('GET', '/api/core/modules', { who: again })).body.modules.find((m) => m.key === 'branding').state, 'DISPONIBLE');
-    assert.doesNotMatch(await readFile(join(w.dir, 'core', 'campaigns.jsonl'), 'utf8'), /@nordla-test\.example/, 'no e-mail stored');
+    assert.doesNotMatch(await readFile(join(w.dir, 'core', 'brand-approved.json'), 'utf8'), /@nordla-test\.example/, 'no e-mail stored');
   } finally { await w.stop(); await rm(w.dir, { recursive: true, force: true }); }
 });
 

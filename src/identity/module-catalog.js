@@ -49,3 +49,16 @@ export function decideModuleOpen({ key, role, activeCodes }) {
   if (m.openRoles && !(typeof role === 'string' && m.openRoles.includes(role))) return { ok: false, code: 'FORBIDDEN' };
   return { ok: true };
 }
+
+/**
+ * One refusal vocabulary for every module door (step 4): the same state name and the same French sentence wherever a module is refused,
+ * server side (HTTP status and body) and in the panel. Unknown codes fall back to a generic, non-leaking refusal.
+ */
+export const MODULE_REFUSALS = Object.freeze({
+  MODULE_UNKNOWN: Object.freeze({ status: 404, state: 'INTROUVABLE', message: 'Ce module n’existe pas.' }),
+  MODULE_NOT_AVAILABLE: Object.freeze({ status: 403, state: 'NON_DISPONIBLE', message: 'Ce module n’est pas encore disponible.' }),
+  MODULE_NOT_REGISTERED: Object.freeze({ status: 403, state: 'NON_DISPONIBLE', message: 'Ce module n’est pas encore disponible.' }),
+  MODULE_NOT_ENABLED: Object.freeze({ status: 403, state: 'NON_ACTIVE', message: 'Ce module n’est pas activé pour votre entreprise. Demandez au propriétaire de l’activer.' }),
+  FORBIDDEN: Object.freeze({ status: 403, state: 'NON_AUTORISE', message: 'Votre rôle ne permet pas d’ouvrir ce module.' }),
+});
+export const refusalFor = (code) => MODULE_REFUSALS[code] ?? Object.freeze({ status: 403, state: 'NON_AUTORISE', message: 'Ce module n’est pas ouvert pour votre compte ou votre rôle.' });

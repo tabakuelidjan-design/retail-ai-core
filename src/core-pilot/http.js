@@ -14,7 +14,7 @@ import { issueTicket, ANALYTICS_SSO_AUDIENCE } from '../finance/sso-ticket.js';
 import { issueHandoff, HANDOFF_DESTINATIONS, HANDOFF_MIN_SECRET_LENGTH } from '../identity/handoff.js';
 import { validateConversation } from './field-context.js';
 import { creativeCapability } from './campaign.js';
-import { decideModuleOpen } from '../identity/module-catalog.js';
+import { decideModuleOpen, refusalFor } from '../identity/module-catalog.js';
 import { loadSalesHome } from './sales-home.js';
 import { FINANCE_INBOX_ROLES } from '../identity/permissions.js';
 
@@ -59,7 +59,8 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
   const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(res.__t0 !== undefined ? { 'server-timing': `core;dur=${(performance.now() - res.__t0).toFixed(1)}` } : {}) }); res.end(JSON.stringify(body)); };
   // ACTIVE module codes of THIS merchant, read on each call. No reader, or a failed read: nothing is active (default deny).
   async function activeModules() { if (typeof entitlements !== 'function') return new Set(); try { const s = await entitlements(); return s instanceof Set ? s : new Set(); } catch { return new Set(); } }
-  const refusalOf = (decision) => ({ status: 403, body: { error: decision.code, message: 'Ce module n’est pas ouvert pour votre compte ou votre rôle.' } });
+  // one refusal vocabulary for every module door (module-catalog.js): the state tells the panel and the person why
+  const refusalOf = (decision) => { const r = refusalFor(decision.code); return { status: r.status, body: { error: decision.code, state: r.state, message: r.message } }; };
   async function body(req, max = MAX) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > max) throw new CoreError('BODY_TOO_LARGE', 'requête trop grande', 413); chunks.push(c); }
@@ -83,7 +84,13 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
       row('procurement', 'Stock / Achats', procurement ? 'DISPONIBLE' : 'NON RACCORDÉ', procurement ? 'Commandes d’achat, réceptions, stock : consultation par Parle à Nordla ; commander, approuver et réceptionner passent par l’écran Achats (approbation nommée).' : NOT_CONNECTED.STOCK_SALES),
       row('sourcing', 'Sourcing', 'DISPONIBLE', 'Dossiers, photos, analyses d’achat ; fonctionne hors ligne.', true),
       row('branding', 'Branding', b.status === 'APPROVED' ? 'DISPONIBLE' : b.status === 'PROPOSED_NOT_APPROVED' ? 'À APPROUVER' : 'NON RACCORDÉ', b.status === 'APPROVED' ? 'Règles de marque approuvées : vérification officielle.' : b.status === 'PROPOSED_NOT_APPROVED' ? 'Proposition de règles de marque en attente de votre approbation : vérification indicative seulement.' : 'Aucune règle de marque.'),
-      row('marketing', 'Marketing', campaigns ? 'LIMITÉ' : 'NON RACCORDÉ', 'Proposition de campagne (contrat, contrôles marque et stock) et décision humaine. Aucune diffusion possible.'),
+      row('marketing', 'Marketing', 'EN PRÉPARATION', `Accès fermé : aucune proposition ni décision ne peut être enregistrée. Bloqué par : ${[
+        'aucun droit Marketing défini dans le catalogue (le module reste en préparation)',
+        b.status === 'APPROVED' ? null : 'marque non approuvée par le propriétaire',
+        c.status === 'PROVIDER_NOT_CONNECTED' ? 'génération IA : aucun fournisseur connecté' : 'génération IA : à vérifier',
+        'calendrier éditorial réel non alimenté (aucune donnée de planification lue)',
+        'aucune publication possible depuis Nordla',
+      ].filter(Boolean).join(' ; ')}.`),
       creation && creation.status().status === 'LOCAL_AVAILABLE'
         ? row('creative', 'Création', 'LIMITÉ', `Visuel local disponible : votre photo telle quelle + un titre (${creation.status().typography}), PNG et contrôles de fidélité. Génération IA : ${c.status === 'PROVIDER_NOT_CONNECTED' ? 'aucun fournisseur connecté' : 'à vérifier'}.`)
         : row('creative', 'Création', c.status === 'PROVIDER_NOT_CONNECTED' ? 'BLOQUÉ' : 'À VÉRIFIER', c.status === 'PROVIDER_NOT_CONNECTED' ? `Aucun fournisseur de génération connecté (${c.missing.join(', ') || c.error}). Rien n’est produit ni simulé.` : c.note),
@@ -159,13 +166,13 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         const r = await analytics.salesOverview({ periodKey: 'last_30_days' }).catch((e) => ({ ok: false, error: e?.code ?? 'DATA_UNAVAILABLE' }));
         json(res, 200, r.ok ? { status: 'AVAILABLE', ...r } : { status: 'UNAVAILABLE', reason: r.error ?? 'DATA_UNAVAILABLE' }); return true;
       }
-      if (p === '/api/core/branding' && m === 'GET') { json(res, 200, branding ? await branding.status() : { status: 'NOT_CONNECTED' }); return true; }
+      if (p === '/api/core/branding' && m === 'GET') { json(res, 200, branding ? { ...(await branding.status()), viewer_can_approve: actor?.role === 'OWNER' } : { status: 'NOT_CONNECTED' }); return true; }
       if (p === '/api/core/branding/check' && m === 'POST') { if (!branding) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } const b = await body(req); json(res, 200, await branding.checkText(String(b.text ?? '').slice(0, 4000))); return true; }
       if (p === '/api/core/branding/approve' && m === 'POST') { if (!branding) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } json(res, 200, await branding.approve(actor)); return true; }
       if (p === '/api/core/campaigns' && m === 'GET') { json(res, 200, { campaigns: campaigns ? await campaigns.list() : [] }); return true; }
       if (p === '/api/core/campaigns' && m === 'POST') { mayPropose(actor); if (!campaigns) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } const b = await body(req); json(res, 200, await campaigns.prepare({ product: b.product, objective: b.objective, audience: b.audience, channel: b.channel, copy: String(b.copy ?? '').slice(0, 2000) }, actor)); return true; }
       const cd = /^\/api\/core\/campaigns\/([^/]{1,200})\/decision$/.exec(p);
-      if (cd && m === 'POST') { if (!campaigns) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } const b = await body(req); json(res, 200, await campaigns.decide(decodeURIComponent(cd[1]), b, actor)); return true; }
+      if (cd && m === 'POST') { const door = decideModuleOpen({ key: 'marketing', role: actor?.role ?? null, activeCodes: await activeModules() }); if (!door.ok) { const r = refusalOf(door); json(res, r.status, r.body); return true; } if (!campaigns) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; } const b = await body(req); json(res, 200, await campaigns.decide(decodeURIComponent(cd[1]), b, actor)); return true; }
       if (p === '/api/core/creation' && m === 'GET') { json(res, 200, creation ? { ...creation.status(), creations: await creation.list() } : { status: 'NOT_CONNECTED', creations: [] }); return true; }
       if (p === '/api/core/creation' && m === 'POST') {
         mayPropose(actor);

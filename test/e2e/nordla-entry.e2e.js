@@ -98,21 +98,15 @@ try {
     await shot(tab, '3-analytics', '[data-nx-answer]');
     ok(/Chiffre d’affaires net HT : 489,25 €/.test(a) && /pas la cause/.test(a) && /Analytics · données de test isolées/.test(a), a);
   });
-  await check('4. Branding check is labelled INDICATIVE while the rules are not approved; the campaign proposal lists its blockers', async () => {
-    await tab.run(`document.querySelector('[data-nx-module="marketing"]').open = true; const f = (id, v) => { document.getElementById(id).value = v; }; f('nx-product', 'Fixture Widget'); f('nx-objective', 'ventes en boutique'); f('nx-audience', 'parents'); f('nx-channel', 'Instagram'); f('nx-copy', 'Dernière chance !!! Le meilleur cadeau de Namur.'); document.querySelector('[data-act="nx-check"]').click(); await __t.sleep(800); return 1;`);
+  await check('4. Brand: the proposal is labelled NOT official; the check is INDICATIVE; Marketing is closed with its blockers and no campaign form', async () => {
+    await tab.run(`document.querySelector('[data-nx-module="branding"]').open = true; document.getElementById('nx-copy').value = 'Dernière chance !!! Le meilleur cadeau de Namur.'; document.querySelector('[data-act="nx-check"]').click();`);
     await tab.waitFor("!!document.querySelector('[data-nx-check]')", 10000);
     const chk = await tab.eval("document.querySelector('[data-nx-check]').textContent"); ok(/Aperçu indicatif/.test(chk), chk);
-    await tab.run(`document.querySelector('[data-nx-module="marketing"]').open = true; document.getElementById('nx-product').value = 'Fixture Widget'; document.getElementById('nx-objective').value = 'ventes en boutique'; document.getElementById('nx-audience').value = 'parents'; document.getElementById('nx-channel').value = 'Instagram'; document.getElementById('nx-copy').value = 'Un cadeau personnalisé, imprimé avec soin à Namur.'; document.querySelector('[data-act="nx-campaign"]').click(); await __t.sleep(1000); return 1;`);
-    await tab.waitFor("!!document.querySelector('[data-nx-campaign]')", 15000);
-    await shot(tab, '4-campaign', '[data-nx-campaign]');
-    const c = await tab.eval("document.querySelector('[data-nx-campaign]').innerText");
-    ok(/aucun fournisseur de génération/.test(c) && /Diffusion : impossible/.test(c), c);
-  });
-  await check('5. the owner decides with a reason; the decision is on the server volume', async () => {
-    await tab.run(`document.querySelector('[data-nx-module="marketing"]').open = true; document.getElementById('nx-reason-0').value = 'attendre les affirmations vérifiées'; document.querySelector('[data-act="nx-decide"][data-decision="DEFERRED"]').click(); await __t.sleep(1000); return 1;`);
-    await tab.waitFor("(document.querySelector('[data-nx-campaign]')?.innerText || '').includes('Décision : DEFERRED')", 10000);
-    const lines = readFileSync(join(tmp, 'data', 'core', 'campaigns.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    ok(lines.some((l) => l.kind === 'DECISION' && l.decision === 'DEFERRED' && l.by === `user:${OWNER.id}`), 'decision journaled with the signed-in owner');
+    const rv = await tab.eval("document.querySelector('[data-nx-brand-review]').innerText"); ok(/PROPOSITION — non officielle/.test(rv) && /Approuver ces règles/.test(rv), rv);
+    await tab.run(`document.querySelector('[data-nx-module="marketing"]').open = true`);
+    await tab.waitFor("!!document.querySelector('[data-nx-marketing-closed]')", 10000);
+    const mk = await tab.eval("document.querySelector('[data-nx-module=\"marketing\"]').innerText");
+    ok(/EN PRÉPARATION/.test(mk) && /marque non approuvée/.test(mk) && !/Préparer la proposition/.test(mk), mk);
   });
   await check('6. Création: a visible error without a photo; then a photo chosen on the phone -> PNG shown, fidelity measured, owner decision journaled', async () => {
     await tab.run(`document.querySelector('[data-nx-module="creative"]').open = true; document.getElementById('nx-headline').value = 'Un cadeau imprimé avec soin'; document.querySelector('[data-act="nx-render"]').click(); await __t.sleep(300); return 1;`);
