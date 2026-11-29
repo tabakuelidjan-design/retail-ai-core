@@ -1,0 +1,9 @@
+{
+  "product": { "image": "C:/Users/etaba/nordla-private/matting/audit/cache/ts8771c_black_2000.jpg" },
+  "palette": "BLANC",
+  "formats": ["FEED_4_5", "STORY_9_16"],
+  "footer": "HABB · Rue de Bruxelles 18, Namur",
+  "slides": [
+    { "type": "PHOTO", "fit": "BLEND", "product_height_share": 0.43, "headline": "Elle vous suit toute la journée.", "subline": "Gourde TYESO à paille · 750 ml · Noir", "price": "29,90 €" }
+  ]
+}

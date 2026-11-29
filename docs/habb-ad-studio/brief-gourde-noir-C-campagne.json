@@ -1,0 +1,32 @@
+{
+  "product": {
+    "image": "C:/Users/etaba/nordla-private/matting/audit/cache/ts8771c_black_2000.jpg"
+  },
+  "formats": [
+    "FEED_4_5",
+    "STORY_9_16"
+  ],
+  "footer": "HABB · Rue de Bruxelles 18, Namur",
+  "slides": [
+    {
+      "type": "CARD",
+      "word": "Noir",
+      "word_size": 440,
+      "word_y": 60,
+      "card_w": 560,
+      "card_h": 760,
+      "card_y": 360,
+      "product_in_card": 0.8,
+      "price": "29,90 €",
+      "invitation": "Venez la tenir en main.",
+      "by_format": {
+        "STORY_9_16": {
+          "word_y": 260,
+          "card_y": 700,
+          "card_h": 860,
+          "card_w": 640
+        }
+      }
+    }
+  ]
+}

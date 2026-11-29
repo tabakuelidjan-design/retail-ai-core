@@ -1,0 +1,29 @@
+{
+  "product": {
+    "image": "C:/Users/etaba/nordla-private/matting/audit/cache/ts8771c_black_2000.jpg"
+  },
+  "palette": "BLANC",
+  "formats": [
+    "FEED_4_5",
+    "STORY_9_16"
+  ],
+  "footer": "HABB · Rue de Bruxelles 18, Namur",
+  "slides": [
+    {
+      "type": "EDITORIAL",
+      "label": "TYESO · GOURDE À PAILLE",
+      "word": "Noir.",
+      "subline": "750 ml, avec paille.",
+      "price": "29,90 €",
+      "product_height_share": 0.8,
+      "product_cx": 0.76,
+      "contact": 0.92,
+      "by_format": {
+        "STORY_9_16": {
+          "product_height_share": 0.62,
+          "contact": 0.86
+        }
+      }
+    }
+  ]
+}
