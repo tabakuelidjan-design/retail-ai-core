@@ -75,6 +75,7 @@ var growthHosted = (() => {
     const r = await api('/api/growth/follow-up');
     if (!r.ok) throw Object.assign(new Error('follow-up'), { status: r.status });
     state.scope = r.body.merchant_scope;
+    growthHosted.draftVersions = r.body.draft_versions || {}; // A4: the version of each Stratège draft as the server shows it; sent back with a decision
     store.entries = new Map(r.body.entries.map((e) => [e.key, { raw: JSON.stringify(e.value), version: e.version }]));
     growthPersist.server = { entries: store.entries, write: store.write };
     findImportable();

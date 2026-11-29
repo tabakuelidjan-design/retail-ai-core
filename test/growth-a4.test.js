@@ -49,7 +49,9 @@ async function boot(store) {
   };
   return { req, close: () => new Promise((r) => s.close(r)) };
 }
-const review = (srv, token, body, extra = {}) => srv.req('/api/growth/agents/review', { token, method: 'POST', body, ...extra });
+// the version AS SHOWN (the follow-up carries it): added by default, a test can send another one or none
+const shownVersion = async (srv, token, id) => ((await srv.req('/api/growth/follow-up', { token })).json?.draft_versions ?? {})[id] ?? null;
+const review = async (srv, token, body, extra = {}) => srv.req('/api/growth/agents/review', { token, method: 'POST', body: body.version === undefined ? { ...body, version: await shownVersion(srv, token, body.id) } : body, ...extra });
 const rowOf = async (store, scope = M) => (await store.list(scope)).find((r) => r.key === agentDraftKey(scope === M ? S : SO));
 const seed = async (store, drafts, merchant = M, key = KEY) => store.put(merchant, key, { v: 1, drafts }, 0, 'u-owner', new Date(AT));
 

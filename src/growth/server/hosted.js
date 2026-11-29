@@ -9,6 +9,8 @@
 //   - Roles: OWNER, ADMIN and COLLABORATOR may save follow-up; every other role reads (a change is refused with FORBIDDEN_ROLE).
 import { followUpKeyOk, followUpValueError, agentDraftKey, draftId, isDraftId, normalizeDraftState, REVIEW_STATUSES } from './follow-up-store.js';
 import { COLLECT_PATH } from './collect-personalizer.js';
+import { VERSION_RE, effectiveDraft, refusalOf, reviewDraft, revokeDraft, sanitizeAgentDrafts, versionOrNull } from './draft-review.js';
+import { ProposalError } from '../../shared/proposals.js';
 
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 export const GROWTH_WRITERS = new Set(['OWNER', 'ADMIN', 'COLLABORATOR']);
@@ -38,7 +40,14 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const method = String(req.method ?? '').toUpperCase();
     if (method === 'GET') {
       const rows = await store.list(access.merchantId); // the SESSION's merchant (equal to this server's: checked before)
-      return json(res, 200, { merchant_scope: historyScope, entries: rows.filter((r) => followUpKeyOk(r.key, historyScope)).map((r) => ({ key: r.key, value: r.value, version: r.version, updated_at: r.updated_at })) });
+      const agentKey = agentDraftKey(historyScope); let draftVersions = {};
+      const entries = rows.filter((r) => followUpKeyOk(r.key, historyScope)).map((r) => {
+        if (r.key !== agentKey || !Array.isArray(r.value?.drafts)) return { key: r.key, value: r.value, version: r.version, updated_at: r.updated_at };
+        const drafts = r.value.drafts.map(effectiveDraft); // an approval without a verifiable version is shown as pending
+        draftVersions = Object.fromEntries(drafts.map((d) => [draftId(d), versionOrNull(d)])); // the version of each draft as shown: sent back with a decision
+        return { key: r.key, value: { ...r.value, drafts }, version: r.version, updated_at: r.updated_at };
+      });
+      return json(res, 200, { merchant_scope: historyScope, entries, draft_versions: draftVersions });
     }
     if (method !== 'PUT') return json(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
     if (!GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
@@ -49,7 +58,12 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const bad = followUpValueError(key, value);
     if (bad) return json(res, bad === 'VALUE_TOO_LARGE' ? 413 : 400, { error: { code: bad } });
     if (!Number.isInteger(expected) || expected < 0) return json(res, 400, { error: { code: 'VERSION_REQUIRED' } });
-    const r = await store.put(access.merchantId, key, value, expected, access.userId, now());
+    let toStore = value;
+    if (key === agentDraftKey(historyScope)) { // the review of a draft is the server's: a client cannot approve, nor keep an approval of changed content
+      const row = (await store.list(access.merchantId)).find((x) => x.key === key) ?? null;
+      toStore = { v: 1, drafts: sanitizeAgentDrafts(value.drafts, row?.value?.drafts) };
+    }
+    const r = await store.put(access.merchantId, key, toStore, expected, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
     return json(res, 200, { ok: true, version: r.version });
   }
@@ -69,16 +83,46 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
     const idx = drafts.findIndex((d) => draftId(d) === id);
     if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
-    const current = normalizeDraftState(drafts[idx].state);
+    const cur = effectiveDraft(drafts[idx]);
+    const current = normalizeDraftState(cur.state);
     if (current !== 'pending') {
       if (current === status) return json(res, 200, { ok: true, unchanged: true, draft: { id, state: current } }); // the same decision twice: nothing changes
       return json(res, 409, { error: { code: 'ALREADY_REVIEWED' } }); // a reviewed draft keeps its decision
     }
+    const expected = body?.version; // the version of the draft AS SHOWN to the person: refused when the current content differs
+    if (typeof expected !== 'string' || !VERSION_RE.test(expected)) return json(res, 400, { error: { code: 'VERSION_REQUIRED', message: 'La version du brouillon affiché est requise.' } });
     const at = now().toISOString();
-    const value = { v: 1, drafts: drafts.map((d, i) => (i === idx ? { ...d, id, state: status, reviewedAt: at, reviewedBy: access.userId ?? null } : d)) };
+    let reviewed;
+    try { reviewed = reviewDraft(cur, { status, userId: access.userId, at, canDecide: () => GROWTH_WRITERS.has(access.role), expectedVersion: expected }); }
+    catch (e) { if (!(e instanceof ProposalError)) throw e; const x = refusalOf(e, cur); return json(res, x.status, x.body); } // refused: nothing is written
+    const value = { v: 1, drafts: drafts.map((d, i) => (i === idx ? reviewed : d)) };
     const r = await store.put(access.merchantId, key, value, row.version, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
     return json(res, 200, { ok: true, version: r.version, value, draft: { id, state: status, reviewedAt: at } });
+  }
+
+  // A4: takes back a validated decision (validated -> pending). Writers only. The draft must be validated and its content unchanged since then.
+  async function revokeAgentDraft(req, res, access) {
+    if (req.method !== 'POST') return json(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
+    if (!GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
+    let body;
+    try { body = await readJson(req); } catch (e) { return json(res, e.code === 'BODY_TOO_LARGE' ? 413 : 400, { error: { code: e.code ?? 'BODY_INVALID' } }); }
+    const id = body?.id;
+    if (!isDraftId(id)) return json(res, 400, { error: { code: 'DRAFT_ID_INVALID' } });
+    const key = agentDraftKey(historyScope);
+    const row = (await store.list(access.merchantId)).find((r) => r.key === key) ?? null;
+    const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
+    const idx = drafts.findIndex((d) => draftId(d) === id);
+    if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
+    const expected = body?.version;
+    if (typeof expected !== 'string' || !VERSION_RE.test(expected)) return json(res, 400, { error: { code: 'VERSION_REQUIRED', message: 'La version du brouillon affiché est requise.' } });
+    let next;
+    try { next = revokeDraft(effectiveDraft(drafts[idx]), { userId: access.userId, at: now().toISOString(), canDecide: () => GROWTH_WRITERS.has(access.role), expectedVersion: expected }); }
+    catch (e) { if (!(e instanceof ProposalError)) throw e; const x = refusalOf(e, drafts[idx]); return json(res, x.status, x.body); }
+    const value = { v: 1, drafts: drafts.map((d, i) => (i === idx ? next : d)) };
+    const r = await store.put(access.merchantId, key, value, row.version, access.userId, now());
+    if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
+    return json(res, 200, { ok: true, version: r.version, value, draft: { id, state: 'pending' } });
   }
 
   return async function handle(req, res) {
@@ -97,6 +141,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       if (pathname === '/api/growth/home') return json(res, 200, { url: homeUrl }); // the Nordla home address (https only, or null): the "Accueil Nordla" link of the session bar
       if (pathname === '/api/growth/follow-up') return await followUp(req, res, access);
       if (pathname === '/api/growth/agents/review') return await reviewAgentDraft(req, res, access);
+      if (pathname === '/api/growth/agents/revoke') return await revokeAgentDraft(req, res, access);
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
       if (pathname === '/api/growth/agents/run' && req.method === 'POST' && !GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
       return app(req, res); // the Growth app's read-only data routes (it refuses any other method itself)

@@ -164,7 +164,7 @@ async function agentStatusRequest() {
 /** The « Brouillons de l'agent Stratège » block of Opportunités: stored drafts with their state; the provider state is said, not assumed. */
 /** The merchant scope comes from the Opportunités payload (always there) or from the agents payload when this page has loaded it. */
 // A4: each draft shows its decision (pending / validated / rejected). A decision records the status only: nothing the agent suggested is started.
-const AG_REVIEW_ERR = ['FORBIDDEN_ROLE', 'ALREADY_REVIEWED', 'VERSION_CONFLICT', 'DRAFT_NOT_FOUND', 'DRAFT_ID_INVALID', 'STATUS_INVALID'];
+const AG_REVIEW_ERR = ['FORBIDDEN_ROLE', 'ALREADY_REVIEWED', 'VERSION_CONFLICT', 'VERSION_CHANGED', 'VERSION_REQUIRED', 'DRAFT_TOO_LARGE', 'DRAFT_NOT_FOUND', 'DRAFT_ID_INVALID', 'STATUS_INVALID'];
 /** The same rule as the server (follow-up-store.js draftId): a draft written before A4 has no id, its id comes from its date. */
 const agDraftIdOf = (d) => (d && typeof d.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(d.id) ? d.id : `a${String((d && d.at) || '').replace(/\D/g, '')}`);
 const agDraftStateOf = (d) => (d && (d.state === 'validated' || d.state === 'rejected') ? d.state : 'pending');
@@ -217,7 +217,9 @@ function agentDraftArticle(dr, { key, hosted, page }) {
 async function agentReviewDraft(key, id, status, feedback) {
   feedback.replaceChildren();
   let r = null;
-  try { r = await growthHosted.api('/api/growth/agents/review', { method: 'POST', body: JSON.stringify({ id, status }) }); } catch { r = null; }
+  // the version of the draft AS SHOWN (sent by the server with the follow-up); without it the server refuses the decision
+  const version = growthHosted.draftVersions && key && growthHosted.draftVersions[id] !== undefined ? growthHosted.draftVersions[id] : null;
+  try { r = await growthHosted.api('/api/growth/agents/review', { method: 'POST', body: JSON.stringify({ id, status, version }) }); } catch { r = null; }
   if (!r || !r.ok) {
     const code = r && r.body && r.body.error ? r.body.error.code : null;
     feedback.replaceChildren(t(`gr.ag.review.err.${AG_REVIEW_ERR.includes(code) ? code : 'NETWORK'}`));
