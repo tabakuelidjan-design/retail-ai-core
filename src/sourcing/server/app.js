@@ -58,7 +58,7 @@ export function backupHealth(st, nowMs, { maxAgeH = 26, firstRunGraceMin = 30 } 
 export const SOURCING_WRITERS = new Set(WRITER_ROLES); // src/identity/permissions.js is the source of these rules
 /** POST routes that only compute or read (no stored change): open to every member. */
 export const READ_ONLY_POSTS = new Set(READ_ONLY_POSTS_LIST);
-export function createSourcingApp({ financeGateway = null, redirect = null, release = { sha: 'unknown', branch: 'unknown', source: 'none' },accessJournal = null, backupStatus = null, token, gate = null, core = null, procurement = null, creator = null, gbp = null, videos = null, connections = null, general = null, security = null, team = null, notifications = null, preferences = null, store, photos = null, audio = null, workspace = null, merchantProfile = null, safety = null, ecb = null, ai = null, uiDir, coreDir, voiceDir = null, allowedHosts = null, now = () => new Date() }) {
+export function createSourcingApp({ market = null, financeGateway = null, redirect = null, release = { sha: 'unknown', branch: 'unknown', source: 'none' },accessJournal = null, backupStatus = null, token, gate = null, core = null, procurement = null, creator = null, gbp = null, videos = null, connections = null, general = null, security = null, team = null, notifications = null, preferences = null, store, photos = null, audio = null, workspace = null, merchantProfile = null, safety = null, ecb = null, ai = null, uiDir, coreDir, voiceDir = null, allowedHosts = null, now = () => new Date() }) {
   if (!gate && (!token || String(token).length < 24)) throw new Error('a token of at least 24 characters is required'); // hosted: the session gate (Core identity) replaces the token
   // Host header allow-list (blocks DNS-rebinding on the loopback server). A tunnel's public host name must be added by the owner (SOURCING_ALLOWED_HOSTS).
   // `allowedHosts` may be a live array: the phone launcher adds the tunnel host name once it is known
@@ -137,6 +137,24 @@ export function createSourcingApp({ financeGateway = null, redirect = null, rele
     if (p === '/api/safety/alerts' && m === 'GET') { // the cache, compacted, so the phone can keep it and match offline (shown there as CACHED)
       const { alerts, source } = safety ? await safety.get() : { alerts: null, source: { mode: 'OFFLINE_VERIFICATION_REQUIRED', fetchedAt: null } };
       return json(res, 200, { source, alerts: alerts ? alerts.map(compactAlert) : null });
+    }
+    // N0 consolidation: market radar routes restored from the Creator lineage (lost in a kept-consolidated conflict)
+    // ---- Market radar: prices of comparable products in Belgium / Europe (text query to a search service the SERVER holds credentials for; no photo, no credential ever in a response). A search is a paid call: in hosted mode the writer-role rule above applies to it.
+    if (p === '/api/market/status' && m === 'GET') return json(res, 200, market ? market.status() : { enabled: false, provider: null, note: 'market search not configured on this server' });
+    if (p === '/api/market/search' && m === 'POST') {
+      if (!market) return json(res, 503, { error: 'NOT_CONFIGURED', message: "La recherche de prix n'est pas configurée sur ce serveur : rien n'a été cherché ni envoyé." });
+      try { return json(res, 200, await market.search(await readBody(req))); }
+      catch (e) { if (e && e.code && e.status && e.name !== 'SyntaxError' && e.constructor?.name === 'RadarError') return json(res, e.status, { error: e.code, message: e.message, ...(e.retryAfterSec ? { retryAfterSec: e.retryAfterSec } : {}) }, e.retryAfterSec ? { 'retry-after': String(e.retryAfterSec) } : {}); throw e; }
+    }
+    if (p === '/api/market/refine' && m === 'POST') { // the owner's one-tap answer applied to listings ALREADY obtained: a pure local re-analysis, no provider call, no credential, no cost
+      if (!market?.refine) return json(res, 503, { error: 'NOT_CONFIGURED', message: "L'affinage des résultats n'est pas disponible sur ce serveur." });
+      try { return json(res, 200, await market.refine(await readBody(req))); }
+      catch (e) { if (e && e.code && e.status && e.constructor?.name === 'RadarError') return json(res, e.status, { error: e.code, message: e.message }); throw e; }
+    }
+    if (p === '/api/market/identify' && m === 'POST') { // a PHOTO leaves this server only here, only for the OWNER, only with a consent bound to this image (checked in the service); the image is never stored or logged
+      if (!market?.identify) return json(res, 503, { error: 'PHOTO_NOT_ENABLED', message: "La reconnaissance par photo n'est pas activée sur ce serveur : aucune photo n'a été envoyée." });
+      try { return json(res, 200, await market.identify(await readBody(req), actor)); }
+      catch (e) { if (e && e.code && e.status && e.constructor?.name === 'RadarError') return json(res, e.status, { error: e.code, message: e.message, ...(e.retryAfterSec ? { retryAfterSec: e.retryAfterSec } : {}), ...(e.code === 'CONSENT_REQUIRED' ? { provider: e.provider, region: e.region, sha256: e.sha256, bytes: e.bytes } : {}) }, e.retryAfterSec ? { 'retry-after': String(e.retryAfterSec) } : {}); throw e; }
     }
     if (p === '/api/ai/status' && m === 'GET') return json(res, 200, { enabled: ai?.enabled === true, provider: ai?.enabled ? ai.name : null, region: ai?.enabled ? ai.region : null });
     if (p === '/api/safety/refresh' && m === 'POST') return safety ? json(res, 200, await safety.refresh({ maxReports: 26 })) : json(res, 503, { error: 'NO_SAFETY_ADAPTER' });
