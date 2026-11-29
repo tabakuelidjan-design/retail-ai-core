@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      # the bench imports src/finance (e.g. expense-capture.js -> pdfkit): the root dependencies must be installed too, otherwise suites 40-contract and 90-acceptance die with ERR_MODULE_NOT_FOUND
+      - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix test/pg
       - run: node test/pg/run.mjs
       - if: always()

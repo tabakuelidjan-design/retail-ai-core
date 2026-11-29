@@ -7,6 +7,7 @@ They wait for the owner's explicit authorization ("Autoriser l'application des m
 |---|---|
 | `20261015090000_integration_objects_and_sourcing_cases.sql` | Tables for BUY_CANDIDATE, PurchasePlan, IncomingExpectation, CampaignContract, TrackingDefinition, the trace ledger (append-only, hash-chained per merchant) and the China Sourcing cases (`merchant_id`, optimistic revision). Service role only. |
 | `20261015091000_rls_explicit_policies.sql` | Explicit RESTRICTIVE policies on every RLS table: anon denied, authenticated bounded to its ACTIVE merchants (`nordla_is_active_member`). Opens nothing: there is still no permissive policy. |
+| `20261104090000_identity_module_creator.sql` | Registers `creator` (Créateur) as an identity module: the CHECK of `module_entitlements.module_code` and `identity_module_set` / `identity_open_session` accept it (after the pending `sourcing` migration). Enables nothing. |
 | `20261015092000_fin_functions_fixed_search_path.sql` | Fixed `search_path = public, extensions, pg_temp` on every `fin_*` function that has none (33 in the repository's migrations, 6 seen on the live project). |
 
 ## Verified (throw-away PostgreSQL 16, Supabase roles stubbed)

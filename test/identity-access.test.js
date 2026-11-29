@@ -53,9 +53,9 @@ async function habbLike(opts) {
 }
 
 // ---------- registry ----------
-test('module registry: finance, analytics, growth, sourcing - closed, exact, no core; the same list as the SQL check', () => {
-  assert.deepEqual(MODULES.map((m) => [m.code, m.name]), [['finance', 'Finances'], ['analytics', 'Analyses'], ['growth', 'Développement des ventes'], ['sourcing', 'Sourcing Chine']]);
-  assert.deepEqual(MODULE_CODES, ['finance', 'analytics', 'growth', 'sourcing']);
+test('module registry: finance, analytics, growth, sourcing, creator - closed, exact, no core; the same list as the SQL check', () => {
+  assert.deepEqual(MODULES.map((m) => [m.code, m.name]), [['finance', 'Finances'], ['analytics', 'Analyses'], ['growth', 'Développement des ventes'], ['sourcing', 'Sourcing Chine'], ['creator', 'Créateur']]);
+  assert.deepEqual(MODULE_CODES, ['finance', 'analytics', 'growth', 'sourcing', 'creator']);
   for (const bad of ['core', 'Finance', ' finance', 'finance ', 'stock', '', null, undefined, 42]) assert.equal(isModuleCode(bad), false, String(bad));
   assert.equal(moduleOf('core'), null);
   const sql = readFileSync(new URL('../supabase/migrations/20260928150000_identity_modules_sessions.sql', import.meta.url), 'utf8');
@@ -64,6 +64,10 @@ test('module registry: finance, analytics, growth, sourcing - closed, exact, no 
   const next = readFileSync(new URL('../supabase/migrations-pending/20261015093000_identity_module_sourcing.sql', import.meta.url), 'utf8');
   assert.equal((next.match(/\('finance', 'analytics', 'growth', 'sourcing'\)/g) ?? []).length, 3, 'pending migration: table check + both functions use exactly the registry');
   assert.equal((next.match(/'finance', 'analytics', 'growth'\)/g) ?? []).length, 0, 'no three-value list left in the pending migration');
+  // 'creator' (Créateur) is added by the next pending migration: the check and both functions there use exactly the full five-module registry
+  const creator = readFileSync(new URL('../supabase/migrations-pending/20261104090000_identity_module_creator.sql', import.meta.url), 'utf8');
+  assert.equal((creator.match(/\('finance', 'analytics', 'growth', 'sourcing', 'creator'\)/g) ?? []).length, 3, 'creator migration: table check + both functions use exactly the registry');
+  assert.equal((creator.match(/'growth', 'sourcing'\)/g) ?? []).length, 0, 'no four-value list left in the creator migration');
 });
 
 // ---------- provisioning ----------

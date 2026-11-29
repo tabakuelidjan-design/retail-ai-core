@@ -22,7 +22,7 @@ import { caseScreen } from './screens/case.js';
 import { askScreen } from './screens/ask.js';
 import { docsScreen } from './screens/docs.js';
 import { rulesScreen } from './screens/rules.js';
-import { marketScreen } from './screens/market.js';
+import { marketScreen } from './screens/market.js'; import { createMarketController } from './market-controller.js';
 import { moneyScreen } from './screens/money.js';
 import { fieldScreen } from './screens/field.js';
 import { createSalon } from './screens/salon.js';
@@ -35,8 +35,6 @@ import { recoverySection, recoveryError } from './recover.js';
 import { createSyncHelpers } from './sync-state.js';
 import { createEmbedded, settingsHtml } from './embedded.js';
 import { activeMenuCase, applyLegacyReanalysis } from './menu-case.js';
-import { buildSearchInput, outgoingFields, searchMarket } from '/core/market-search.js';
-import { buildProductHypothesis } from '/core/product-hypothesis.js';
 import { turnClosesAt } from '/core/turns.js';
 import { planContext } from '/core/context-engine.js';
 import { planConversation, answerEvents } from '/core/conversation-engine.js';
@@ -316,6 +314,8 @@ async function addDocument(form, d) {
 }
 
 function supplierText(A) { return A.supplierSheet.items.map((i) => `${i.n}. ${i.en}\n   ${i.zh}`).join('\n\n'); }
+const marketCtl = createMarketController({ S, cur, api, commit, render, getBlob }); // market radar + photo handlers (ui/market-controller.js)
+
 function setMode(m) { if (!LEGACY_UI) { closeOverlay(); S.flash = ''; if (m === 'field') return salon().openEmbedded('live'); if (m === 'expert') return salon().openEmbedded('decision'); return salon().goHome(); } S.mode = m; S.returnMode = null; S.attach = false; S.sheet = null; ls.set('nordla.sourcing.mode', m); closeOverlay(); S.flash = ''; render(); window.scrollTo(0, 0); }
 /** The supplier-facing screen for a question: the supplier's language BIG (never invented: when there is none the owner is told), the owner's French small. What was shown is remembered. */
 function showQuestion(id, lang = 'en') {
@@ -352,7 +352,7 @@ async function onClick(ev) {
   if (act === 'fm-nav') { S.sheet = key === 'talk' ? null : (S.sheet === key ? null : key); S.flash = ''; render(); if (key === 'talk') window.scrollTo(0, document.body.scrollHeight); return; }
   if (act === 'fm-sheet') { S.sheet = key; S.flash = ''; render(); return; }
   if (act === 'fm-sheet-close') { S.sheet = null; render(); return; }
-  if (act === 'market-run') return void (async () => { const c = cur(); const input = buildSearchInput(c, buildProductHypothesis(c)); const r = await searchMarket(input, null); commit({ type: 'MARKET_SEARCH', status: r.status, provider: r.provider ?? null, input, outgoing: outgoingFields(input), consent: true, evidence: r.evidence, note: r.note ?? null }); S.flash = r.status === 'PROVIDER_NOT_CONFIGURED' ? 'Aucun service de recherche n’est configuré : rien n’a été cherché ni envoyé. La demande est notée.' : ''; render(); })();
+  if (act.startsWith('market-') && marketCtl.handle(act, key)) return;
   if (act === 'vc-start') return void voice.start();
   if (act === 'vc-pause') return void voice.pause();
   if (act === 'vc-resume') return void voice.resume();

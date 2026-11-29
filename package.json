@@ -6,6 +6,7 @@
   "description": "Generic retail AI core - runtime sync + deterministic sales/profit engine (Phase 2A).",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:supported": "node scripts/run-test-suite.mjs",
     "sync:catalog": "node src/sync/index.js catalog",
     "sync:inventory": "node src/sync/index.js inventory",
     "sync:cost": "node src/sync/index.js cost",
@@ -24,6 +25,8 @@
     "procurement:phone": "node src/procurement/server/phone.js",
     "procurement:parity": "node test/postgres/procurement-parity.mjs",
     "marketing:report": "node --env-file=.env src/marketing/index.js",
+    "social": "node src/social/server/index.js",
+    "social:cli": "node src/social/cli.js",
     "customers:report": "node --env-file=.env src/customers/index.js",
     "finance": "node --env-file=.env src/finance/cli.js",
     "finance:dashboard": "node --env-file=.env src/finance/server/index.js",
@@ -57,7 +60,13 @@
     "sourcing:e2e:signin": "node test/e2e/sourcing-hosted-signin.e2e.js",
     "core:e2e": "node test/e2e/core-pilot.e2e.js",
     "nordla:e2e": "node test/e2e/nordla-entry.e2e.js",
-    "growth": "node src/growth/server/serve.js"
+    "nordla:design:e2e": "node test/e2e/nordla-design.e2e.js",
+    "growth": "node src/growth/server/serve.js",
+    "creator:demo": "node scripts/creator-demo.mjs",
+    "creator:hosted-demo": "node scripts/creator-hosted-demo.mjs",
+    "creator:live": "node scripts/creator-live.mjs",
+    "creator:live-sim": "node scripts/creator-live-sim.mjs",
+    "creator:live-check": "node scripts/creator-live-check-catalog.mjs"
   },
   "engines": {
     "node": ">=20"
