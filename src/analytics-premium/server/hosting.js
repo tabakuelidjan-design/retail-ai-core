@@ -15,6 +15,7 @@ import { timingSafeEqual, createHash, randomBytes } from 'node:crypto';
 import { createTicketVerifier, ANALYTICS_SSO_AUDIENCE } from '../../finance/sso-ticket.js';
 export { ANALYTICS_SSO_AUDIENCE };
 import { isIP } from 'node:net';
+import { proxySecretOk } from '../../shared/proxy-secret.js';
 
 export class HostingConfigError extends Error {}
 
@@ -81,13 +82,25 @@ const cookieOf = (req, name) => { for (const part of String(req.headers?.cookie 
 
 /**
  * sso (optional, hosted): { secret, merchantId } - GET /sso?t=<ticket> issued by the Nordla server for a signed-in person with the right role: a valid, unused, unexpired ticket for THIS merchant opens an
- * 8 h session (HttpOnly, Secure, SameSite=Strict cookie, kept in memory) and lands on the dashboard. The access token keeps working as before; nothing is served without one of the two.
+ * 8 h session (HttpOnly, Secure, SameSite=Lax cookie (Lax: sent on the cross-site redirect from Core), kept in memory) and lands on the dashboard. The access token keeps working as before; nothing is served without one of the two.
  */
-export function createGuard({ allowedHosts, token, trustProxyHops = 0, sso = null, ssoOnly = false, now = () => Date.now() }) {
+export function createGuard({ allowedHosts, token, trustProxyHops = 0, sso = null, ssoOnly = false, proxy = null, now = () => Date.now() }) {
   if (ssoOnly && (!sso?.secret || sso.requirePerson !== true || typeof sso.checkAccess !== 'function')) throw new HostingConfigError('SSO-only mode requires personal Nordla sessions with current access checks.');
+  // N0 consolidation: the ticket is also checked against current access when it is used (Shopify line), on top of Core's own check before issuing it.
   const verifier = sso ? createTicketVerifier({ secret: sso.secret, merchantId: sso.merchantId, audience: ANALYTICS_SSO_AUDIENCE, now, module: 'analytics', requirePerson: sso.requirePerson === true, checkAccess: sso.checkAccess ?? null }) : null;
   const sessions = new Map(); // sid -> expiry (ms)
   const ssoPeople = new Map(); // sid -> { userId, role } for sessions opened by Nordla single sign-on
+  const pendingAccessChecks = new Map(); // same in-flight check can serve simultaneous API reads from one session
+  const currentAccess = (sid, person) => {
+    const running = pendingAccessChecks.get(sid);
+    if (running) return running;
+    const check = Promise.resolve()
+      .then(() => sso?.checkAccess ? sso.checkAccess({ merchantId: sso.merchantId, userId: person.userId, role: person.role, module: 'analytics', ...(person.authSessionId ? {authSessionId:person.authSessionId} : {}) }) : null)
+      .catch(() => null)
+      .finally(() => pendingAccessChecks.delete(sid));
+    pendingAccessChecks.set(sid, check);
+    return check;
+  };
   const tokenHash = sha(token);
   const failures = new Map();
   const base = { 'Cache-Control': 'no-store', 'Strict-Transport-Security': 'max-age=31536000', 'X-Robots-Tag': 'noindex, nofollow' };
@@ -98,6 +111,7 @@ export function createGuard({ allowedHosts, token, trustProxyHops = 0, sso = nul
     const ip = clientIpOf(req, trustProxyHops);
     const f = failures.get(ip) ?? { n: 0, until: 0 };
     if (f.until > now()) return deny(res, 429, 'TOO_MANY_ATTEMPTS');
+    // The ticket route first: a single-use, signed ticket is its own proof; the Core gateway adds the proxy secret to it too.
     if (verifier && req.method === 'GET' && String(req.url ?? '').split('?')[0] === '/sso') {
       const r = await verifier.verifyAsync(new URL(req.url, 'http://localhost').searchParams.get('t') ?? '');
       if (!r.ok) { f.n += 1; if (f.n >= 5) { f.until = now() + 5 * 60_000; f.n = 0; } failures.set(ip, f); return deny(res, 403, r.code); }
@@ -108,12 +122,28 @@ export function createGuard({ allowedHosts, token, trustProxyHops = 0, sso = nul
       res.writeHead(302, { ...base, Location: '/', 'Set-Cookie': `${SSO_COOKIE}=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SSO_SESSION_MS / 1000}` }); res.end();
       return false; // answered (redirect)
     }
+    // Core-proxied requests use the live Nordla session. The proxy secret authenticates these server-only identity headers;
+    // module access is rechecked against current membership, role, MFA assurance, and entitlement on every request.
+    if (proxy?.secret && proxySecretOk(req, proxy.secret)) {
+      const actor = {
+        merchantId: String(req.headers['x-nordla-identity-merchant'] ?? ''),
+        userId: String(req.headers['x-nordla-identity-user'] ?? ''),
+        authSessionId: String(req.headers['x-nordla-identity-session'] ?? ''),
+        role: String(req.headers['x-nordla-identity-role'] ?? ''),
+        module: 'analytics',
+      };
+      const access = await proxy.checkAccess(actor).catch(() => null);
+      if (!access?.ok) return deny(res, 403, 'CORE_ACCESS_REQUIRED');
+      failures.delete(ip);
+      for (const [k, v] of Object.entries(base)) res.setHeader(k, v);
+      return true;
+    }
     const sid = verifier ? cookieOf(req, SSO_COOKIE) : '';
     if (sid && (sessions.get(sid) ?? 0) > now()) {
-      // a session opened by Nordla single sign-on is re-checked on EVERY request (suspended, removed, role changed or entitlement gone = refused now)
       const p = ssoPeople.get(sid);
       if (p) {
-        const a = sso?.checkAccess ? await sso.checkAccess({ merchantId: sso.merchantId, userId: p.userId, role: p.role, module: 'analytics', ...(p.authSessionId ? {authSessionId:p.authSessionId} : {}) }).catch(() => null) : null;
+        // N0 consolidation: re-checked on EVERY request (Shopify line); simultaneous requests of one session share the same in-flight check (Analytics line).
+        const a = await currentAccess(sid, p);
         if (!a?.ok) { sessions.delete(sid); ssoPeople.delete(sid); return deny(res, 401, 'SESSION_REVOKED'); }
       }
       failures.delete(ip); for (const [k, v] of Object.entries(base)) res.setHeader(k, v); return true;

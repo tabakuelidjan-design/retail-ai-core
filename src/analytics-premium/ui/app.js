@@ -153,13 +153,28 @@ function coreMenu() {
   if (!window.NordlaCoreRail) return h('div', { class: 'core-rail-missing' });
   return window.NordlaCoreRail.create({ current: 'analytics', base: location.origin });
 }
-/** The module's sections in a horizontal bar above the central area, with the Ask Nordla action in the header. */
+/** The module's sections in a horizontal bar above the central area (coloured tabs with icons, Analytics line), with the
+ *  phone's Core menu button, the standalone way back and the Ask Nordla action (Shopify line). N0 consolidation keeps both. */
 function moduleTabs(activeRoute) {
   const standalone = location.pathname.split('/')[1] !== 'analyses';
+  const colors = {
+    brief: '#46778D',
+    changed: '#C1573F',
+    explore: '#7842B8',
+    customers: '#19946B',
+    products: '#E87924',
+  };
+  const icons = { brief: 'brief', changed: 'changed', explore: 'explore', customers: 'customers', products: 'products' };
   return h('div', { class: 'module-head' },
     window.NordlaCoreRail ? window.NordlaCoreRail.toggle() : null, // the phone's ☰ opens the Core menu
     standalone ? h('a', { class: 'back-core', href: '../' }, t('nav.backCore')) : null,
-    h('nav', { class: 'module-tabs', 'aria-label': 'Analyses' }, NAV_ITEMS.map(([route, ic, key, href]) => h('a', { class: 'module-tab' + (activeRoute === route ? ' active' : ''), href, 'aria-current': activeRoute === route ? 'page' : null }, NordlaIcon.semantic(ic, 'sm'), t(key)))),
+    h('nav', { class: 'analytics-tabs', 'aria-label': t('brand.name') },
+      NAV_ITEMS.map(([route, _semanticIcon, key, href]) => h('a', {
+        class: `analytics-tab ${activeRoute === route ? 'active' : ''}`,
+        href,
+        style: `--tab-color: ${colors[route] || '#46778D'}`,
+        ...(activeRoute === route ? { 'aria-current': 'page' } : {}),
+      }, h('span', { class: 'analytics-tab-icon' }, icon(icons[route] || 'spark', 18)), h('span', null, t(key))))),
     h('button', { class: 'cta-primary module-ask', type: 'button', on: { click: () => { if (window.nordlaAskOpen) window.nordlaAskOpen(); } } }, NordlaIcon.parle('onTerracotta', 'md'), t('nav.askNordla')));
 }
 function sidebar(activeRoute) {
@@ -196,7 +211,7 @@ async function refreshSyncPill() {
     const card = document.querySelector('[data-health-state]'); if (card) { const hs = NordlaHealth.healthState(s); card.textContent = t(hs.valueKey, hs.since ? fmtAgo(hs.since) : t('common.dash')); card.setAttribute('data-health-state', hs.state); const box = card.closest('.health-card'); if (box) box.className = `health-card health-${hs.tone}`; }
     const dot = el.querySelector('.sync-dot'); const label = el.querySelector('.sync-label');
     let text; let tone = 'ok';
-    if (s && s.reason === 'NO_SALES_SOURCE') { text = t('topbar.noSalesSource'); tone = 'mute'; } // this merchant has no sales connector: neutral, not a failure
+    if (s && s.reason === 'NO_SALES_SOURCE') { text = t('topbar.testDataNoSource'); tone = 'warn'; } // no sales connector: the figures on screen are test data, shown as such
     else if (!s || !s.available) { text = t('topbar.syncUnknown'); tone = 'warn'; }
     else if (s.latestFailed) { text = t('topbar.syncFailed', fmtAgo(s.lastSuccess && s.lastSuccess.finishedAt)); tone = 'bad'; }
     else if (s.stale) { text = t('topbar.syncStale', fmtAgo(s.lastSuccess && s.lastSuccess.finishedAt)); tone = 'warn'; }
