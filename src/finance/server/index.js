@@ -22,6 +22,7 @@ import { latestSyncStatus } from '../../sync/run-log.js';
 import { mergeRetailHistory } from '../retail-history.js';
 import { HostingConfigError, resolveHosting } from './hosting.js';
 import { releaseOf } from '../../identity/release.js';
+import { bankAdapterFromEnv } from '../bank-provider-env.js';
 
 const AUDIT_LOG = 'data/local/finance/audit.log';
 
@@ -52,6 +53,8 @@ export async function startFinanceServer({ env = process.env, runtimeDeps = {}, 
   await mkdir('data/local/finance', { recursive: true });
   if (!existsSync(SETTINGS_PATH)) await saveSettings(await loadSettings());
   const app = createFinanceApp({ release: releaseOf(env),
+    // Optional bank connection: OFF unless FINANCE_BANK_PROVIDER=enable-banking AND its settings are complete; otherwise today's behaviour (no bank), never a failed start.
+    bankAdapter: bankAdapterFromEnv(env, { log }),
     merchantId: rt.merchant.id, store: rt.store, token, retail: rt.retail, priceSource: createShopifyPriceSource(rt.shopify), salesConnector: rt.shopify,
     // Shopify stock applier gated by the connector state: NOT_CONFIGURED / MISCONFIGURED / UNAVAILABLE block it explicitly.
     // Stock WRITES to Shopify stay off for an OAuth connection in V1 (read-only scopes): the applier reports NOT_CONFIGURED for it.
