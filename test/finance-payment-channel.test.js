@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolveInStorePayment, imputedFees, dedupeOrders, normalizeGatewayLabel } from '../src/finance/payment-channel.js';
 import { cleanPaymentInput } from '../src/finance/input.js';
 
-// Historical HABB POS sales (labels as Shopify returned them, 2026-11-17 read).
+// Historical POS sales of the pilot merchant (labels as Shopify returned them, 2026-11-17 read).
 const HISTORICAL_QR_NOTED_SUMUP = { id: 'gid://shopify/Order/1125', gatewayLabel: 'sumup', amount: '29.90' }; // #1125, 2026-11-05
 const REAL_SUMUP = { id: 'gid://shopify/Order/1123', gatewayLabel: 'sumup', amount: '109.70' }; // #1123, 2026-11-05 (fixture: justificatif to be added by the owner)
 
