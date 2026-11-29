@@ -189,7 +189,7 @@ async function browser(srv, { local = {}, lang = 'fr', pathname = '/' } = {}) {
   const document = { createElement: (t) => new Node(t), createTextNode: (s) => ({ nodeType: 3, data: s }), getElementById: (id) => (id === 'app' ? root : byId(id)),
     get cookie() { return [...jar].filter(([k]) => k === CSRF).map(([k, v]) => `${k}=${v}`).join('; '); } };
   const localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : (k === 'nordla_lang' ? lang : null)), setItem: (k, v) => { ls.set(k, String(v)); }, key: (i) => [...ls.keys()][i] ?? null, get length() { return ls.size; } };
-  const ctx = { document, console: { error: (...a) => errors.push(a.join(' ')), log() {} }, localStorage, fetch: realFetch, Intl, Math, Date, JSON, Object, Array, Set, Map, Number, String, Error, Promise, setTimeout, location: { reload() { ctx.reloaded = true; }, pathname, hash: '' }, reloaded: false };
+  const ctx = { document, console: { error: (...a) => errors.push(a.join(' ')), log() {} }, localStorage, fetch: realFetch, Intl, Math, Date, JSON, Object, Array, Set, Map, Number, String, Error, Promise, setTimeout, location: { reload() { ctx.reloaded = true; }, pathname, search: '', hash: '' }, reloaded: false }; // N0: the page path stays a parameter (HOS-13 runs under /growth/); search added by the sign-in fix branch
   ctx.window = ctx; ctx.window.addEventListener = () => {}; ctx.window.location = ctx.location;
   vm.createContext(ctx);
   // the page's tiny element helper (app.js defines the real one): same contract for what session.js uses (class, id, on, disabled, children)
