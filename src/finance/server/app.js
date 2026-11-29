@@ -400,7 +400,9 @@ export function createFinanceApp(deps) {
     // Never included for an anonymous caller.
     const withSettings = s && ctx.url.searchParams.get('include') === 'settings';
     if (withSettings && s.unconfirmed) { s.expires = Date.now() + SESSION_MS; delete s.unconfirmed; sessions.set(cookies(ctx.req)[COOKIE], s); } // the explicit start confirms the session
-    json(ctx.res, 200, s ? { authenticated: true, csrf: s.csrf, ...(deps.homeUrl ? { nordlaHome: deps.homeUrl } : {}), ...(withSettings ? { settings: await timed(ctx.res, 'settings', settingsPayload) } : {}) } : { authenticated: false });
+    // ssoOnly (present only in SSO-only mode) tells the page to show "open from Nordla Core" instead of a token form.
+    const ssoOnly = deps.ssoOnly ? { ssoOnly: true } : {};
+    json(ctx.res, 200, s ? { authenticated: true, csrf: s.csrf, ...(deps.homeUrl ? { nordlaHome: deps.homeUrl } : {}), ...ssoOnly, ...(withSettings ? { settings: await timed(ctx.res, 'settings', settingsPayload) } : {}) } : { authenticated: false, ...ssoOnly, ...(deps.ssoOnly && deps.homeUrl ? { nordlaHome: deps.homeUrl } : {}) });
   }, { public: true });
 
   on('POST', '/api/logout', async (ctx) => { sessions.delete(cookies(ctx.req)[COOKIE]); json(ctx.res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${cookieFlags}` }); });

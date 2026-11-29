@@ -335,6 +335,11 @@ async function loadSettings(pre) { const r = pre ?? await api('GET', 'api/settin
 
 // ---------- login ----------
 function renderLogin() {
+  // Hosted SSO-only mode: the server refuses the shared token, so no token form is shown; the way in is Nordla Core.
+  if (state.ssoOnly) {
+    show(h('div', { class: 'login card' }, h('div', { style: 'display:flex;justify-content:flex-end' }, langSwitch()), h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')), state.nordlaHome ? h('a', { class: 'primary', href: state.nordlaHome }, tt('Back to Nordla')) : null));
+    return;
+  }
   const inp = h('input', { type: 'password', placeholder: 'Access token', autocomplete: 'current-password' });
   const msg = h('div');
   const go = async () => { try { const r = await api('POST', 'api/login', { token: inp.value }); state.csrf = r.csrf; inp.value = ''; await loadSettings(); route(); } catch (e) { fail(e, msg); } };
@@ -1392,7 +1397,7 @@ async function route() {
     show(h('div', { class: 'shell shell-embedded' }, h('div', { class: 'mainarea' }, h('nav', { class: 'fin-hnav', 'aria-label': 'Finance navigation' }, FIN_HNAV.map((item) => h('a', { href: item.href }, h('span', { class: 'fin-hnav-icon', style: `color:${item.colour}` }, svgIcon(item.icon, 18)), h('span', { class: 'fin-hnav-label' }, tr(item.label))))), h('main', { class: 'main premium' }, h('p', { class: 'muted', role: 'status' }, tt('Loading...'))))));
   }
   // One request instead of two at startup: the session answer carries the settings when signed in.
-  if (!state.csrf) { try { const s = finPrefetchedSession ? (finPrefetchedSession.authenticated ? finPrefetchedSession : await api('GET', 'api/session?include=settings')) : await api('GET', 'api/session?include=settings'); finPrefetchedSession = null; if (s.authenticated) { state.csrf = s.csrf; state.nordlaHome = s.nordlaHome || null; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return renderLogin(); } }
+  if (!state.csrf) { try { const s = finPrefetchedSession ? (finPrefetchedSession.authenticated ? finPrefetchedSession : await api('GET', 'api/session?include=settings')) : await api('GET', 'api/session?include=settings'); finPrefetchedSession = null; state.ssoOnly = s.ssoOnly === true; state.nordlaHome = s.nordlaHome || null; if (s.authenticated) { state.csrf = s.csrf; state.nordlaHome = s.nordlaHome || null; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return renderLogin(); } }
   if (pendingBankReturn) { const ret = pendingBankReturn; pendingBankReturn = null; await processBankReturn(ret); }
   const [path, qs] = (location.hash.slice(1) || '/').split('?'); const q = new URLSearchParams(qs || ''); const parts = path.split('/').filter(Boolean);
   try {
