@@ -309,7 +309,8 @@ function renderOpportunities(main, safe) {
   const siteBlock = safe(opSiteCard); if (siteBlock) main.appendChild(siteBlock); // lot _07: shown only when a site source is wired (connected or explicitly not connected)
   const adsBlock = safe(opAdsCard); if (adsBlock) main.appendChild(adsBlock); // lot _06: shown only when an ad source is wired (connected or explicitly not connected)
   main.appendChild(h('div', { class: 'gr-pr-sections' }, safe(opFixCard), safe(opWatchCard))); // folded: the signal stays visible in the closed label
-  main.appendChild(safe(opDossierCard)); // N0 consolidation: the correction dossier download (recovery branch, read-only Markdown)
+  // N0 consolidation: opDossierCard (correction dossier download, recovery branch) is NOT mounted here: this page is the validated Growth layout
+  // (three sections). Where the download goes is an owner decision; the dossier backend and the card function stay in the code.
   main.appendChild(h('p', { class: 'ex-foot gr-pr-foot' }, t('gr.op.foot')));
 }
 
