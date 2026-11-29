@@ -52,7 +52,10 @@ import { FinanceError, createDraft, daysBetween, effectiveStatus, settlement, va
 import { cleanBankReconcile, cleanCompany, cleanDocumentInput, cleanLines, cleanPaymentCommand, cleanPaymentFollowUp, cleanPaymentInput, cleanVat, isDate } from '../input.js';
 import { orderTotalsFromLedger } from '../linking.js';
 import { formatCents, fromScaled, percentToBp, toCents } from '../money.js';
-import { money, renderDocumentPdf, unitPrice as unitPriceText } from '../pdf.js';
+import { money, unitPrice as unitPriceText } from '../pdf.js';
+import { renderDocumentVersioned } from '../pdf-version.js';
+import { createOcrExtractor, withOcrFallback } from '../ocr-scan.js';
+import { recommandConfigStatus } from '../peppol-recommand.js';
 import { buildContacts, contactDetail, contactExportRow, planImport, activityCounts, contactDisplayName, possibleNameDuplicate, roleChangeProblems } from '../contacts.js';
 import { buildPeriodReport, buildPurchaseAnalytics, buildSalesAnalytics } from '../analytics.js';
 import { toCsv } from '../export-csv.js';
@@ -155,7 +158,7 @@ export function createFinanceApp(deps) {
   // Legal artifacts and Peppol, behind the provider contract (no provider selected: the null provider transmits nothing and pretends nothing)
   const peppolProvider = () => deps.peppolProvider ?? (deps.accessPoint ? legacyAdapterAsProvider(deps.accessPoint) : NoPeppolProvider);
   const legalServices = (settings) => {
-    const legal = createLegalArtifacts({ store, merchantId, storage: attachmentStore, clock, renderPdf: renderDocumentPdf, audit, defaultBuyerReference: settings.peppol?.defaultBuyerReference ?? 'document_number' });
+    const legal = createLegalArtifacts({ store, merchantId, storage: attachmentStore, clock, renderPdf: async (doc, o) => (await renderDocumentVersioned(doc, o)).buffer, audit, defaultBuyerReference: settings.peppol?.defaultBuyerReference ?? 'document_number' });
     const own = endpointOf({ address: { countryCode: 'BE' }, enterpriseNumber: settings.seller?.enterpriseNumber, vatNumber: settings.seller?.vatNumber });
     const peppol = createPeppolService({ store, merchantId, provider: peppolProvider(), legal, storage: attachmentStore, inbox: inboxFor(), clock, ownEndpoints: own ? [`${own.scheme}:${own.id}`] : [] });
     return { legal, peppol };
@@ -616,10 +619,16 @@ export function createFinanceApp(deps) {
     const v = await svc.view(idParam(ctx.m[1]));
     const original = v.doc.type === 'credit_note' && v.doc.relatedDocumentId ? (await svc.get(v.doc.relatedDocumentId).catch(() => null))?.number : null;
     let buf = null; let archived = null;
-    if (v.doc.lockedAt) { const o = await legalServices(settings).legal.originalPdf(v.doc.id).catch(() => null); if (o?.verified) { buf = o.data; archived = o.artifact.classification; } }
-    buf ??= await renderDocumentPdf(v.doc, { settlement: v.settlement ?? null, originalNumber: original, branding: settings.branding });
+    // An issued document with an archived original is served from that original, or refused: an integrity failure is never hidden by a silent re-render.
+    // Only a document with NO archived original (issued before archiving existed) gets a regenerated copy, labelled as such in the headers.
+    if (v.doc.lockedAt) {
+      const o = await legalServices(settings).legal.originalPdf(v.doc.id).catch((e) => { if (e?.code === 'ARTIFACT_NOT_FOUND') return null; throw e; });
+      if (o) { if (!o.verified) throw new HttpError(409, 'ARTIFACT_INTEGRITY_FAILED', { problem: o.problem }); buf = o.data; archived = o.artifact.classification; }
+    }
+    let rendererVersion = 'ARCHIVED';
+    if (!buf) { const r = await renderDocumentVersioned(v.doc, { settlement: v.settlement ?? null, originalNumber: original, branding: settings.branding }); buf = r.buffer; rendererVersion = r.rendererVersion; }
     const name = safeName(`${v.doc.type}_${v.doc.number ?? 'draft'}`);
-    send(ctx.res, 200, buf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${ctx.url.searchParams.get('download') ? 'attachment' : 'inline'}; filename="${name}.pdf"`, 'Cache-Control': 'no-store', 'X-Nordla-Artifact': archived ?? 'REGENERATED_ON_DEMAND' });
+    send(ctx.res, 200, buf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `${ctx.url.searchParams.get('download') ? 'attachment' : 'inline'}; filename="${name}.pdf"`, 'Cache-Control': 'no-store', 'X-Nordla-Artifact': archived ?? 'REGENERATED_ON_DEMAND', 'X-Nordla-Renderer': rendererVersion });
   });
 
   // ---------- Belgian compliance, legal artifacts, Peppol ----------
@@ -972,10 +981,12 @@ export function createFinanceApp(deps) {
     json(ctx.res, 200, { asOf: today, currency: settings.defaults.currency, foreign: { salesDocuments: foreignSales, purchaseDocuments: inboxCounts.toPayForeign ?? 0 }, actions: actions.map((a) => ({ ...a, amount: a.cents != null ? money(a.cents, settings.defaults.language) : null })) });
   });
 
-  on('GET', '/api/connectors', async (ctx) => json(ctx.res, 200, { connectors: connectorStatus({ accountingExport: deps.accountingExport, bankReconciliation: deps.bankReconciliation, customerPortal: deps.customerPortal, mail: mailer(), accessPoint: accessPoint(), inbox: INBOX_ADAPTERS }) }));
+  on('GET', '/api/connectors', async (ctx) => json(ctx.res, 200, { connectors: connectorStatus({ accountingExport: deps.accountingExport, bankReconciliation: deps.bankReconciliation, customerPortal: deps.customerPortal, mail: mailer(), accessPoint: accessPoint(), inbox: INBOX_ADAPTERS, peppol: peppolCardStatus() }) }));
 
   // ---------- Peppol: provider-neutral states and topology. Nothing is transmitted without a configured Access Point AND the merchant's approval. ----------
   const accessPoint = () => deps.accessPoint ?? NullAccessPointAdapter;
+  // Peppol card (send only). Server-side secrets: names only leave the server, never values.
+  const peppolCardStatus = () => { const st = recommandConfigStatus(process.env); return { name: 'recommand', label: st.environment === 'production' ? 'Production' : 'Test (Playground)', configured: st.configured, environment: st.environment, missing: st.missing }; };
   const apConfigured = () => peppolProvider().name !== 'none';
   const PEPPOL_STATES = OUT_STATES;
   const peppolStateOf = (events) => { const last = [...events].reverse().find((e) => /^PEPPOL_/.test(e.action)); return last ? { status: last.action.replace('PEPPOL_', ''), at: last.at, providerMessageId: last.detail?.providerMessageId ?? null, detail: last.detail?.detail ?? null } : null; };
@@ -1017,7 +1028,7 @@ export function createFinanceApp(deps) {
   const attachmentStore = deps.attachmentStore ?? createMemoryAttachmentStore();
   // the merchant's own identity (Settings > seller): a PDF shows both parties, the reader must never take ours for the supplier's
   const ownIdentity = async () => { const s = (await settingsIo.load()).seller ?? {}; return { vatNumbers: [s.vatNumber].filter(Boolean), enterpriseNumbers: [s.enterpriseNumber].filter(Boolean), ibans: [s.iban].filter(Boolean), names: [s.name].filter(Boolean) }; };
-  const inboxFor = () => createInboxService({ store, attachments: attachmentStore, extractor: deps.documentExtractor ?? defaultExtractor, merchantId, now: clock.now, audit, ownIdentity });
+  const inboxFor = () => createInboxService({ store, attachments: attachmentStore, extractor: deps.documentExtractor ?? withOcrFallback(defaultExtractor, createOcrExtractor({ command: process.env.FINANCE_OCR_COMMAND || null })), merchantId, now: clock.now, audit, ownIdentity });
   // the merchant's civil date (their configured time zone), for every day-based reading of a due date; never the server's zone
   // `today` = the merchant's civil date, computed once per request by a list (not once per purchase: each computation builds an Intl formatter)
   const itemView = (raw, today = clock.today()) => { const r = new Proxy(raw, { get: (t, k) => t[k] ?? null }); return {
@@ -1192,7 +1203,7 @@ export function createFinanceApp(deps) {
   // ---------- Accountant export (data package): CSV + manifest + SHA-256 + README + missing-artifacts. Read-only on the truths; the package is in memory only and expires. ----------
   const exportsMem = new Map();
   const exportFor = async () => { const settings = await settingsIo.load(); return createAccountantExportService({ store, merchantId, clock, merchant: { name: settings.seller?.name ?? null }, attachments: attachmentStore, inbox: inboxFor(), sourceSchemaVersion: '20261005090000',
-    finance: { listInvoices: () => loadDocsForReports(store, merchantId) }, renderPdf: async (doc, x) => renderDocumentPdf(doc, { settlement: x.settlement ?? null, branding: settings.branding }), cashCurrency: settings.defaults.currency }); };
+    finance: { listInvoices: () => loadDocsForReports(store, merchantId) }, renderPdf: async (doc, x) => (await renderDocumentVersioned(doc, { settlement: x.settlement ?? null, branding: settings.branding })).buffer, cashCurrency: settings.defaults.currency }); };
   const periodSpec = (src) => { const g = (k) => (src instanceof URLSearchParams ? src.get(k) : src?.[k]); return { kind: g('kind'), year: g('year'), month: g('month'), quarter: g('quarter'), from: g('from'), to: g('to') }; };
   const exportPeriodGuard = async (fn) => { try { return await fn(); } catch (e) { if (e?.code === 'PERIOD_INVALID') fields([{ field: 'period', code: 'PERIOD_INVALID' }]); throw e; } };
   on('GET', '/api/accountant-export/preview', async (ctx) => json(ctx.res, 200, await exportPeriodGuard(async () => (await exportFor()).preview(periodSpec(ctx.url.searchParams)))));
@@ -1460,6 +1471,8 @@ export function createFinanceApp(deps) {
       if (!(deps.allowedHosts ? deps.allowedHosts.includes(host.toLowerCase()) : LOCAL_HOST.test(host))) throw new HttpError(403, 'HOST_NOT_ALLOWED');
       const url = new URL(req.url, `http://${host}`);
       // Static files (shared Nordla files first, then Finance's own): compressed, validated, versioned - see static-assets.js.
+      // Phase 4: which code runs (commit and branch only, no data), before any session or route check.
+      if (req.method === 'GET' && url.pathname === '/version') return json(res, 200, { service: 'finance', ...(deps.release ?? { sha: 'unknown', branch: 'unknown', source: 'none' }) });
       if (req.method === 'GET' && url.pathname === '/sso') return await handleSso(req, res, url);
       if (req.method === 'GET' && await staticAssets.serve(req, res, url, send)) return;
       if (!url.pathname.startsWith('/api/')) throw new HttpError(404, 'NOT_FOUND');
@@ -1471,7 +1484,7 @@ export function createFinanceApp(deps) {
         const sso = sessions.get(openedSid).sso;
         const accessTrace = []; // per-step timings of this check (durations only), shown in Server-Timing
         // the session's merchant is fixed when it opens (the verified ticket): a session of another merchant is never used here (fail closed)
-        if (sso.merchantId !== merchantId) sessions.delete(openedSid);
+        if (sso.merchantId != null && sso.merchantId !== merchantId) sessions.delete(openedSid); // N0: same rule as sessionServesMerchant (a session bound to another merchant is never used; an unbound one is refused by sessionOf in SSO-only mode)
         const accessKey = createHash('sha256').update(`${openedSid}|${merchantId}|finance`).digest('hex'); // the key is a hash: no session value is kept in clear
         const again = deps.sso?.checkAccess ? await timed(res, 'access', () => sharedAccess(accessKey, () => deps.sso.checkAccess({ trace: accessTrace, merchantId, userId: sso.userId, role: sso.role, module: 'finance', ...(sso.authSessionId ? {authSessionId:sso.authSessionId} : {}) }).catch(() => null))) : null;
         for (const x of accessTrace) res.__timings.push(`access-${x}`);

@@ -1,11 +1,14 @@
 :root {
-  --accent: #183247; --accent-ink: #ffffff; --bg: #f6f3ee; --card: #ffffff; --ink: #1c2530; --muted: #667085; --line: #e3ddd3;
-  --ok: #1f7a4d; --warn: #b26a00; --bad: #b3261e; --info: #2a5db0; --radius: 10px; --gap: 16px;
+  /* Nordla common system (Core values): cool canvas, 1px grey lines, navy accent, 14px radius. */
+  --accent: #0f2a52; --accent-ink: #ffffff; --bg: #f4f5f7; --card: #ffffff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+  --ok: #1f7a4d; --warn: #b26a00; --bad: #b3261e; --info: #2456c7; --radius: 14px; --gap: 16px;
+  /* Core's sans stack (the Nordla system). Overrides the shared Lora/Montserrat tokens for Finance only; nordla-tokens.css is untouched. */
+  --font-ui: ui-sans-serif, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1; }
 a { color: var(--accent); }
-h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0 0 12px; } h3 { font-size: 14px; margin: 0 0 8px; }
+h1 { font-size: 24px; font-weight: 650; letter-spacing: -.02em; margin: 0 0 4px; } h2 { font-size: 15px; font-weight: 650; letter-spacing: -.01em; margin: 0 0 12px; } h3 { font-size: 14px; margin: 0 0 8px; }
 .muted { color: var(--muted); } .small { font-size: 13px; } .right { text-align: right; } .nowrap { white-space: nowrap; }
 .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
 .side { background: var(--accent); color: var(--accent-ink); padding: 18px 12px; position: sticky; top: 0; height: 100vh; overflow: auto; }

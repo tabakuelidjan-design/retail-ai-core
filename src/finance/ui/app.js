@@ -62,6 +62,11 @@ const mount = (parent, node) => { if (node) parent.appendChild(node); return par
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 const show = (...nodes) => { clear(app); nodes.forEach((n) => app.appendChild(n)); };
 
+// Navigation race guard: a view whose data arrives after a newer view has started must not render over it.
+// Each call to begin() returns a token; only the most recent token is still current.
+const createLatestGuard = () => { let current = 0; return { begin: () => ++current, isCurrent: (token) => token === current }; };
+const docView = createLatestGuard();
+
 // ---------- text helpers ----------
 const TXT = {
   REQUIRED: 'Required', QUANTITY_INVALID: 'Enter a quantity (up to 3 decimals)', UNIT_PRICE_INVALID: 'Enter a unit price (up to 4 decimals)', VAT_RATE_INVALID: 'Choose a VAT rate', DISCOUNT_INVALID: 'Invalid discount',
@@ -207,6 +212,7 @@ const NAV = [
   { href: '#/', label: 'Home', icon: 'home', nordla: 'accueil', primary: true },
   { href: '#/todo', label: 'To do', icon: 'check', nordla: 'aFaire', primary: true },
   { href: '#/sales', label: 'Sales', icon: 'doc', nordla: 'ventes', primary: true },
+  { href: '#/receivables', label: 'Payments and receivables', icon: 'clock', primary: false }, // existing screen, previously reachable only by its address
   { href: '#/purchases', label: 'Purchases', icon: 'cart', nordla: 'achats', primary: false },
   { href: '#/bank', label: 'Bank & Cash', icon: 'coins', nordla: 'banqueEtCaisse', primary: true },
   { href: '#/contacts', label: 'Contacts', icon: 'building', nordla: 'contacts', primary: false },
@@ -298,6 +304,10 @@ async function refreshSyncPill() {
   } catch (e) { /* the pill keeps its neutral text */ }
 }
 
+/** Core menu (the same entries and order as the Nordla Core home). Pages of other modules open on the Nordla address. */
+/** The Core menu: the shared Nordla frame (src/shared/nordla-core-rail.js). Absent when that script did not load; Finance still works. */
+function coreRail() { return window.NordlaCoreRail ? window.NordlaCoreRail.create({ current: 'finance', base: state.nordlaHome }) : null; }
+function menuToggle() { return window.NordlaCoreRail ? window.NordlaCoreRail.toggle() : null; }
 function layout(active, ...content) {
   const seller = (state.settings && state.settings.seller && state.settings.seller.name) || 'Finance';
   const initial = seller.trim().charAt(0).toUpperCase() || 'F';
@@ -1042,11 +1052,13 @@ function linesTable(d) {
   return h('table', null, h('tr', null, ['#', 'Description', 'Qty', 'Unit price', 'Discount', 'VAT', 'Net'].map((x, i) => h('th', { class: i >= 2 ? 'num' : '' }, x))), d.doc.lines.map((l, i) => h('tr', null, h('td', null, l.position), h('td', null, l.description), h('td', { class: 'num' }, t.lines[i].quantity), h('td', { class: 'num' }, t.lines[i].unitPrice), h('td', { class: 'num' }, t.lines[i].discount), h('td', { class: 'num' }, t.lines[i].vatRate), h('td', { class: 'num' }, t.lines[i].net))));
 }
 async function viewDoc(id) {
+  const token = docView.begin();
   const main = layout(null);
   const box = h('div'); main.appendChild(box);
   const reload = () => viewDoc(id);
   let d;
-  try { d = await api('GET', `api/documents/${id}`); } catch (e) { return fail(e, box); }
+  try { d = await api('GET', `api/documents/${id}`); } catch (e) { if (docView.isCurrent(token)) fail(e, box); return; }
+  if (!docView.isCurrent(token)) return; // a newer document view started while this answer was in flight
   const cur = d.currency;
   const has = (a) => d.actions.includes(a);
   const call = (path, body, msg) => async () => { try { await api('POST', `api/documents/${id}/${path}`, body || {}); toast(msg, 'ok'); reload(); } catch (e) { fail(e); if (e.fields || e.code.startsWith('NOT_READY')) reload(); } };
@@ -1069,6 +1081,8 @@ async function viewDoc(id) {
       h('div', { class: 'actions' }, badge(d.effectiveStatus), h('span', { class: 'muted' }, d.customer), d.revenueBasis ? h('span', { class: `tag ${d.revenueBasis === 'linked_source_order' ? 'linked' : 'standalone'}` }, h('span', { class: 'dot-i' }), d.revenueBasis === 'linked_source_order' ? 'linked - no extra revenue' : 'standalone - additive') : null)),
     h('div', { class: 'dh-figures' }, heroFigs.map(([label, value, tone]) => h('div', { class: 'dh-fig' }, h('div', { class: 'headline-label' }, label), h('div', { class: `headline-figure ${tone || ''}` }, value)))));
   box.appendChild(dochero);
+  // the detail response keeps the lock timestamp under doc (top level for older responses)
+  const locked = !!(d.lockedAt || d.doc?.lockedAt);
   const top = h('div', { class: 'topbar' },
     h('div', { class: 'actions' },
       has('edit') ? h('a', { class: 'btn', href: `#/doc/${id}/edit` }, 'Edit draft') : null,
@@ -1082,9 +1096,16 @@ async function viewDoc(id) {
       has('credit_note') ? h('button', { on: { click: () => creditModal(d) } }, 'Create credit note') : null,
       has('refund') ? h('button', { class: 'primary', on: { click: () => refundModal(d, reload) } }, 'Record a refund') : null,
       has('cancel') ? h('button', { class: 'danger', on: { click: () => confirmModal('Cancel draft', 'This draft will be cancelled. No number is used.', 'Cancel draft', call('cancel', {}, 'Draft cancelled')) } }, 'Cancel draft') : null,
-      h('a', { class: 'btn', href: `${FIN_API_BASE}api/documents/${id}/pdf?download=1` }, 'Download PDF'),
+      // An issued document downloads its ARCHIVED original (byte-exact, hash-checked by the server). A draft or quote keeps the preview.
+      h('a', { class: 'btn', id: 'doc-download-pdf', href: locked ? `${FIN_API_BASE}api/documents/${id}/original-pdf` : `${FIN_API_BASE}api/documents/${id}/pdf?download=1` }, locked ? 'Download archived original' : 'Download PDF'),
       has('ubl') ? h('a', { class: 'btn', href: `${FIN_API_BASE}api/documents/${id}/ubl` }, 'Peppol/UBL file') : null));
   box.appendChild(top);
+  // Issued before archiving existed: say clearly that the download is a regenerated copy, never the original.
+  if (locked) api('GET', `api/documents/${id}/compliance`).then((c) => {
+    if (!docView.isCurrent(token)) return;
+    const a = document.getElementById('doc-download-pdf');
+    if (a && !c?.pdf) { a.href = `${FIN_API_BASE}api/documents/${id}/pdf?download=1`; a.textContent = 'Download regenerated copy'; a.title = tt('No archived original exists for this document: this PDF is regenerated, not the original issued file.'); }
+  }).catch(() => {});
   const FLOW = isQ ? [['DRAFT', 'Draft'], ['SENT', 'Sent'], ['ACCEPTED', 'Accepted'], ['CONVERTED', 'Converted']] : [['DRAFT', 'Draft'], ['READY_FOR_APPROVAL', 'Ready'], ['ISSUED', 'Issued'], ['SENT', 'Sent'], ['PAID', 'Paid']];
   const flowKey = { OVERDUE: 'SENT', PARTIALLY_PAID: 'SENT', CREDITED: 'PAID', REJECTED: 'DRAFT', CANCELLED: 'DRAFT' }[d.effectiveStatus] || d.effectiveStatus;
   const curIdx = Math.max(0, FLOW.findIndex(([v]) => v === flowKey));
