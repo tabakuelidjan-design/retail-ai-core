@@ -1,0 +1,28 @@
+{
+  "manifest": "nordla-v1-candidate",
+  "version": "2026-11-20.1",
+  "generated_by_hand_from_verified_shas": true,
+  "railway_verified": false,
+  "note": "No artificial Git merge. Each service deploys its own SHA. SHAs below were checked to exist with git cat-file on docs/v1-closure (2026-11-20).",
+  "services": {
+    "sourcing": { "NORDLA_SERVICE": "sourcing", "release_branch": "origin/release/sourcing-staging", "sha": "9a65da9e", "start": "node src/service-start.js", "railway": "unverified" },
+    "core":     { "NORDLA_SERVICE": "core", "release_branch": "origin/release/sourcing-staging", "sha": "9a65da9e", "start": "node src/service-start.js", "railway": "unverified" },
+    "finance":  { "NORDLA_SERVICE": "finance", "release_branch": "origin/release/finance-staging", "sha": "361c06f5", "start": "node src/service-start.js", "railway": "unverified" },
+    "analytics": { "NORDLA_SERVICE": "analytics", "release_branch": "origin/release/analytics-staging", "sha": "f440255c", "local_correction": "d0b92df3", "start": "node src/service-start.js", "railway": "unverified" },
+    "growth":   { "NORDLA_SERVICE": "growth", "release_branch": "origin/release/growth-staging", "sha": "fb9eafe4", "start": "node src/service-start.js", "railway": "unverified" }
+  },
+  "local_contract_and_ci_branches": {
+    "docs/v1-closure": "35b810ea",
+    "contracts/v1-sourcing": "9c964bea",
+    "contracts/v1-finance": "4fdf668f",
+    "contracts/v1-analytics": "946c12da",
+    "contracts/v1-growth": "a56014c7",
+    "fix/analytics-v1-tests": "d0b92df3",
+    "ci/growth-linux-v1": "111f2a60",
+    "feature/session-mfa-proof": "c1ec8b7b"
+  },
+  "not_pushed": true,
+  "not_merged": true,
+  "migrations_applied_remotely": false,
+  "mfa_session_proof": { "status": "deferred_to_v1_1", "branch": "feature/session-mfa-proof", "sha": "c1ec8b7b", "merged": false }
+}
