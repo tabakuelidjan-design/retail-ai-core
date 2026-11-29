@@ -21,6 +21,9 @@ export const INSTAGRAM_MINIMUM_SCOPES = Object.freeze(['instagram_business_basic
 // READ-ONLY set (owner request 2026-11-17): profile and media (basic) + insights. Nothing here can publish. Meta's documentation pairs these two for insights with Instagram Login
 // (developers.facebook.com/documentation/instagram-platform/insights, checked 2026-11-17). Opt-in: the default stays the publishing set above.
 export const INSTAGRAM_READ_SCOPES = Object.freeze(['instagram_business_basic', 'instagram_business_manage_insights']);
+// READING statistics (Growth > Abonnés) needs one more scope: instagram_business_manage_insights (Meta docs, user and media insights, checked 2026-11-15). It is NOT part of the minimum: an existing
+// publishing connection stays eligible, and the scope is requested only when the operator asks for it (`withInsights`), as a separate authorisation.
+export const INSTAGRAM_INSIGHTS_SCOPE = 'instagram_business_manage_insights';
 const PROFESSIONAL = ['Business', 'Media_Creator'];
 
 export function createInstagramOAuth({ http, timeoutMs, now = Date.now, scopes = INSTAGRAM_MINIMUM_SCOPES } = {}) {
@@ -42,7 +45,7 @@ export function createInstagramOAuth({ http, timeoutMs, now = Date.now, scopes =
     return deepFreeze({
       provider: PROVIDER.INSTAGRAM, external_id: account.id, display_name: account.username, account_type: account.accountType, location_name: null,
       granted_scopes: [...tokens.scopes], eligibility: { eligible: reasons.length === 0, reasons: [...new Set(reasons)].sort() }, review_signals: [],
-      safe_metadata: { account_type: account.accountType },
+      safe_metadata: { account_type: account.accountType, insights_scope_granted: tokens.scopes.includes(INSTAGRAM_INSIGHTS_SCOPE) },
     });
   };
 
@@ -57,12 +60,13 @@ export function createInstagramOAuth({ http, timeoutMs, now = Date.now, scopes =
       verified_at: '2026-10-09T00:00:00.000Z',
     }),
 
-    buildAuthorizationRequest({ appConfig, state, redirectUri = appConfig.redirectUri }) {
+    buildAuthorizationRequest({ appConfig, state, redirectUri = appConfig.redirectUri, withInsights = false }) {
       const url = new URL('https://www.instagram.com/oauth/authorize');
       url.searchParams.set('client_id', appConfig.clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set('response_type', 'code');
-      url.searchParams.set('scope', scopes.join(','));
+      // N0 consolidation: the configured set (`scopes`, publishing by default, or the read-only set) plus, on request, the insights scope.
+      url.searchParams.set('scope', [...new Set(withInsights ? [...scopes, INSTAGRAM_INSIGHTS_SCOPE] : scopes)].join(','));
       url.searchParams.set('state', state);
       return url.toString();
     },

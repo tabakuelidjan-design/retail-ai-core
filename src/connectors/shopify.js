@@ -163,6 +163,7 @@ export function createShopifyConnector({
 
   return {
     kind: 'shopify',
+    merchantId,
     configured,
     state,
     graphql,

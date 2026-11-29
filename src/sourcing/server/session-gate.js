@@ -16,10 +16,13 @@ const json = (res, status, body, headers = {}) => { res.writeHead(status, { 'con
 const SAFE = ['GET', 'HEAD'];
 const MFA_EXEMPT = /^\/api\/(security|auth)(\/|$)/; // enrolling the second factor and signing in stay reachable
 
-export function createSessionGate({ identity, security, features = {}, mfaRule = null }) {
+// features.ssoOnly (Growth, NORDLA_SSO_ONLY=1): the public session state says so (a boolean, no secret, no account), so the page can show
+// the single-sign-on message instead of a sign-in form. features.recovery: the e-mail recovery entry is offered. Absent by default: other servers' answers are unchanged.
+export function createSessionGate({ identity, security, moduleCode = 'sourcing', mfaRule = null, sessionAssurance = null, features = {} }) {
   if (!identity || typeof identity.authenticateAndOpenSession !== 'function' || typeof identity.resolveAccessSession !== 'function') throw new TypeError('createSessionGate needs the identity service of this server (createIdentityService)');
   if (!security || typeof security.guardMutation !== 'function') throw new TypeError('createSessionGate needs the HTTP security of this server (createHttpSecurity)');
-  if (identity.context?.module !== 'sourcing' || security.module !== 'sourcing') throw new TypeError('the identity and the HTTP security must both be built for the "sourcing" module');
+  // the default stays 'sourcing' (this server); another hosted module (the Creator) names its own, and BOTH collaborators must be built for exactly that module
+  if (identity.context?.module !== moduleCode || security.module !== moduleCode) throw new TypeError(`the identity and the HTTP security must both be built for the "${moduleCode}" module`);
   const refusal = (r) => ({ ok: false, status: r.response?.status ?? 403, body: r.response ?? { error: 'FORBIDDEN' } });
   const cookiesFor = (token) => [security.cookies.sessionCookie(token), security.cookies.csrfCookie(security.csrfTokenFor(token))];
   const cleared = () => [security.cookies.clearSessionCookie(), security.cookies.clearCsrfCookie()];
@@ -30,7 +33,8 @@ export function createSessionGate({ identity, security, features = {}, mfaRule =
       const g = security.guardRead(req); if (!g.ok) { json(res, g.response.status, g.response); return true; }
       const token = security.cookies.read(req.headers.cookie).session;
       const a = token ? await identity.resolveAccessSession(token) : null;
-      json(res, 200, a?.ok ? { mode: 'session', authenticated: true, role: a.role, ...(features.recovery ? { recovery: true } : {}) } : { mode: 'session', authenticated: false, ...(features.recovery ? { recovery: true } : {}) });
+      const flags = { ...(features.recovery ? { recovery: true } : {}), ...(features.ssoOnly === true ? { ssoOnly: true } : {}) };
+      json(res, 200, a?.ok ? { mode: 'session', authenticated: true, role: a.role, ...flags } : { mode: 'session', authenticated: false, ...flags });
       return true;
     }
     if (pathname === '/api/auth/login') {
@@ -52,15 +56,19 @@ export function createSessionGate({ identity, security, features = {}, mfaRule =
 
   /** Every other /api route: a valid session; for a change also the same-origin and CSRF checks. */
   async function authorize(req) {
-    const r = await authorizeBase(req);
-    try {
-    if (r.ok && mfaRule && !String(req.url ?? '').split('?')[0].match(MFA_EXEMPT) && await mfaRule.blocked(r.access)) {
-      return { ok: false, status: 403, body: { error: { code: 'MFA_REQUIRED_FOR_ROLE', message: 'Votre rôle exige la double authentification. Activez-la dans Paramètres › Sécurité pour retrouver l’accès.' } } };
-    }
-    } catch {
-      return { ok: false, status: 503, body: { error: { code: 'MFA_POLICY_UNAVAILABLE', message: 'La verification de securite est temporairement indisponible. Reessayez plus tard.' } } };
-    }
-    return r;
+    const result = await authorizeBase(req);
+    if (!result.ok) return result;
+    // The two checks depend only on the resolved access, so they run in parallel; the refusals keep the same order (assurance first, then MFA).
+    // N0 consolidation: the MFA-exempt paths (Shopify line: where the second factor is set up) stay exempt from the role's MFA rule.
+    const mfaExempt = Boolean(String(req.url ?? '').split('?')[0].match(MFA_EXEMPT));
+    const assurance = sessionAssurance ? sessionAssurance.check({...result.access,module:moduleCode}) : null;
+    const mfa = mfaRule && !mfaExempt ? Promise.resolve().then(() => mfaRule.blocked(result.access)).then((blocked) => ({ blocked }), () => ({ failed: true })) : null;
+    if (assurance) { const source = await assurance; if (!source.ok) return {ok:false,status:source.code==='SESSION_ASSURANCE_UNAVAILABLE'?503:401,body:{error:{code:source.code}}}; }
+    if (!mfa) return result;
+    const policy = await mfa;
+    if (policy.failed) return { ok: false, status: 503, body: { error: { code: 'MFA_POLICY_UNAVAILABLE', message: 'La verification de securite est temporairement indisponible. Reessayez plus tard.' } } };
+    if (policy.blocked) return { ok: false, status: 403, body: { error: { code: 'MFA_REQUIRED_FOR_ROLE', message: 'Votre rôle exige la double authentification. Activez-la dans Paramètres › Sécurité pour retrouver l’accès.' } } };
+    return result;
   }
   async function authorizeBase(req) {
     const method = String(req.method ?? '').toUpperCase();

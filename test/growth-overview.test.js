@@ -36,7 +36,7 @@ test('growth server: serves the page, its assets and the shared design system; C
     }
     for (const p of ['/campaigns.js', '/api/growth/campaigns']) assert.equal((await fetch(base + p)).status, 404, `${p} no longer exists`);
     // Reused Analytics stylesheet is served byte-identical (a reuse, not a fork).
-    assert.equal(await (await fetch(`${base}/style.css`)).text(), await readFile(new URL('../src/analytics-premium/ui/style.css', import.meta.url), 'utf8'));
+    assert.equal(await (await fetch(`${base}/style.css`)).text(), await readFile(new URL('../src/growth/ui/style.css', import.meta.url), 'utf8'));
     // No tenant configured: Vue d'ensemble states it, Opportunités refuses with the known safe code.
     const d = await (await fetch(`${base}/api/growth/overview`)).json();
     assert.equal(d.demo, undefined, 'no demonstration flag: nothing on this page is demonstration data');
@@ -89,11 +89,11 @@ test('growth UI: no data value lives in the UI - every figure, name and text com
   assert.ok(!/CHANNEL_LOGOS|campaignsCard|channelCard|renderCampaigns|roasFmt/.test(src), 'no Campagnes / channel code left');
 });
 
-test('growth UI: sidebar is Growth\'s own navigation (6 built pages + disabled entries Nordla AI, Paramètres), no Campagnes, no other module', async () => {
+test('growth UI: sidebar is Growth\'s own navigation (7 pages in the rail, Agents IA / Expériences / Administration in the foot), no Campagnes, no other module', async () => {
   const src = await readFile(new URL('app.js', UI), 'utf8');
   const keys = (block) => [...src.split(`const ${block} = [`)[1].split('];')[0].matchAll(/key: '(\w+)'/g)].map((m) => m[1]);
-  assert.deepEqual(keys('GROWTH_NAV'), ['overview', 'opportunities', 'potential', 'content', 'storeGrowth', 'audience']);
-  assert.deepEqual(keys('GROWTH_NAV_FOOT'), ['ai', 'settings']);
+  assert.deepEqual(keys('GROWTH_NAV'), ['overview', 'opportunities', 'potential', 'content', 'storeGrowth', 'audience', 'dropoff', 'pipeline', 'inbox', 'social', 'ads']);
+  assert.deepEqual(keys('GROWTH_NAV_FOOT'), ['agents', 'experiments', 'admin']);
   assert.ok(!/gr\.nav\.(finance|analytics|buying|afterSales|compliance|campaigns)|tresorerie|buyingSuppliers/.test(src), 'no other Nordla module in the Growth navigation');
 });
 
@@ -103,7 +103,7 @@ test('Vue d\'ensemble payload: real sources only - store sales from Croissance m
   assert.deepEqual(d.sources, { store: 'real', priorities: 'real' });
   // Removed for this beta (owner rule 2026-09-28): no attribution, pulse, AI insights or social content source exists.
   assert.deepEqual(Object.keys(d.kpis), ['fix', 'commercial', 'watch']);
-  assert.deepEqual(Object.keys(d).sort(), ['attention', 'currency', 'generatedAt', 'kpis', 'opportunities', 'real', 'sources', 'waiting']);
+  assert.deepEqual(Object.keys(d).sort(), ['attention', 'currency', 'fixDownSources', 'fixState', 'generatedAt', 'kpis', 'opportunities', 'real', 'sources', 'waiting']);
   assert.equal(JSON.stringify(d).includes('notConnected'), false, 'no "not connected" source left');
   assert.equal(d.real.store.net, store.kpis.storeNet.value);
   assert.equal(d.real.store.orders, store.kpis.storeOrders.value);
@@ -148,7 +148,7 @@ test('« À corriger maintenant » total: counted as corrections (one product ma
     for (const h of ['#/', '#/opportunities']) {
       const { root, errors } = await growthDom(h, { lang });
       assert.deepEqual(errors, []);
-      const tile = text(all(root, (n) => hasClass(n, 'ex-kpi'))[0]);
+      const tile = h === '#/' ? text(all(root, (n) => hasClass(n, 'ex-kpi'))[0]) : text(all(root, (n) => hasClass(n, 'gr-pr-fix'))[0]); // Opportunités: the total moved into the corrections section (the count tiles are gone)
       assert.ok(tile.includes(note) && tile.includes(hint), `${lang} ${h}: ${tile}`);
       assert.ok(!/éléments concernés|betrokken elementen|items affected/.test(text(root)), `${lang} ${h}: ambiguous wording`);
     }
@@ -158,17 +158,18 @@ test('« À corriger maintenant » total: counted as corrections (one product ma
 test('growth UI: FR, NL and EN dictionaries have exactly the same keys, and every key the pages build exists', async () => {
   const ctx = { window: {} };
   for (const l of ['fr', 'nl', 'en']) vm.runInNewContext(await readFile(new URL(`lang-${l}.js`, UI), 'utf8'), ctx);
+  vm.runInNewContext(await readFile(new URL('lang-agents.js', UI), 'utf8'), ctx); // the agents / administration texts live in their own file
   const D = ctx.window.NORDLA_DICTS;
   const fr = Object.keys(D.fr).sort();
   assert.deepEqual(Object.keys(D.nl).sort(), fr);
   assert.deepEqual(Object.keys(D.en).sort(), fr);
-  for (const f of ['app.js', 'opportunities.js']) {
+  for (const f of ['app.js', 'opportunities.js', 'agents.js']) {
     const src = await readFile(new URL(f, UI), 'utf8');
     for (const k of [...src.matchAll(/\bt\('(gr\.[\w.]+)'/g)].map((m) => m[1])) assert.ok(D.fr[k], `${f}: missing key ${k}`);
   }
   // Keys built from an engine value: every value an engine can emit has its text in the three languages.
   const dyn = [
-    ...['overview', 'opportunities', 'potential', 'content', 'storeGrowth', 'audience', 'ai', 'settings'].map((k) => `gr.nav.${k}`),
+    ...['overview', 'opportunities', 'potential', 'content', 'storeGrowth', 'audience', 'dropoff', 'ai', 'settings'].map((k) => `gr.nav.${k}`),
     ...CONTENT_CHECKS.flatMap((c) => [`gr.op.fix.content.${c.code}.title`, `gr.op.fix.content.${c.code}.why`]),
     ...POTENTIAL_STATUSES.map((s) => `gr.op.f.potential.${s}`),
     ...['risingBlocked', 'watch', 'declining', 'lowMargin', 'returns', 'storeSuggestionThin', 'notValidated', 'noProductEngine'].map((c) => `gr.op.why.${c}`),

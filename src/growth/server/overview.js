@@ -13,11 +13,17 @@
  *   store = Croissance magasin payload (or null), priorities = Opportunités payload (or null).
  */
 export function buildOverview({ now = new Date(), store = null, priorities = null } = {}) {
-  const pr = priorities && priorities.sections ? priorities : null;
+  // A true zero is a computed zero. When NONE of the four engines could be read, nothing was computed: priorities = null (the page shows dashes, never 0).
+  // When only some could not be read, the figures stand but are flagged partial and the missing sources are named (the UI says so).
+  const states = priorities && priorities.sources ? Object.entries(priorities.sources) : [];
+  const down = states.filter(([, v]) => v !== 'ok').map(([k]) => k);
+  const allDown = states.length > 0 && down.length === states.length;
+  const pr = priorities && priorities.sections && !allDown ? priorities : null;
   return {
     currency: (pr && pr.currency) || (store && store.currency) || 'EUR',
     generatedAt: now.toISOString(),
-    sources: { store: store ? 'real' : 'unavailable', priorities: pr ? 'real' : 'unavailable' },
+    sources: { store: store ? 'real' : 'unavailable', priorities: !pr ? 'unavailable' : down.length ? 'partial' : 'real' },
+    ...(pr && down.length ? { unavailableSources: down } : {}),
     kpis: {
       fix: pr ? { value: pr.counts.fix, corrections: pr.counts.fixCorrections } : null,
       commercial: pr ? { value: pr.counts.commercial } : null,
@@ -25,6 +31,8 @@ export function buildOverview({ now = new Date(), store = null, priorities = nul
     },
     // "À corriger maintenant" (first groups) and the commercial opportunities, straight from the aggregator.
     attention: pr ? pr.sections.fix.slice(0, 3) : null,
+    fixState: pr ? (pr.fixState ?? 'CHECKED') : null, // why "À corriger" is empty: CHECKED (real zero) | NO_DATA | PARTIAL
+    fixDownSources: pr ? (pr.fixDownSources ?? []) : [],
     opportunities: pr ? pr.sections.commercial.slice(0, 3) : null,
     waiting: pr ? pr.waiting : [],
     real: { store: storeSummary(store) },

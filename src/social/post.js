@@ -163,13 +163,37 @@ export function autoPublishBlockers(post) {
 }
 export const isManualOnly = (post) => autoPublishBlockers(post).length > 0;
 
+
+/**
+ * origin.links (optional, additive; a post without it stays exactly as before): the link from a post to the test that asked for it and to the creation that answered.
+ *   growth_test_id + brief_id/brief_version   Growth's test and the brief it handed to Creator (Growth owns them)
+ *   creation_id/creation_version              the creation Creator delivered (Creator owns them)
+ *   merchant_ref                              sha256 of the merchant id (never the id), checked at import against the merchant of this installation
+ *   account { network, id }                   the exact target account (checked against the post's platform and account_ref)
+ *   observation_days                          the measurement window fixed by the brief (Growth computes the review date from the REAL publication date and this window)
+ *   simulated                                 true for a simulated creation: never counted as a real publication by Growth
+ * Links are NOT part of the content hash: linking never voids an approval.
+ */
+export function normalizeLinks(l) {
+  if (l == null) return null;
+  if (!isObj(l)) fail(E.INVALID, 'origin.links must be an object', { field: 'links' });
+  const str = (k, max = 200) => { const v = l[k]; if (typeof v !== 'string' || !v.trim() || v.length > max) fail(E.INVALID, `links.${k} is required (string)`, { field: `links.${k}` }); return v.trim(); };
+  const int = (k) => { const v = l[k]; if (!Number.isInteger(v) || v < 1) fail(E.INVALID, `links.${k} must be an integer >= 1`, { field: `links.${k}` }); return v; };
+  if (!isObj(l.account) || typeof l.account.network !== 'string' || typeof l.account.id !== 'string' || !l.account.id.trim()) fail(E.INVALID, 'links.account { network, id } is required', { field: 'links.account' });
+  const merchant = str('merchant_ref', 64); if (!HEX64.test(merchant)) fail(E.INVALID, 'links.merchant_ref must be a sha256 hex', { field: 'links.merchant_ref' });
+  const out = { growth_test_id: str('growth_test_id'), brief_id: str('brief_id'), brief_version: int('brief_version'), creation_id: str('creation_id'), creation_version: int('creation_version'), merchant_ref: merchant, account: { network: l.account.network.slice(0, 30), id: l.account.id.trim().slice(0, 200) } };
+  if (l.observation_days != null) out.observation_days = int('observation_days');
+  if (l.simulated === true) out.simulated = true;
+  return out;
+}
+
 export const newPostId = () => `post_${randomUUID()}`;
 
 export function newPost(input, { actor, now, id = newPostId() }) {
   const content = normalizeContent(input);
   const post = {
     id, schema: 'social-post.v1', rev: 1, state: POST_STATE.DRAFT, ...content,
-    origin: isObj(input.origin) ? { producer: String(input.origin.producer ?? '').slice(0, 80), proposal_id: String(input.origin.proposal_id ?? '').slice(0, 200) } : null,
+    origin: isObj(input.origin) ? { producer: String(input.origin.producer ?? '').slice(0, 80), proposal_id: String(input.origin.proposal_id ?? '').slice(0, 200), ...(input.origin.links ? { links: normalizeLinks(input.origin.links) } : {}) } : null,
     notes: text(input.notes, 'notes', { max: 1000 }), created_at: now, updated_at: now, created_by: actor.id,
     approval: null, // { approved_by, approved_at, content_hash }
     publication: null, // { mode, submission_id, post_id, permalink, published_at, attempts, ... }

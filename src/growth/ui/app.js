@@ -8,6 +8,7 @@
 // Campagnes page, and no action button that performs no action.
 
 const t = NORDLA_I18N.t;
+const GROWTH_API = location.pathname === '/growth' || location.pathname.startsWith('/growth/') ? '/growth/api/growth' : '/api/growth';
 
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -46,7 +47,7 @@ const GROWTH_PACK = {
 const ICON_PX = { sm: 16, md: 20, lg: 28 };
 function packIcon(file, size) {
   const img = document.createElement('img');
-  img.src = `/growth-assets/icons/${file}.png`;
+  img.src = `growth-assets/icons/${file}.png`; // relative: resolves under /growth/ behind the Core gateway and at the root standalone
   img.width = img.height = ICON_PX[size] || ICON_PX.md;
   img.className = `nordla-icon nordla-icon-${ICON_PX[size] ? size : 'md'} gr-pack-icon`;
   img.alt = ''; img.setAttribute('aria-hidden', 'true');
@@ -128,12 +129,18 @@ const GROWTH_NAV = [
   { key: 'content', icon: 'content', href: '#/content', mobile: true },
   { key: 'storeGrowth', icon: 'storeGrowth', href: '#/storeGrowth', more: true },
   { key: 'audience', icon: 'audience', href: '#/audience', mobile: true },
+  { key: 'dropoff', icon: 'needsAttention', href: '#/dropoff', more: true },
+  { key: 'pipeline', href: '#/pipeline', more: true },
+  { key: 'inbox', href: '#/inbox', more: true },
+  { key: 'social', href: '#/social', more: true },
+  { key: 'ads', href: '#/ads', more: true },
 ];
 // Secondary zone (bottom of the rail). Nordla AI keeps the official "Parle à Nordla" asset, as in Analytics.
 const GROWTH_NAV_FOOT = [
   // Nordla AI and Paramètres (not built yet, disabled): desktop rail + the mobile "Plus" panel.
-  { key: 'ai', parle: true, more: true },
-  { key: 'settings', icon: 'settings', more: true },
+  { key: 'agents', parle: true, href: '#/agents', more: true },
+  { key: 'experiments', href: '#/experiments', more: true },
+  { key: 'admin', icon: 'settings', href: '#/admin', more: true },
 ];
 function navItem(n, active) {
   const ico = n.parle ? h('span', { class: 'ico' }, NordlaIcon.parle('onTerracotta', 'md')) : coreNavIcon(n.key);
@@ -180,6 +187,12 @@ function morePanel(active) {
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && navMoreOpen) setMoreOpen(false, true); });
 }
+// True when the page is served under Nordla's own address (/growth/...), i.e. inside the Core frame (index.html removes the frame otherwise).
+const FRAMED = /^\/growth(\/|$)/.test(location.pathname);
+/** The same rubriques as the sidebar, as one horizontal bar (inside Nordla). */
+function tabsBar(active) {
+  return h('nav', { class: 'gr-tabs', 'aria-label': t('gr.nav.aria') }, GROWTH_NAV.map((n) => navItem(n, active)), moreButton(active));
+}
 function sidebar(active) {
   return h('nav', { class: 'sidebar', 'aria-label': t('gr.nav.aria') },
     h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }), h('div', { class: 'brand-name' }, t('gr.brand'))),
@@ -196,7 +209,11 @@ function langSwitch() {
 /** Top bar. The period comes from the PAGE definition (PAGES), so the pill is identical in every state; it is the window the page's engines use. */
 function topbar(page) {
   const p = page.period;
-  const pill = p.weeks
+  const pill = p.perAgent ? h('span', { class: 'period-pill locked', 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.ag.periodPerAgent'))
+    : p.none ? h('span', { class: 'period-pill locked', 'aria-disabled': 'true' }, t('gr.adm.periodNone'))
+    : p.custom
+    ? h('span', { class: 'period-pill locked', title: t('gr.do.periodNote'), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), doData && doData.window ? doWindow(doData) : t('gr.do.periodPending'))
+    : p.weeks
     ? h('span', { class: 'period-pill locked', title: t('gr.period.weeksNote', p.weeks), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.period.lastWeeks', p.weeks), h('span', { class: 'period-fixed' }, t('gr.period.fixed')))
     : p.days === 30
       ? h('span', { class: 'period-pill locked', title: t('gr.period.fixedNote'), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.period.last30'), h('span', { class: 'period-fixed' }, t('gr.period.fixed')))
@@ -223,6 +240,8 @@ function kpiRow(d) {
     pr('watch', null, t('gr.kpi.watch'), t('gr.kpi.watchNote')));
 }
 
+// The empty "À corriger" message says what was really established: a checked zero, nothing to analyse, or an incomplete check (a source is down).
+const fixEmptyKey = (state) => (state === 'NO_DATA' ? 'gr.op.fix.emptyNoData' : state === 'PARTIAL' ? 'gr.op.fix.emptyPartial' : 'gr.op.fix.empty');
 // ---------- Needs your attention = the first "À corriger maintenant" groups of Opportunités (real, grouped by problem) ----------
 const ovLink = () => h('a', { class: 'gr-op-link', href: '#/opportunities' }, t('gr.ov.toOpportunities'));
 function attentionCard(d) {
@@ -235,7 +254,7 @@ function attentionCard(d) {
         h('div', { class: 'ex-mover-main' },
           h('div', { class: 'ex-mover-name' }, opFixTitle(g)),
           h('div', { class: 'ex-mover-sub gr-wrap' }, t(g.kind === 'purchaseCost' ? 'gr.op.fix.purchaseCost.why' : `gr.op.fix.content.${g.problem}.why`))))))
-      : h('div', { class: 'gr-pp-empty' }, t('gr.op.fix.empty')),
+      : h('div', { class: 'gr-pp-empty', 'data-fix-state': d.fixState || 'CHECKED' }, t(fixEmptyKey(d.fixState))),
     h('div', { class: 'ex-foot' }, ovLink()));
 }
 
@@ -277,22 +296,49 @@ function opportunitiesCard(d) {
 // Hash routes inside Growth only: '#/' = Overview, '#/opportunities' = Opportunités, '#/potential' = Produits Potentiels,
 // '#/audience' = Audience, '#/content' = Contenu, '#/storeGrowth' = Croissance magasin. Any other hash (e.g. a former '#/campaigns'
 // link) shows Vue d'ensemble. Each page's payload is fetched once and cached; a language or filter change re-renders from the cache.
-let data = null; let oppData = null; let potData = null; let audData = null; let ctData = null; let stData = null;
+let data = null; let oppData = null; let potData = null; let audData = null; let ctData = null; let stData = null; let doData = null;
 // Load state per page: undefined (not requested), 'loading', or { code } after a failed request (safe, known codes only).
 const loadState = {};
 const ERROR_CODES = ['TENANT_NOT_CONFIGURED', 'DATA_UNAVAILABLE', 'NETWORK', 'UNKNOWN'];
 // `period` = the window the page's engines really use (the top bar shows it in every state).
 const PAGES = {
-  overview: { title: 'gr.title', subtitle: 'gr.subtitle', url: '/api/growth/overview', period: { weeks: 8 }, get: () => data, set: (v) => { data = v; }, render: renderOverview },
-  opportunities: { title: 'gr.op.title', subtitle: 'gr.op.subtitle', url: '/api/growth/opportunities', period: { weeks: 8 }, get: () => oppData, set: (v) => { oppData = v; }, render: renderOpportunities },
-  potential: { title: 'gr.pp.title', subtitle: 'gr.pp.subtitle', url: '/api/growth/products', period: { weeks: 8 }, get: () => potData, set: (v) => { potData = v; }, render: renderPotential },
-  audience: { title: 'gr.au.title', subtitle: 'gr.au.subtitle', url: '/api/growth/audience', period: { days: 90 }, get: () => audData, set: (v) => { audData = v; }, render: renderAudience },
-  content: { title: 'gr.ct.title', subtitle: 'gr.ct.subtitle', url: '/api/growth/content', period: { weeks: 8 }, get: () => ctData, set: (v) => { ctData = v; }, render: renderContent },
-  storeGrowth: { title: 'gr.st.title', subtitle: 'gr.st.subtitle', url: '/api/growth/store', period: { weeks: 8 }, get: () => stData, set: (v) => { stData = v; }, render: renderStore },
+  overview: { title: 'gr.title', subtitle: 'gr.subtitle', url: `${GROWTH_API}/overview`, period: { weeks: 8 }, get: () => data, set: (v) => { data = v; }, render: renderOverview },
+  opportunities: { title: 'gr.op.title', subtitle: 'gr.op.subtitle', url: `${GROWTH_API}/opportunities`, period: { weeks: 8 }, get: () => oppData, set: (v) => { oppData = v; }, render: renderOpportunities },
+  potential: { title: 'gr.pp.title', subtitle: 'gr.pp.subtitle', url: `${GROWTH_API}/products`, period: { weeks: 8 }, get: () => potData, set: (v) => { potData = v; }, render: renderPotential },
+  audience: { title: 'gr.au.title', subtitle: 'gr.au.subtitle', url: `${GROWTH_API}/audience`, period: { days: 90 }, get: () => audData, set: (v) => { audData = v; }, render: renderAudience },
+  content: { title: 'gr.ct.title', subtitle: 'gr.ct.subtitle', url: `${GROWTH_API}/content`, period: { weeks: 8 }, get: () => ctData, set: (v) => { ctData = v; }, render: renderContent },
+  agents: { title: 'gr.ag.title', subtitle: 'gr.ag.subtitle', url: `${GROWTH_API}/agents`, period: { perAgent: true }, get: () => agData, set: (v) => { agData = v; }, render: renderAgents },
+  pipeline: { title: 'gr.src.pipeline.title', subtitle: 'gr.src.pipeline.subtitle', url: `${GROWTH_API}/sources/pipeline`, period: { none: true }, get: () => srcData.pipeline, set: (v) => { srcData.pipeline = v; }, render: (m, s) => renderSource('pipeline', m, s) },
+  inbox: { title: 'gr.src.inbox.title', subtitle: 'gr.src.inbox.subtitle', url: `${GROWTH_API}/sources/inbox`, period: { none: true }, get: () => srcData.inbox, set: (v) => { srcData.inbox = v; }, render: (m, s) => renderSource('inbox', m, s) },
+  social: { title: 'gr.src.social.title', subtitle: 'gr.src.social.subtitle', url: `${GROWTH_API}/sources/social`, period: { none: true }, get: () => srcData.social, set: (v) => { srcData.social = v; }, render: (m, s) => renderSource('social', m, s) },
+  ads: { title: 'gr.src.ads.title', subtitle: 'gr.src.ads.subtitle', url: `${GROWTH_API}/sources/ads`, period: { none: true }, get: () => srcData.ads, set: (v) => { srcData.ads = v; }, render: (m, s) => renderSource('ads', m, s) },
+  experiments: { title: 'gr.xp.title', subtitle: 'gr.xp.subtitle', url: `${GROWTH_API}/experiments`, period: { none: true }, get: () => xpData, set: (v) => { xpData = v; }, render: renderExperiments },
+  admin: { title: 'gr.adm.title', subtitle: 'gr.adm.subtitle', url: `${GROWTH_API}/admin`, period: { none: true }, get: () => admData, set: (v) => { admData = v; }, render: renderAdmin },
+  dropoff: { title: 'gr.do.title', subtitle: 'gr.do.subtitle', url: `${GROWTH_API}/dropoff`, period: { custom: true }, get: () => doData, set: (v) => { doData = v; }, render: renderDropoff },
+  storeGrowth: { title: 'gr.st.title', subtitle: 'gr.st.subtitle', url: `${GROWTH_API}/store`, period: { weeks: 8 }, get: () => stData, set: (v) => { stData = v; }, render: renderStore },
 };
-function currentPage() { const p = location.hash.replace(/^#\/?/, ''); return PAGES[p] && p !== 'overview' ? p : 'overview'; }
+function currentPage() { const p = location.hash.replace(/^#\/?/, '').split('?')[0]; return PAGES[p] && p !== 'overview' ? p : 'overview'; }
+// Deep link to a target of an opportunity: #/potential?open=<product id>&variant=<variant id>, #/audience?open=<segment key>. Identifiers are Growth's own stable ids.
+function hashParam(name) {
+  const q = location.hash.split('?')[1]; if (!q) return null;
+  for (const part of q.split('&')) { const [k, v = ''] = part.split('='); if (k === name) { try { return decodeURIComponent(v); } catch { return null; } } }
+  return null;
+}
+/** A2: #/opportunities?open=<id> scrolls to the row of that conversation (its detail is opened by inbox.js). Nothing happens when the row is absent. */
+function focusDeepLink() {
+  const id = hashParam('open'); if (!id || typeof document.querySelectorAll !== 'function') return;
+  const el = [...document.querySelectorAll('[data-priority-id]')].find((n) => n.getAttribute('data-priority-id') === id);
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+}
+function clearHashParams(page) { if (typeof history !== 'undefined' && history.replaceState && location.hash.includes('?')) history.replaceState(null, '', `#/${page}`); }
 
+// Partial data: the figures below are real but some engines could not be read; they are named, never hidden (same wording as Opportunités).
+function partialNote(d) {
+  const names = { products: 'potential', audience: 'audience', store: 'storeGrowth', content: 'content' };
+  return d.unavailableSources && d.unavailableSources.length ? h('div', { class: 'ex-card gr-pr-card' }, h('div', { class: 'gr-pp-empty' }, t('gr.op.srcUnavailable', d.unavailableSources.map((k) => t(`gr.nav.${names[k]}`)).join(', ')))) : null;
+}
 function renderOverview(main, safe) {
+  const note = safe(partialNote); if (note) main.appendChild(note);
   main.appendChild(safe(kpiRow));
   main.appendChild(h('div', { class: 'gr-grid gr-grid-main' }, safe(attentionCard), safe(opportunitiesCard), safe(storeCard)));
 }
@@ -302,13 +348,15 @@ function render() {
   document.documentElement.lang = NORDLA_I18N.getLang();
   const app = document.getElementById('app');
   const main = h('main', { class: 'main gr-main' });
-  app.replaceChildren(h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
+  // Inside Nordla (/growth/...): the Core rail stays on the left and Croissance's rubriques are a horizontal bar on top.
+  app.replaceChildren(FRAMED ? h('div', { class: 'gr-framed' }, tabsBar(key), main, morePanel(key)) : h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
   main.appendChild(topbar(page));
   main.appendChild(h('div', { class: 'ex-head' }, h('div', null, h('h1', { class: 'ex-title' }, t(page.title)), h('p', { class: 'ex-sub' }, t(page.subtitle)))));
   if (!d) { main.appendChild(loadStateCard(key)); applyDialogFocus(); return; }
   // Each section is built on its own: a failing section is replaced by an empty state, the rest of the page still renders.
   const safe = (fn) => { try { return fn(d); } catch (e) { console.error('growth section failed', e); return h('div', { class: 'ex-card' }, NordlaCharts.insufficient(t('gr.noData'), '')); } };
   page.render(main, safe);
+  if (key === 'opportunities') focusDeepLink();
   applyDialogFocus();
 }
 
@@ -324,12 +372,17 @@ function loadStateCard(key) {
   return h('div', { class: 'ex-card gr-state gr-state-loading', role: 'status', 'aria-live': 'polite' },
     h('span', { class: 'gr-spinner', 'aria-hidden': 'true' }), h('span', { class: 'gr-state-text' }, t('gr.state.loading')));
 }
+// The current page's request, started during the sign-in check (session.js boot) so it runs in parallel with the follow-up load. Used once, by loadPage.
+let preloaded = null;
+function prefetchCurrentPage() { const key = currentPage(); const page = PAGES[key]; if (!page || page.get()) return; preloaded = { key, res: fetch(page.url) }; }
 async function loadPage(key) {
   const page = PAGES[key];
   loadState[key] = 'loading';
   if (currentPage() === key) render();
   try {
-    const r = await fetch(page.url);
+    const early = preloaded && preloaded.key === key ? preloaded.res : null; preloaded = null;
+    const r = early ? await early : await fetch(page.url);
+    if (r.status === 401 && typeof growthHosted !== 'undefined') { delete loadState[key]; growthHosted.expired(); return; } // the hosted session ended: back to the sign-in
     if (r.ok) { page.set(await r.json()); delete loadState[key]; }
     else {
       let code = 'UNKNOWN';
@@ -381,5 +434,16 @@ async function route() {
   else render();
   window.scrollTo(0, 0);
 }
+// Inside Nordla only (/growth/...): the Core rail (its own file, served by Core) goes on the left, the page keeps its own container on the right.
+// Standalone pages are not touched: no extra markup, no rail.
+if (FRAMED) {
+  const app = document.getElementById('app');
+  const frame = document.createElement('div'); frame.className = 'shell';
+  const rail = document.createElement('div'); rail.setAttribute('data-nordla-core-rail', 'growth');
+  app.parentNode.insertBefore(frame, app); frame.appendChild(rail); frame.appendChild(app); app.className = 'mainarea';
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/nordla-core-rail.css'; document.head.appendChild(css);
+  const js = document.createElement('script'); js.src = '/nordla-core-rail.js'; document.body.appendChild(js);
+}
 window.addEventListener('hashchange', route);
-route();
+// HOSTED (session.js is in the page only then): sign in and load the merchant's follow-up first. The local preview goes straight to the screen.
+if (typeof growthHosted !== 'undefined') growthHosted.boot(route, prefetchCurrentPage); else route();
