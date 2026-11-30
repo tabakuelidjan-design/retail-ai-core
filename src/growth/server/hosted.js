@@ -12,6 +12,7 @@ import { COLLECT_PATH } from './collect-personalizer.js';
 import { VERSION_RE, effectiveDraft, refusalOf, reviewDraft, revokeDraft, sanitizeAgentDrafts, versionOrNull } from './draft-review.js';
 import { ProposalError } from '../../shared/proposals.js';
 import { handleNordlaContext, contextForSharedUse } from './nordla-context.js';
+import { financeAvailable, FINANCE_CONFIDENTIALITY } from '../finance-scope.js';
 import { handleMissions } from './missions-routes.js';
 import { createMissionService } from '../missions/service.js';
 
@@ -41,6 +42,9 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
 
   // N3: the merchant's commercial missions in the same follow-up store; validation by OWNER / ADMIN through the shared proposals
   const missions = createMissionService({ store, merchantId, historyScope, brandKey, canDecide: (actor) => actor?.role === 'OWNER' || actor?.role === 'ADMIN', now });
+  // Finance drafts (finance-scope.js): shown only to a person whose OWN verified context has Finance AVAILABLE (fail closed).
+  const canReadFinance = (access) => Boolean(nordlaContext) && financeAvailable(nordlaContext.contextOf(access.userId));
+  const isFinanceDraft = (d) => d?.confidentiality === FINANCE_CONFIDENTIALITY;
   async function followUp(req, res, access) {
     const method = String(req.method ?? '').toUpperCase();
     if (method === 'GET') {
@@ -48,7 +52,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       const agentKey = agentDraftKey(historyScope); let draftVersions = {};
       const entries = rows.filter((r) => followUpKeyOk(r.key, historyScope)).map((r) => {
         if (r.key !== agentKey || !Array.isArray(r.value?.drafts)) return { key: r.key, value: r.value, version: r.version, updated_at: r.updated_at };
-        const drafts = r.value.drafts.map(effectiveDraft); // an approval without a verifiable version is shown as pending
+        const drafts = r.value.drafts.map(effectiveDraft).filter((d) => !isFinanceDraft(d) || canReadFinance(access)); // an approval without a verifiable version is shown as pending
         draftVersions = Object.fromEntries(drafts.map((d) => [draftId(d), versionOrNull(d)])); // the version of each draft as shown: sent back with a decision
         return { key: r.key, value: { ...r.value, drafts }, version: r.version, updated_at: r.updated_at };
       });
@@ -66,7 +70,13 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     let toStore = value;
     if (key === agentDraftKey(historyScope)) { // the review of a draft is the server's: a client cannot approve, nor keep an approval of changed content
       const row = (await store.list(access.merchantId)).find((x) => x.key === key) ?? null;
-      toStore = { v: 1, drafts: sanitizeAgentDrafts(value.drafts, row?.value?.drafts) };
+      const storedDrafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
+      const hidden = canReadFinance(access) ? [] : storedDrafts.filter(isFinanceDraft); // drafts this person never saw: kept as they are
+      const hiddenIds = new Set(hidden.map(draftId));
+      const wasFinance = new Set(storedDrafts.filter(isFinanceDraft).map(draftId));
+      value.drafts = value.drafts.filter((d) => !hiddenIds.has(draftId(d))) // a person without the right cannot overwrite a hidden draft
+        .map((d) => (wasFinance.has(draftId(d)) ? { ...d, confidentiality: FINANCE_CONFIDENTIALITY } : d)); // the mark of a stored draft cannot be removed
+      toStore = { v: 1, drafts: [...sanitizeAgentDrafts(value.drafts, storedDrafts), ...hidden] };
     }
     const r = await store.put(access.merchantId, key, toStore, expected, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
@@ -87,7 +97,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const row = (await store.list(access.merchantId)).find((r) => r.key === key) ?? null;
     const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
     const idx = drafts.findIndex((d) => draftId(d) === id);
-    if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
+    if (!row || idx < 0 || (isFinanceDraft(drafts[idx]) && !canReadFinance(access))) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } }); // a Finance draft does not exist for a person without the right
     const cur = effectiveDraft(drafts[idx]);
     const current = normalizeDraftState(cur.state);
     if (current !== 'pending') {
@@ -118,7 +128,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
     const row = (await store.list(access.merchantId)).find((r) => r.key === key) ?? null;
     const drafts = Array.isArray(row?.value?.drafts) ? row.value.drafts : [];
     const idx = drafts.findIndex((d) => draftId(d) === id);
-    if (!row || idx < 0) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } });
+    if (!row || idx < 0 || (isFinanceDraft(drafts[idx]) && !canReadFinance(access))) return json(res, 404, { error: { code: 'DRAFT_NOT_FOUND' } }); // a Finance draft does not exist for a person without the right
     const expected = body?.version;
     if (typeof expected !== 'string' || !VERSION_RE.test(expected)) return json(res, 400, { error: { code: 'VERSION_REQUIRED', message: 'La version du brouillon affiché est requise.' } });
     let next;
@@ -151,7 +161,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       if (pathname === '/api/growth/agents/revoke') return await revokeAgentDraft(req, res, access);
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
       if (pathname === '/api/growth/agents/run' && req.method === 'POST' && !GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
-      req.nordlaContext = nordlaContext ? contextForSharedUse(nordlaContext.contextOf(access.userId)) : null; // N1: the verified context of this person only (or null)
+      req.nordlaContext = nordlaContext ? nordlaContext.contextOf(access.userId) : null; // N1: the verified context of this person only (or null); the agents gateway withholds Finance from every agent the registry does not authorise
       return app(req, res); // the Growth app's read-only data routes (it refuses any other method itself)
     } catch {
       if (!res.headersSent) json(res, 500, { error: { code: 'INTERNAL' } }); // no stack, no detail

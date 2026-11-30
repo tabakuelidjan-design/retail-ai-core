@@ -4,19 +4,10 @@
 // of THIS Growth session, then keeps it in memory for that person until it expires. Agents read it as the `nordla` source; nothing is stored
 // on disk, nothing is sent anywhere, and an expired or missing context is NOT_CONNECTED (never an old figure presented as current).
 import { createContextVerifier } from '../../identity/context-envelope.js';
+import { withholdFinance } from '../finance-scope.js';
 
-/**
- * What may leave the person's own view: agents (their drafts can be kept for the whole merchant team, and the text goes to the AI
- * provider) and missions (one record per merchant, read by every Growth member). The Finance section is withheld there: it was built
- * under THIS person's Finance rights, and a colleague without them must not read payables or treasury through a draft or a mission.
- * The person still reads the full context on GET /api/growth/nordla-context (their own) and in the Core.
- */
-export function contextForSharedUse(context) {
-  if (!context || typeof context !== 'object' || !context.sections || !context.sections.finance) return context ?? null;
-  const f = context.sections.finance;
-  const finance = f.state === 'AVAILABLE' ? { state: 'WITHHELD', reason: 'FINANCE_NOT_SHARED', source: f.source ?? 'Finance' } : f;
-  return { ...context, sections: { ...context.sections, finance } };
-}
+/** Missions and anything kept for the whole team: the Finance section is withheld (see ../finance-scope.js). */
+export const contextForSharedUse = withholdFinance;
 
 const MAX_BODY = 96 * 1024;
 const MAX_PEOPLE = 200;

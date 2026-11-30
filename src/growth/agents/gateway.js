@@ -6,7 +6,8 @@
 //   - Limits: question length, context size, output size, timeout, daily quota per merchant. Logs carry the agent id, the status and the
 //     duration only - never the prompt, the data or the answer.
 
-import { AGENTS, agentById } from './registry.js';
+import { AGENTS, agentById, AGENT_TIERS } from './registry.js';
+import { withholdFinance, financeAvailable, FINANCE_CONFIDENTIALITY } from '../finance-scope.js';
 import { redactPersonalFields } from './priority-ref.js';
 import { compareWeeklyTarget } from '../goal/compare.js';
 import { detectPersonalData } from './privacy.js';
@@ -52,7 +53,14 @@ export function parseDraft(text) {
  * @param provider  null, or { name, model, complete({ system, user, maxTokens, signal }) -> Promise<string> }
  * @param getters   { key: async () => payload } - the merchant's Growth source getters (the same ones the pages use)
  */
-export const MAX_OUTPUT_TOKENS = 1200;
+// The model's reasoning counts in max_tokens on current models (thinking always on): 8 000 leaves room for it AND a full draft
+// (MAX_DRAFT_CHARS). The budget reserves this worst case before every call, so a larger cap never means an unbounded cost.
+export const MAX_OUTPUT_TOKENS = 8000;
+/** The structured output every agent must return (provider-side JSON schema when the provider supports it; parseDraft checks it anyway). */
+export const DRAFT_SCHEMA = Object.freeze({
+  type: 'object', additionalProperties: false, required: ['draft', 'reason', 'limits'],
+  properties: { draft: { type: 'string' }, reason: { type: 'string' }, limits: { type: 'array', items: { type: 'string' } } },
+});
 
 // budget (N2, agents/budget.js): null = the daily call quota only (local tests); otherwise every call reserves its worst-case cost first and is
 // refused when the merchant's monthly ceiling would be crossed, or when no ceiling / price is declared (fail closed).
@@ -70,7 +78,7 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
     };
   }
 
-  async function run({ agentId, question = '', scope = 'anonymous', focus = null, goal = null, nordla = null }) { // nordla: the Core's commercial context VERIFIED for the person (N1), or null // focus: a priority the server has verified (A5), or null; goal: the weekly target or null
+  async function run({ agentId, question = '', scope = 'anonymous', focus = null, goal = null, nordla = null, tier = null }) { // tier: 'deep' for a complex mission, else the agent's own // nordla: the Core's commercial context VERIFIED for the person (N1), or null // focus: a priority the server has verified (A5), or null; goal: the weekly target or null
     const agent = agentById(agentId);
     if (!agent) throw new AgentError('BAD_AGENT', 400);
     const q = validateQuestion(question);
@@ -86,11 +94,13 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
 
     const started = Date.now();
     // each source is read ONCE for this run: its status and its (truncated) data come from the same answer
-    const sources = []; const context = {}; const truncated = []; const payloads = {};
+    const sources = []; const context = {}; const truncated = []; const payloads = {}; let usedFinance = false; // Finance indicators: authorised agents only, for a person who has the Finance right (finance-scope.js)
+    const runTier = AGENT_TIERS.includes(tier) ? tier : (agent.tier ?? 'standard');
+    const choice = typeof provider.modelFor === 'function' ? provider.modelFor(agent.id, runTier) : { provider: provider.name, model: provider.model ?? null, effort: null };
     const perSource = Math.floor(MAX_CONTEXT_CHARS / Math.max(1, agent.sources.length));
     for (const key of agent.sources) {
       let payload = null; let st = 'unavailable';
-      if (key === 'nordla') { try { payload = nordla ?? (typeof getters.nordla === 'function' ? await getters.nordla() : null); } catch { payload = null; } st = payload ? sourceStatusOf(payload) : 'not_connected'; } // relayed per person and verified by the server; absent = not connected, never invented
+      if (key === 'nordla') { try { const own = nordla ?? (typeof getters.nordla === 'function' ? await getters.nordla() : null); if (agent.finance && financeAvailable(own)) usedFinance = true; payload = agent.finance ? own : withholdFinance(own); } catch { payload = null; } st = payload ? sourceStatusOf(payload) : 'not_connected'; } // relayed per person and verified by the server; absent = not connected, never invented
       else if (typeof getters[key] === 'function') { try { payload = await getters[key](); st = sourceStatusOf(payload); } catch { payload = null; st = 'unavailable'; } }
       sources.push({ key, status: st });
       if (st !== 'available') { context[key] = { status: st }; continue; }
@@ -120,8 +130,8 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
     let timer; let ticket = null;
     const timeout = new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new AgentError('AI_TIMEOUT', 504)); }, timeoutMs); });
     try {
-      ticket = budget ? budget.reserve(scope, { inputChars: agent.system.length + user.length, maxOutputTokens: MAX_OUTPUT_TOKENS }) : null; // refused here: nothing is sent
-      const answer = await Promise.race([provider.complete({ system: agent.system, user, maxTokens: MAX_OUTPUT_TOKENS, signal: ac.signal }), timeout]);
+      ticket = budget ? budget.reserve(scope, { inputChars: agent.system.length + user.length, maxOutputTokens: MAX_OUTPUT_TOKENS, model: choice.model }) : null; // refused here: nothing is sent
+      const answer = await Promise.race([provider.complete({ system: agent.system, user, maxTokens: MAX_OUTPUT_TOKENS, signal: ac.signal, model: choice.model, providerName: choice.provider, effort: choice.effort, schema: DRAFT_SCHEMA }), timeout]);
       const text = typeof answer === 'string' ? answer : String(answer?.text ?? '');
       const costEur = budget ? budget.settle(ticket, typeof answer === 'object' ? answer?.usage ?? null : null) : null; ticket = null;
       const out = parseDraft(text);
@@ -135,10 +145,13 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
         limits: [...out.limits, ...(goalSaid ? ["objectif hebdomadaire indisponible : aucun écart ne peut être calculé"] : []), ...(goalNote ? ['comparaison objectif / ventes indisponible : ' + goalNote] : []), ...sources.filter((s) => s.status !== 'available').map((s) => `source ${s.key}: ${s.status === 'not_connected' ? 'non connectée' : 'indisponible'}`)],
         reason: out.reason, draft: out.draft,
         requiresHumanConfirmation: true, confirmations: agent.confirmations,
+        model: choice.model, tier: runTier, ...(usedFinance ? { confidentiality: FINANCE_CONFIDENTIALITY } : {}),
         ...(costEur !== null ? { costEur } : {}),
       };
     } catch (e) {
       if (e instanceof BudgetError) throw new AgentError(e.code, e.status); // refused before sending: nothing reserved remains
+      if (e?.code === 'AI_NOT_CONFIGURED') { if (ticket) { budget.release(ticket); ticket = null; } throw new AgentError('AI_NOT_CONFIGURED', 503); } // the chosen provider has no adapter or key: nothing was sent
+      if (e?.code === 'AI_BAD_OUTPUT' && !(e instanceof AgentError)) e = new AgentError('AI_BAD_OUTPUT', 502); // the answer was cut: never used
       if (ticket) { budget.settle(ticket, null); ticket = null; } // sent (or maybe sent): the worst case stays counted, never under-counted
       const code = e instanceof AgentError ? e.code : 'AI_PROVIDER_ERROR';
       log(`growth agent ${agent.id} ${code} ${Date.now() - started}ms`);

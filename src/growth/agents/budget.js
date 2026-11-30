@@ -8,6 +8,8 @@
 //       GROWTH_AI_MONTHLY_BUDGET_EUR     ceiling per merchant and month (e.g. 150)
 //       GROWTH_AI_PRICE_IN_EUR_PER_MTOK  price of one million input tokens, in EUR, as read on the provider's price page
 //       GROWTH_AI_PRICE_OUT_EUR_PER_MTOK price of one million output tokens, in EUR
+//       GROWTH_AI_PRICES_EUR_PER_MTOK    optional, per model: JSON {"<model>": [in, out], ...} - a model used by an agent must have a price
+//                                        (its own, or the default pair above); a model without any declared price is refused (no guess)
 //   - Stores: memory (tests, local) and an atomic JSON file (one process; a restart keeps the month). Amounts are integer micro-euros.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -23,11 +25,24 @@ const num = (v) => { const t = String(v ?? '').trim(); if (!t) return null; cons
 /** The budget configuration from the server environment (values are numbers, never secrets). */
 export function budgetConfigFromEnv(env = process.env) {
   const ceilingEur = num(env.GROWTH_AI_MONTHLY_BUDGET_EUR); const inEur = num(env.GROWTH_AI_PRICE_IN_EUR_PER_MTOK); const outEur = num(env.GROWTH_AI_PRICE_OUT_EUR_PER_MTOK);
+  const prices = {}; let pricesInvalid = false;
+  const rawPrices = String(env.GROWTH_AI_PRICES_EUR_PER_MTOK ?? '').trim();
+  if (rawPrices) {
+    try {
+      const obj = JSON.parse(rawPrices);
+      for (const [model, pair] of Object.entries(obj ?? {})) {
+        const a = Array.isArray(pair) ? pair.map((x) => num(x)) : [null, null];
+        if (a.length !== 2 || a[0] === null || a[1] === null || !model.trim()) { pricesInvalid = true; continue; }
+        prices[model.trim()] = { in: a[0], out: a[1] };
+      }
+    } catch { pricesInvalid = true; }
+  }
   const missing = [];
   if (ceilingEur === null) missing.push('GROWTH_AI_MONTHLY_BUDGET_EUR');
-  if (inEur === null) missing.push('GROWTH_AI_PRICE_IN_EUR_PER_MTOK');
-  if (outEur === null) missing.push('GROWTH_AI_PRICE_OUT_EUR_PER_MTOK');
-  return { ceilingEur, inEurPerMTok: inEur, outEurPerMTok: outEur, missing };
+  const hasDefault = inEur !== null && outEur !== null;
+  if (!hasDefault && !Object.keys(prices).length) { if (inEur === null) missing.push('GROWTH_AI_PRICE_IN_EUR_PER_MTOK'); if (outEur === null) missing.push('GROWTH_AI_PRICE_OUT_EUR_PER_MTOK'); }
+  if (pricesInvalid) missing.push('GROWTH_AI_PRICES_EUR_PER_MTOK'); // a malformed price list is not ignored: nothing runs until it is fixed
+  return { ceilingEur, inEurPerMTok: inEur, outEurPerMTok: outEur, prices, missing };
 }
 
 export function createMemoryBudgetStore() {
@@ -53,7 +68,9 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
   const ceilingMicro = configured ? Math.round(config.ceilingEur * MICRO) : 0;
   const month = () => now().toISOString().slice(0, 7);
   const key = (scope) => `${scope}|${month()}`;
-  const costMicro = (inTok, outTok) => Math.ceil((inTok * config.inEurPerMTok + outTok * config.outEurPerMTok)); // EUR per million tokens x tokens = micro-euros
+  /** The declared price of a model: its own, else the default pair, else null (refused). */
+  const priceOf = (model) => (model && config.prices?.[model]) || (config.inEurPerMTok !== null && config.outEurPerMTok !== null && config.inEurPerMTok !== undefined ? { in: config.inEurPerMTok, out: config.outEurPerMTok } : null);
+  const costMicro = (inTok, outTok, p) => Math.ceil((inTok * p.in + outTok * p.out)); // EUR per million tokens x tokens = micro-euros
 
   function status(scope) {
     if (!configured) return { state: BUDGET_STATE.NOT_CONFIGURED, missing: config?.missing ?? ['GROWTH_AI_MONTHLY_BUDGET_EUR'] };
@@ -62,21 +79,23 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
   }
 
   /** Reserve the worst case of ONE call. @returns a ticket to settle. Throws BudgetError when not configured or over the ceiling. */
-  function reserve(scope, { inputChars, maxOutputTokens }) {
+  function reserve(scope, { inputChars, maxOutputTokens, model = null }) {
     if (!configured) throw new BudgetError('AI_BUDGET_NOT_CONFIGURED', 503);
+    const price = priceOf(model);
+    if (!price) throw new BudgetError('AI_BUDGET_PRICE_UNKNOWN', 503); // a model nobody declared a price for is never called
     const inTok = Math.ceil(Math.max(0, inputChars) / CHARS_PER_TOKEN_FLOOR); const outTok = Math.max(0, Math.trunc(maxOutputTokens));
-    const worst = costMicro(inTok, outTok);
+    const worst = costMicro(inTok, outTok, price);
     const k = key(scope); const r = store.read(k);
     if (r.spentMicro + r.reservedMicro + worst > ceilingMicro) throw new BudgetError('AI_BUDGET_EXCEEDED', 402);
     store.write(k, { ...r, reservedMicro: r.reservedMicro + worst });
-    return { key: k, worst, settled: false };
+    return { key: k, worst, price, settled: false };
   }
 
   /** Settle a reservation with the reported usage ({ input_tokens, output_tokens }) or keep the worst case when none is reported. */
   function settle(ticket, usage = null) {
     if (!ticket || ticket.settled) return null;
     ticket.settled = true;
-    const real = usage && Number.isInteger(usage.input_tokens) && Number.isInteger(usage.output_tokens) ? Math.min(costMicro(usage.input_tokens, usage.output_tokens), ticket.worst) : ticket.worst;
+    const real = usage && Number.isInteger(usage.input_tokens) && Number.isInteger(usage.output_tokens) ? Math.min(costMicro(usage.input_tokens, usage.output_tokens, ticket.price), ticket.worst) : ticket.worst;
     const r = store.read(ticket.key);
     store.write(ticket.key, { reservedMicro: Math.max(0, r.reservedMicro - ticket.worst), spentMicro: r.spentMicro + real, calls: r.calls + 1 });
     return real / MICRO;

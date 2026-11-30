@@ -147,7 +147,7 @@ function newDraftId() { return `d${Date.now().toString(36)}${Math.random().toStr
 function saveStrategistDraft(res) {
   const scope = (agData && agData.historyScope) || (oppData && oppData.historyScope); // the Opportunités payload carries the scope too
   if (!scope) return; // the local preview has no merchant scope: nothing is kept there
-  const entry = { id: newDraftId(), at: new Date().toISOString(), period: res.period, draft: res.draft, reason: res.reason, limits: res.limits, sources: res.sources, confirmations: res.confirmations, state: 'pending', ...(res.priorityRef ? { priorityRef: { id: res.priorityRef.id } } : {}) };
+  const entry = { id: newDraftId(), at: new Date().toISOString(), period: res.period, draft: res.draft, reason: res.reason, limits: res.limits, sources: res.sources, confirmations: res.confirmations, ...(res.confidentiality ? { confidentiality: res.confidentiality } : {}), state: 'pending', ...(res.priorityRef ? { priorityRef: { id: res.priorityRef.id } } : {}) };
   const drafts = [entry, ...readStrategistDrafts(scope)].slice(0, AG_DRAFTS_MAX);
   try { growthStorage.setItem(agDraftKey(scope), JSON.stringify({ v: 1, drafts })); } catch { /* storage refused: the draft is still shown on the agents page */ }
 }

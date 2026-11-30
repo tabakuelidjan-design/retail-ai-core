@@ -8,6 +8,7 @@ import { createHostedGrowth } from '../src/growth/server/hosted.js';
 import { createMemoryFollowUpStore } from '../src/growth/server/follow-up-store.js';
 import { createNordlaContextStore, contextForSharedUse } from '../src/growth/server/nordla-context.js';
 import { signContext } from '../src/identity/context-envelope.js';
+import { createAgentGateway } from '../src/growth/agents/gateway.js';
 
 const M = '7e570000-0000-4000-8000-000000000001';
 const OWNER = { userId: '7e570000-0000-4000-8000-0000000000aa', role: 'OWNER' };
@@ -38,15 +39,50 @@ function world() {
   return { call, seen, as: (a) => { who = a; } };
 }
 
-test('FW-1 the agents receive the Finance section WITHHELD; the person still reads their own full context', async () => {
+test('FW-1 an authorised agent run by a person WITH the Finance right gets the indicators and marks its draft; any other agent gets them WITHHELD', async () => {
   const w = world();
   assert.equal((await w.call('POST', '/api/growth/nordla-context', { envelope: signContext({ secret: SECRET, merchantId: M, userId: OWNER.userId, context, ttlSeconds: 300 }) })).status, 200);
   assert.equal((await w.call('GET', '/api/growth/nordla-context')).body.context.sections.finance.state, 'AVAILABLE', 'their own view is unchanged');
   await w.call('GET', '/api/growth/agents');
-  const given = w.seen.at(-1);
-  assert.deepEqual(given.sections.finance, { state: 'WITHHELD', reason: 'FINANCE_NOT_SHARED', source: 'Finance' });
-  assert.ok(!JSON.stringify(given).includes('123456') && !JSON.stringify(given).includes('987654'), 'no Finance amount reaches the agents');
-  assert.equal(given.sections.stock.state, 'NOT_CONNECTED', 'the other sections are untouched');
+  const personal = w.seen.at(-1); // what the app receives: this person's verified context; the gateway applies the per-agent rule
+  const sent = [];
+  const gw = createAgentGateway({ provider: { name: 'fake', model: 'm', complete: async ({ user }) => { sent.push(JSON.parse(user)); return JSON.stringify({ draft: 'd', reason: 'r', limits: [] }); } }, getters: {} });
+  const products = await gw.run({ agentId: 'products', nordla: personal });
+  assert.equal(sent.at(-1).context.nordla.data.sections.finance.state, 'AVAILABLE');
+  assert.equal(products.confidentiality, 'finance', 'the draft is marked: only Finance readers will see it');
+  const ads = await gw.run({ agentId: 'ads', nordla: personal });
+  assert.deepEqual(sent.at(-1).context.nordla.data.sections.finance, { state: 'WITHHELD', reason: 'FINANCE_NOT_SHARED', source: 'Finance' });
+  assert.ok(!JSON.stringify(sent.at(-1)).includes('123456') && !JSON.stringify(sent.at(-1)).includes('987654'), 'no Finance amount reaches a non-authorised agent');
+  assert.equal(ads.confidentiality, undefined);
+  const refused = { ...context, sections: { ...context.sections, finance: { state: 'REFUSED', reason: 'FORBIDDEN' } } };
+  const noRight = await gw.run({ agentId: 'strategist', nordla: refused });
+  assert.equal(sent.at(-1).context.nordla.data.sections.finance.state, 'REFUSED'); assert.equal(noRight.confidentiality, undefined, 'a person without the right produces no Finance draft');
+});
+
+test('FW-4 a Finance draft is hidden from a colleague without the right: not listed, not reviewable, and not erased by their save', async () => {
+  const w = world();
+  const COLLAB = { userId: '7e570000-0000-4000-8000-0000000000cc', role: 'COLLABORATOR' };
+  const refused = { ...context, sections: { ...context.sections, finance: { state: 'REFUSED', reason: 'FORBIDDEN' } } };
+  await w.call('POST', '/api/growth/nordla-context', { envelope: signContext({ secret: SECRET, merchantId: M, userId: OWNER.userId, context, ttlSeconds: 300 }) });
+  const scope = createHash('sha256').update(M).digest('hex'); const key = `nordla.growth.agent.v1:${scope}`;
+  const fin = { id: 'd-finance-0001', at: '2026-11-30T10:00:00.000Z', period: 'weeks8', draft: 'Trésorerie : 1 234,56 EUR dus', reason: 'r', limits: [], sources: [], confirmations: ['plan_review'], confidentiality: 'finance', state: 'pending' };
+  const open = { ...fin, id: 'd-public-0001', draft: 'Mettre les gourdes en vitrine', confidentiality: undefined };
+  const put = await w.call('PUT', '/api/growth/follow-up', { key, value: { v: 1, drafts: [fin, open] }, expected_version: 0 });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const ownerView = (await w.call('GET', '/api/growth/follow-up')).body.entries.find((e) => e.key === key);
+  assert.equal(ownerView.value.drafts.length, 2);
+  w.as(COLLAB);
+  await w.call('POST', '/api/growth/nordla-context', { envelope: signContext({ secret: SECRET, merchantId: M, userId: COLLAB.userId, context: refused, ttlSeconds: 300 }) });
+  const collabView = (await w.call('GET', '/api/growth/follow-up')).body.entries.find((e) => e.key === key);
+  assert.deepEqual(collabView.value.drafts.map((d) => d.id), ['d-public-0001'], 'the Finance draft is not listed');
+  assert.ok(!JSON.stringify(collabView).includes('1 234,56'));
+  assert.equal((await w.call('POST', '/api/growth/agents/review', { id: 'd-finance-0001', status: 'validated', version: 'a'.repeat(64) })).status, 404);
+  const save = await w.call('PUT', '/api/growth/follow-up', { key, value: { v: 1, drafts: collabView.value.drafts }, expected_version: collabView.version });
+  assert.equal(save.status, 200, JSON.stringify(save.body));
+  w.as(OWNER);
+  const after = (await w.call('GET', '/api/growth/follow-up')).body.entries.find((e) => e.key === key);
+  assert.deepEqual(after.value.drafts.map((d) => d.id).sort(), ['d-finance-0001', 'd-public-0001'], 'the hidden draft survived the save of the colleague');
+  assert.equal(after.value.drafts.find((d) => d.id === 'd-finance-0001').confidentiality, 'finance');
 });
 
 test('FW-2 a mission prepared by the owner keeps no Finance figure, so a viewer of the merchant reads none', async () => {
