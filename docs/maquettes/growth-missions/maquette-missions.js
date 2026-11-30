@@ -166,8 +166,9 @@
   }
 
   // Entrée de la barre horizontale existante, juste après Opportunités ; sur téléphone dans « Plus » (la barre du bas a 6 places).
-  // Icône : en attendant une icône dédiée, la forme existante d'Opportunités à la couleur de Croissance.
-  CORE_GROWTH_NAV_ICONS.missions = { colour: '#D1A44F', paths: CORE_GROWTH_NAV_ICONS.opportunities.paths };
+  // Icône « list-checks » (choix du fondateur, 30/11), au trait des icônes du menu Croissance (24 px, trait 1,7, extrémités rondes)
+  // et à la couleur du module Croissance (#D1A44F, celle de Vue d'ensemble et Croissance magasin). Tracés de l'icône libre Lucide list-checks (ISC).
+  CORE_GROWTH_NAV_ICONS.missions = { colour: '#D1A44F', paths: ['m3 17 2 2 4-4', 'm3 7 2 2 4-4', 'M13 6h8', 'M13 12h8', 'M13 18h8'] };
   GROWTH_NAV.splice(GROWTH_NAV.findIndex((n) => n.key === 'opportunities') + 1, 0, { key: 'missions', href: '#/missions', more: true });
   Object.assign(window.NORDLA_DICTS.fr, { 'gr.nav.missions': 'Missions', 'gr.mi.title': 'Missions', 'gr.mi.subtitle': 'Ce que Nordla prépare, ce que tu valides, ce qui est réalisé avec des outils externes et ce que cela rapporte.' });
   PAGES.missions = { title: 'gr.mi.title', subtitle: 'gr.mi.subtitle', url: null, period: { none: true }, get: () => DATA, set: () => {}, render: renderMissions };
