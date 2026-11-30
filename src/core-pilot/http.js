@@ -17,6 +17,8 @@ import { creativeCapability } from './campaign.js';
 import { decideModuleOpen, refusalFor } from '../identity/module-catalog.js';
 import { loadSalesHome } from './sales-home.js';
 import { FINANCE_INBOX_ROLES } from '../identity/permissions.js';
+import { createCommercialContext } from './commercial-context.js';
+import { signContext } from '../identity/context-envelope.js';
 
 const ID = '([A-Za-z0-9_-]{1,80})';
 // Who may CREATE records in the Core (a campaign proposal, a local visual). VIEWER and ACCOUNTANT read; they do not write. (Decisions and approvals have their own, stricter role tables.)
@@ -54,7 +56,7 @@ export function httpsOrigin(value) { try { const u = new URL(String(value ?? '')
 /** Growth single sign-on: the https origin (GROWTH_PUBLIC_URL) AND GROWTH_SSO_SECRET (server-side only, 24+ characters, the same on the Growth server). Anything missing: null (the links stay plain links and Growth asks its own sign-in). */
 export function growthSsoConfig(env, merchantId) { const origin = growthGatewayBase(env) ?? growthOrigin(env); const secret = String(env?.GROWTH_SSO_SECRET ?? ''); return origin && secret.length >= HANDOFF_MIN_SECRET_LENGTH && merchantId ? { origin, secret, merchantId } : null; }
 
-export function createCoreHttp({ runtime, configError = null, store, externals = async () => ({}), finance = null, analytics = null, procurement = null, branding = null, campaigns = null, creation = null, financeSso = null, analyticsSso = null, merchantIdentity = null, merchantId = null, entitlements = null, env = process.env }) {
+export function createCoreHttp({ runtime, configError = null, store, externals = async () => ({}), finance = null, analytics = null, procurement = null, branding = null, campaigns = null, creation = null, financeSso = null, analyticsSso = null, merchantIdentity = null, merchantId = null, entitlements = null, general = null, env = process.env }) {
   // Server-Timing: Core's own processing time for the answer (durations only, nothing secret)
   const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(res.__t0 !== undefined ? { 'server-timing': `core;dur=${(performance.now() - res.__t0).toFixed(1)}` } : {}) }); res.end(JSON.stringify(body)); };
   // ACTIVE module codes of THIS merchant, read on each call. No reader, or a failed read: nothing is active (default deny).
@@ -102,11 +104,24 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
   }
 
   /** @returns {Promise<boolean>} true when the request was a /api/core route (answered). `actor` = { userId?, role, label? } from the server's authorisation. */
+  /** NORDLA NOW N1: the commercial context for THIS person - each section guarded by its module door (role + ACTIVE entitlement), read-only. */
+  async function commercialContextFor(actor) {
+    const active = await activeModules();
+    const decide = (key) => { const d = decideModuleOpen({ key, role: actor?.role ?? null, activeCodes: active }); return d.ok ? { ok: true } : { ok: false, code: d.code, state: refusalFor(d.code).state }; };
+    return createCommercialContext({ readers: { finance, analytics, procurement, store, general }, decide, merchantId: String(merchantId ?? runtime?.merchantId ?? 'local') }).snapshot();
+  }
   async function handle(req, res, url, actor) {
     res.__t0 = performance.now();
     const p = url.pathname; const m = req.method;
     if (!p.startsWith('/api/core/')) return false;
     try {
+      if (p === '/api/core/context' && m === 'GET') { json(res, 200, await commercialContextFor(actor)); return true; } // N1: read-only, per person
+      if (p === '/api/core/context/growth' && m === 'GET') { // N1: the same context, signed for Croissance (relayed by the Growth page on the same origin; Growth verifies it)
+        const sso = growthSsoConfig(env, merchantId);
+        if (!sso || !actor?.userId) { json(res, 200, { status: 'NOT_CONNECTED', reason: !sso ? 'GROWTH_LINK_NOT_CONFIGURED' : 'PERSONAL_SESSION_REQUIRED' }); return true; }
+        const context = await commercialContextFor(actor);
+        json(res, 200, { status: 'AVAILABLE', context, envelope: signContext({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, context }) }); return true;
+      }
       if (p === '/api/core/status' && m === 'GET') {
         json(res, 200, { ...(await status()), merchant: await merchantIdentity?.().catch(() => null) ?? null, connected: { china_sourcing: 'CONNECTED', socle_decision: runtime ? 'CONNECTED' : 'NOT_CONFIGURED', finance: finance ? `READ_ONLY (${finance.source})` : 'NOT_CONNECTED', stock_achats: procurement ? 'READ_ONLY' : 'NOT_CONNECTED', analytics: analytics ? `READ_ONLY (${analytics.source})` : 'NOT_CONNECTED' }, not_connected: Object.fromEntries(Object.entries(NOT_CONNECTED).filter(([k]) => !((k === 'FINANCE' && finance) || (k === 'ANALYTICS' && analytics) || (k === 'STOCK_SALES' && procurement)))), executes_actions: false, you: { role: actor.role, auth: actor.userId ? 'NORDLA_SESSION' : 'LOCAL_TOKEN' } });
         return true;
