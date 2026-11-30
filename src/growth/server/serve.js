@@ -11,12 +11,13 @@ import http from 'node:http';
 import { createGrowthApp } from './app.js';
 import { buildGrowthSources } from './sources.js';
 import { errorLabel } from './safe-log.js';
+import { createAgentBudget, budgetConfigFromEnv, createFileBudgetStore } from '../agents/budget.js';
 
 const port = Number(process.env.GROWTH_PORT || 4413);
 try {
   const sources = await buildGrowthSources(process.env, { log: console.log });
   const previewUrl = /^https?:\/\//.test(process.env.GROWTH_PREVIEW_URL ?? '') ? process.env.GROWTH_PREVIEW_URL : null; // the guided preview (fictitious data), offered from the guide when the merchant has configured it
-  const handler = createGrowthApp({ guide: { previewUrl, isPreview: false }, ...sources, agentProvider: providerFromEnv(process.env), agentConfig: agentConfigFromEnv(process.env) });
+  const handler = createGrowthApp({ guide: { previewUrl, isPreview: false }, ...sources, agentProvider: providerFromEnv(process.env), agentConfig: agentConfigFromEnv(process.env), agentBudget: createAgentBudget({ config: budgetConfigFromEnv(process.env), store: createFileBudgetStore(String(process.env.GROWTH_AI_BUDGET_FILE || 'data/local/growth/agent-budget.json')) }) });
   http.createServer(handler).listen(port, '127.0.0.1', () => {
     console.log(`Nordla Growth running at http://127.0.0.1:${port}${sources.productPotential ? '' : ' (no NORDLA_MERCHANT_ID: Produits Potentiels, Audience, Contenu and Croissance magasin not configured)'}`);
   });

@@ -34,7 +34,9 @@ export function providerFromEnv(env = process.env, { fetchImpl = globalThis.fetc
       });
       if (!r.ok) throw Object.assign(new Error('provider status'), { code: 'AI_PROVIDER_ERROR', status: r.status }); // no body, no key in the error
       const j = await r.json();
-      return (Array.isArray(j?.content) ? j.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+      const text = (Array.isArray(j?.content) ? j.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+      // N2: the provider's reported usage settles the budget reservation (token counts only)
+      const u = j?.usage; return { text, usage: u && Number.isInteger(u.input_tokens) && Number.isInteger(u.output_tokens) ? { input_tokens: u.input_tokens, output_tokens: u.output_tokens } : null };
     },
   };
 }

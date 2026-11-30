@@ -75,11 +75,11 @@ async function readJsonBody(req, max) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw Object.assign(new Error('json'), { code: 'BAD_REQUEST' }); }
 }
 
-export function createGrowthApp({ now = () => new Date(), generalContext = null, productPotential = null, audience = null, content = null, store = null, merchantId = null, review = null, corrections = null, ads = null, site = null, siteReview = null, social = null, socialReview = null, inbox = null, inboxReview = null, dropoff = null, guide = null, hosted = false, agentProvider = null, agentConfig = { missing: [], unknownProvider: false }, goalSource = null } = {}) { // goalSource: this merchant's weekly target (hosted), or null
+export function createGrowthApp({ now = () => new Date(), generalContext = null, productPotential = null, audience = null, content = null, store = null, merchantId = null, review = null, corrections = null, ads = null, site = null, siteReview = null, social = null, socialReview = null, inbox = null, inboxReview = null, dropoff = null, guide = null, hosted = false, agentProvider = null, agentConfig = { missing: [], unknownProvider: false }, agentBudget = null, goalSource = null } = {}) { // goalSource: this merchant's weekly target (hosted), or null
   const historyScope = merchantId ? createHash('sha256').update(String(merchantId)).digest('hex') : null;
   const priorities = createPrioritiesSource({ productPotential, audience, content, store, ads, site, social, inbox, general: generalContext, now });
-  const getters = { priorities, products: productPotential, audience, content, store, dropoff, ads, social };
-  const agents = createAgentGateway({ provider: agentProvider, getters });
+  const getters = { priorities, products: productPotential, audience, content, store, dropoff, ads, social, site }; // N2: site (GA4 / Search Console import) for the conversion and content agents (SEO, site)
+  const agents = createAgentGateway({ provider: agentProvider, getters, budget: agentBudget }); // N2: money ceiling per merchant and month (fail closed without one)
   const send = (res, status, type, body) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); res.end(body); };
   const json = (res, status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
   return async function handle(req, res) {
@@ -157,7 +157,7 @@ export function createGrowthApp({ now = () => new Date(), generalContext = null,
       }
       if (url.pathname === '/api/growth/agents') {
         // The agent registry and the configuration state. Names of missing variables only; never a key, never a prompt.
-        return json(res, 200, { ...agents.status(), configuration: agentConfig, ...(historyScope && { historyScope }) }); // the merchant's scope: where the page keeps the Stratège drafts
+        return json(res, 200, { ...agents.status(historyScope ?? 'local'), configuration: agentConfig, ...(historyScope && { historyScope }) }); // the merchant's scope: where the page keeps the Stratège drafts
       }
       if (url.pathname === '/api/growth/agents/review' && req.method === 'POST') return json(res, 503, { error: { code: 'NOT_HOSTED' } }); // A4: decisions are recorded on the hosted server only
       if (url.pathname === '/api/growth/agents/run' && req.method === 'POST') {
@@ -212,7 +212,7 @@ export function createGrowthApp({ now = () => new Date(), generalContext = null,
           if (typeof g !== 'function') return { key, status: 'unavailable' };
           try { return { key, status: sourceStatusOf(await g()) }; } catch { return { key, status: 'unavailable' }; }
         }));
-        return json(res, 200, { sources, agents: agents.status(), configuration: agentConfig, ...(historyScope && { historyScope }) }); // the objective itself is the merchant's own follow-up entry (the page reads it)
+        return json(res, 200, { sources, agents: agents.status(historyScope ?? 'local'), configuration: agentConfig, ...(historyScope && { historyScope }) }); // the objective itself is the merchant's own follow-up entry (the page reads it)
       }
       if (url.pathname === '/api/growth/dropoff') {
         if (!dropoff) return json(res, 503, { error: { code: 'TENANT_NOT_CONFIGURED' } });

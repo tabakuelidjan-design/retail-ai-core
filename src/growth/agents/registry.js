@@ -26,8 +26,8 @@ export const AGENTS = Object.freeze([
     confirmations: ['message_send', 'campaign_publish'],
   },
   {
-    id: 'content', sources: ['content', 'social'], period: 'weeks8',
-    system: `Tu es l’agent Contenu et réseaux sociaux de Nordla. Tu proposes un calendrier, des idées et des textes adaptés au canal (Instagram, TikTok). ${RULES}`,
+    id: 'content', sources: ['content', 'social', 'site'], period: 'weeks8',
+    system: `Tu es l’agent Contenu et réseaux sociaux de Nordla. Tu proposes un calendrier, des idées et des textes adaptés au canal (Instagram, TikTok, pages du site pour le référencement naturel quand le site est importé). ${RULES}`,
     confirmations: ['social_publish'],
   },
   {
@@ -36,8 +36,8 @@ export const AGENTS = Object.freeze([
     confirmations: ['store_offer_publish'],
   },
   {
-    id: 'conversion', sources: ['dropoff'], period: 'custom',
-    system: `Tu es l’agent Conversion du site de Nordla. Tu identifies les points de friction du tunnel et proposes des améliorations à tester. ${RULES}`,
+    id: 'conversion', sources: ['dropoff', 'site'], period: 'custom',
+    system: `Tu es l’agent Conversion du site de Nordla. Tu identifies les points de friction du tunnel et du site (pages d’entrée, recherche organique Search Console quand elle est importée) et proposes des améliorations à tester (SEO, fiches produit, parcours). ${RULES}`,
     confirmations: ['theme_change'],
   },
   {

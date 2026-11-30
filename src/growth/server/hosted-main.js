@@ -31,6 +31,7 @@ import { providerFromEnv, agentConfigFromEnv } from '../agents/provider.js';
 import { goalFromRows } from './follow-up-store.js';
 import { errorLabel } from './safe-log.js';
 import { createNordlaContextStore } from './nordla-context.js';
+import { createAgentBudget, budgetConfigFromEnv, createFileBudgetStore } from '../agents/budget.js';
 
 /** The hosted configuration of Growth: the Sourcing checks with Growth's names (the Sourcing merchant-profile requirement does not apply). */
 export function growthHostedConfig(env = process.env) {
@@ -64,7 +65,7 @@ export async function startGrowthHosted({ env = process.env, log = console.log, 
   const gate = buildGrowthGate(env, hosted, services);
   const { guide, ...rest } = sources;
   // the merchant's weekly target, read from its own follow-up entry at each run (this server's merchant only)
-  const app = createGrowthApp({ ...rest, guide: { previewUrl: null, isPreview: false, hosted: true }, hosted: true, agentProvider: providerFromEnv(env), agentConfig: agentConfigFromEnv(env), goalSource: async () => goalFromRows(await store.list(hosted.merchantId), historyScope) });
+  const app = createGrowthApp({ ...rest, guide: { previewUrl: null, isPreview: false, hosted: true }, hosted: true, agentProvider: providerFromEnv(env), agentConfig: agentConfigFromEnv(env), agentBudget: createAgentBudget({ config: budgetConfigFromEnv(env), store: createFileBudgetStore(String(env.GROWTH_AI_BUDGET_FILE || 'data/local/growth/agent-budget.json')) }), goalSource: async () => goalFromRows(await store.list(hosted.merchantId), historyScope) });
   const store = services?.store ?? createSupabaseFollowUpStore(sources.supabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env)));
   const historyScope = createHash('sha256').update(hosted.merchantId).digest('hex');
   const collectOrigins = String(env.GROWTH_COLLECT_ORIGINS ?? 'https://habb.be').split(',').map((s) => s.trim()).filter(Boolean); // the shop origins allowed to send personalizer events

@@ -106,7 +106,7 @@ test('provider from the server environment: all three variables, nothing guessed
   const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, json: async () => ({ content: [{ type: 'text', text: 'hello' }] }) }; };
   const p = providerFromEnv({ GROWTH_AI_PROVIDER: 'anthropic', GROWTH_AI_API_KEY: 'test-key-xyz', GROWTH_AI_MODEL: 'test-model' }, { fetchImpl });
   assert.equal(p.name, 'anthropic'); assert.equal(p.model, 'test-model'); assert.equal(JSON.stringify(p).includes('test-key-xyz'), false);
-  assert.equal(await p.complete({ system: 's', user: 'u' }), 'hello');
+  assert.deepEqual(await p.complete({ system: 's', user: 'u' }), { text: 'hello', usage: null }); // N2: the text and the reported usage (none here) settle the budget
   assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
   assert.equal(calls[0].init.headers['x-api-key'], 'test-key-xyz');
   const bad = providerFromEnv({ GROWTH_AI_PROVIDER: 'anthropic', GROWTH_AI_API_KEY: 'k', GROWTH_AI_MODEL: 'm' }, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) });

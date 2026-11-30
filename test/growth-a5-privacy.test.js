@@ -20,7 +20,7 @@ const dirty = (tag) => ({
   items: [{ id: 'inbox:instagram:SENTVAL-ACCT', category: 'inbox', kind: 'inquiryTest', evidence: { handle: 'SENTVAL-HANDLE', network: 'instagram', grain: 'threads' } }],
   nested: { deep: { deeper: [{ address: 'SENTVAL-ADDR', ip: 'SENTVAL-IP', ok: 1 }] } },
 });
-const allGetters = (tag = 'G') => Object.fromEntries(['priorities', 'products', 'audience', 'content', 'social', 'store', 'dropoff', 'ads', 'nordla'].map((k) => [k, async () => dirty(`${tag}-${k}`)]));
+const allGetters = (tag = 'G') => Object.fromEntries(['priorities', 'products', 'audience', 'content', 'social', 'store', 'dropoff', 'ads', 'nordla', 'site'].map((k) => [k, async () => dirty(`${tag}-${k}`)]));
 const okProvider = (calls) => ({ name: 'fake', model: 'm', complete: async ({ user }) => { calls.push(user); return JSON.stringify({ draft: 'Brouillon de test.', reason: 'r', limits: [] }); } });
 
 test('every agent: the provider receives only the sources of that agent, with personal fields removed at every depth, and keeps the fields it needs', async () => {
