@@ -51,14 +51,15 @@ test('N2-B4 months are separate; the file store keeps the month across a restart
 test('N2-B5 the gateway: refused budget = the provider is never called; a successful call reports its cost; a provider failure stays counted', async () => {
   let calls = 0;
   const provider = { name: 'fake', model: 'm', complete: async () => { calls += 1; return { text: JSON.stringify({ draft: 'Brouillon.', reason: 'r', limits: [] }), usage: { input_tokens: 1000, output_tokens: 200 } }; } };
-  const closed = createAgentGateway({ provider, getters: {}, budget: createAgentBudget({ config: budgetConfigFromEnv({}) }) });
+  const data = { products: async () => ({ items: [] }) }; // Chantier 2: the agent has its own data (an agent without any is refused before the budget)
+  const closed = createAgentGateway({ provider, getters: data, budget: createAgentBudget({ config: budgetConfigFromEnv({}) }) });
   await assert.rejects(closed.run({ agentId: 'products', scope: 's' }), (e) => e.code === 'AI_BUDGET_NOT_CONFIGURED' && e.status === 503);
   assert.equal(calls, 0, 'nothing is sent without a declared budget');
   const budget = createAgentBudget({ config: budgetConfigFromEnv(ENV), store: createMemoryBudgetStore() });
-  const open = createAgentGateway({ provider, getters: {}, budget });
+  const open = createAgentGateway({ provider, getters: data, budget });
   const r = await open.run({ agentId: 'products', scope: 's' });
   assert.equal(r.costEur, 0.006); assert.equal(open.status('s').budget.calls, 1);
-  const failing = createAgentGateway({ provider: { name: 'f', model: 'm', complete: async () => { throw new Error('down'); } }, getters: {}, budget });
+  const failing = createAgentGateway({ provider: { name: 'f', model: 'm', complete: async () => { throw new Error('down'); } }, getters: data, budget });
   await assert.rejects(failing.run({ agentId: 'products', scope: 's' }), (e) => e.code === 'AI_PROVIDER_ERROR');
   assert.equal(budget.status('s').calls, 2, 'a failed call that may have reached the provider is counted at its worst case');
   assert.equal(budget.status('s').reservedEur, 0);

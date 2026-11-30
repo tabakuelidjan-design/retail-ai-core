@@ -6,6 +6,8 @@ import { providerFromEnv, parseModelSpec } from '../src/growth/agents/provider.j
 import { createAgentGateway, DRAFT_SCHEMA } from '../src/growth/agents/gateway.js';
 import { createAgentBudget, budgetConfigFromEnv } from '../src/growth/agents/budget.js';
 
+// Chantier 2: an agent runs only with its own data, so the runs below get one available source each
+const DATA = { products: async () => ({ items: [] }), audience: async () => ({ segments: [] }), content: async () => ({ items: [] }), priorities: async () => ({ items: [] }) };
 const BASE = { GROWTH_AI_PROVIDER: 'anthropic', GROWTH_AI_API_KEY: 'k-test', GROWTH_AI_MODEL: 'claude-opus-5-5' };
 const okAnswer = (over = {}) => ({ ok: true, status: 200, json: async () => ({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ draft: 'd', reason: 'r', limits: [] }) }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 500 }, ...over }) });
 
@@ -33,7 +35,7 @@ test('M-3 a model of a provider without adapter or key is refused for THAT run, 
   let calls = 0;
   const p = providerFromEnv({ ...BASE, GROWTH_AI_MODEL_CONTENT: 'openai:gpt-6.2-sol' }, { fetchImpl: async () => { calls += 1; return okAnswer(); } });
   const budget = createAgentBudget({ config: budgetConfigFromEnv({ GROWTH_AI_MONTHLY_BUDGET_EUR: '150', GROWTH_AI_PRICES_EUR_PER_MTOK: '{"claude-opus-5-5":[3.7,18.5],"gpt-6.2-sol":[1.85,9.25]}' }) });
-  const gw = createAgentGateway({ provider: p, getters: {}, budget });
+  const gw = createAgentGateway({ provider: p, getters: DATA, budget });
   await assert.rejects(gw.run({ agentId: 'content', scope: 's' }), (e) => e.code === 'AI_NOT_CONFIGURED');
   assert.equal(calls, 0); assert.equal(budget.status('s').reservedEur, 0); assert.equal(budget.status('s').spentEur, 0);
   const ok = await gw.run({ agentId: 'strategist', scope: 's' });
@@ -54,7 +56,7 @@ test('M-4 the price of the model chosen for the run is used; a model without a d
 test('M-5 a complex mission may ask for the deep tier: the run uses that tier and its effort', async () => {
   const seen = [];
   const p = providerFromEnv({ ...BASE, GROWTH_AI_MODEL_STANDARD: 'claude-sonnet-5-5' }, { fetchImpl: async (u, init) => { seen.push(JSON.parse(init.body)); return okAnswer(); } });
-  const gw = createAgentGateway({ provider: p, getters: {} });
+  const gw = createAgentGateway({ provider: p, getters: DATA });
   assert.equal((await gw.run({ agentId: 'audience' })).model, 'claude-sonnet-5-5');
   const deep = await gw.run({ agentId: 'audience', tier: 'deep' });
   assert.equal(deep.model, 'claude-opus-5-5'); assert.equal(deep.tier, 'deep'); assert.equal(seen.at(-1).output_config.effort, 'high');

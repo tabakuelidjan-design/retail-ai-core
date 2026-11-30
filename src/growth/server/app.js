@@ -14,6 +14,7 @@
 
 import { createAgentGateway, sourceStatusOf } from '../agents/gateway.js';
 import { priorityItemsById, priorityFocus } from '../agents/priority-ref.js';
+import { missionFocus } from '../missions/mission.js';
 import { errorLabel } from './safe-log.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -174,11 +175,19 @@ export function createGrowthApp({ now = () => new Date(), generalContext = null,
           if (!item) return json(res, 404, { error: { code: 'PRIORITY_NOT_FOUND' } }); // unknown, gone, or another merchant's
           focus = priorityFocus(item);
         }
+        // Chantier 2: a draft FOR one mission of this merchant. The server finds it (hosted: req.missionSource); the client only names it.
+        let mission = null;
+        if (body.missionId !== undefined) {
+          if (typeof body.missionId !== 'string' || !/^m[A-Za-z0-9_-]{6,40}$/.test(body.missionId)) return json(res, 400, { error: { code: 'BAD_REQUEST' } });
+          if (typeof req.missionSource !== 'function') return json(res, 503, { error: { code: 'NOT_HOSTED' } }); // missions live on the hosted server only
+          try { mission = missionFocus(await req.missionSource(body.missionId)); } catch { mission = null; }
+          if (!mission) return json(res, 404, { error: { code: 'MISSION_NOT_FOUND' } }); // unknown, or another merchant's
+        }
         try {
           // the weekly target is read for this merchant only (hosted); the local preview has none and says so
           // a failed read is "no target" (the agents say it is unavailable); it never fails the draft
           const goal = goalSource ? await goalSource().catch(() => null) : null;
-          const result = await agents.run({ agentId: body.agentId, question: body.question, scope: historyScope ?? 'local', focus, goal, nordla: req.nordlaContext ?? null, tier: body.tier === 'deep' ? 'deep' : null }); // N1: the person's verified Core context, or null
+          const result = await agents.run({ agentId: body.agentId, question: body.question, scope: historyScope ?? 'local', focus, goal, nordla: req.nordlaContext ?? null, tier: body.tier === 'deep' ? 'deep' : null, mission }); // N1: the person's verified Core context, or null
           return json(res, 200, focus ? { ...result, priorityRef: { id: focus.id } } : result);
         } catch (e) {
           if (e?.code && Number.isInteger(e.status)) return json(res, e.status, { error: { code: e.code, ...(Array.isArray(e.details) ? { details: e.details } : {}) } });

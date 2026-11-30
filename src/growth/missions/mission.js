@@ -40,6 +40,22 @@ export function missingFor(content) {
   return miss;
 }
 
+/**
+ * Chantier 2 - what an agent receives when a person runs it FOR a mission (the single missions system): the content, the status, the
+ * sourced research already imported (reused before any new research) and the concluded results. Never the history or who acted.
+ */
+export const MISSION_FOCUS_RESEARCH = 10;
+export function missionFocus(m) {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string') return null;
+  const c = m.content ?? {};
+  return {
+    id: m.id, status: m.status ?? null, validated: Boolean(m.proposal && m.proposal.state === P.APPROVED),
+    content: { objective: c.objective ?? null, problem: c.problem ?? null, products: (c.products ?? []).map((p) => ({ key: p.key ?? null, title: p.title ?? null })), audience: c.audience ?? null, arguments: c.arguments ?? [], channels: c.channels ?? [], budgetEur: c.budgetEur ?? null, period: c.period ?? null, constraints: c.constraints ?? [] },
+    research: (Array.isArray(m.research) ? m.research : []).slice(-MISSION_FOCUS_RESEARCH).map((r) => ({ url: r.url, title: r.title, publisher: r.publisher, date: r.date, country: r.country, proof_type: r.proof_type })),
+    conclusions: m.conclusions ?? null,
+  };
+}
+
 /** A new mission (PREPARED). `facts` = the data snapshot it was prepared from (Core context summary, stock lines...) kept as evidence, not validated content. */
 export function createMission({ id, input, facts = null, origin = null, by, at }) {
   if (!/^m[A-Za-z0-9_-]{6,40}$/.test(String(id ?? ''))) throw new MissionError('MISSION_ID_INVALID');

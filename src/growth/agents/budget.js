@@ -15,7 +15,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 
 export const BUDGET_STATE = Object.freeze({ OK: 'OK', NOT_CONFIGURED: 'NOT_CONFIGURED', EXHAUSTED: 'EXHAUSTED' });
+export const JOURNAL_MAX = 500; // run journal entries kept per merchant and month
 export const CHARS_PER_TOKEN_FLOOR = 2; // a conservative bound: fewer characters per token than any real tokenizer gives on French or JSON
+// Chantier 2 - the TRUE bound: a token covers at least one byte of UTF-8 text, so the input tokens of a request are at most its byte length,
+// plus what the provider adds around it (roles, structured-output instructions): INPUT_OVERHEAD_TOKENS, generous on purpose.
+export const INPUT_OVERHEAD_TOKENS = 2_000;
 const MICRO = 1_000_000;
 
 export class BudgetError extends Error { constructor(code, status = 402) { super(code); this.code = code; this.status = status; } }
@@ -79,11 +83,11 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
   }
 
   /** Reserve the worst case of ONE call. @returns a ticket to settle. Throws BudgetError when not configured or over the ceiling. */
-  function reserve(scope, { inputChars, maxOutputTokens, model = null }) {
+  function reserve(scope, { inputChars = 0, inputBytes = null, maxOutputTokens, model = null }) { // inputBytes: the UTF-8 size of everything sent (true bound); inputChars: older estimate
     if (!configured) throw new BudgetError('AI_BUDGET_NOT_CONFIGURED', 503);
     const price = priceOf(model);
     if (!price) throw new BudgetError('AI_BUDGET_PRICE_UNKNOWN', 503); // a model nobody declared a price for is never called
-    const inTok = Math.ceil(Math.max(0, inputChars) / CHARS_PER_TOKEN_FLOOR); const outTok = Math.max(0, Math.trunc(maxOutputTokens));
+    const inTok = Number.isInteger(inputBytes) ? Math.max(0, inputBytes) + INPUT_OVERHEAD_TOKENS : Math.ceil(Math.max(0, inputChars) / CHARS_PER_TOKEN_FLOOR); const outTok = Math.max(0, Math.trunc(maxOutputTokens));
     const worst = costMicro(inTok, outTok, price);
     const k = key(scope); const r = store.read(k);
     if (r.spentMicro + r.reservedMicro + worst > ceilingMicro) throw new BudgetError('AI_BUDGET_EXCEEDED', 402);
@@ -95,7 +99,8 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
   function settle(ticket, usage = null) {
     if (!ticket || ticket.settled) return null;
     ticket.settled = true;
-    const real = usage && Number.isInteger(usage.input_tokens) && Number.isInteger(usage.output_tokens) ? Math.min(costMicro(usage.input_tokens, usage.output_tokens, ticket.price), ticket.worst) : ticket.worst;
+    // the provider's reported usage is what is billed: counted as reported, never capped by the estimate (Chantier 2: no under-count)
+    const real = usage && Number.isInteger(usage.input_tokens) && Number.isInteger(usage.output_tokens) ? costMicro(usage.input_tokens, usage.output_tokens, ticket.price) : ticket.worst;
     const r = store.read(ticket.key);
     store.write(ticket.key, { reservedMicro: Math.max(0, r.reservedMicro - ticket.worst), spentMicro: r.spentMicro + real, calls: r.calls + 1 });
     return real / MICRO;
@@ -106,5 +111,19 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
     if (!ticket || ticket.settled) return; ticket.settled = true;
     const r = store.read(ticket.key); store.write(ticket.key, { ...r, reservedMicro: Math.max(0, r.reservedMicro - ticket.worst) });
   }
-  return Object.freeze({ status, reserve, settle, release, configured });
+
+  // Chantier 2 - the run journal of the month (traceability of every agent run, refused ones included). Kept in the same store, under
+  // its own key, metadata only (the gateway never passes a question, a datum or a draft). At most JOURNAL_MAX entries per month.
+  const journalKey = (scope) => `${scope}|${month()}|runs`;
+  function record(scope, entry) {
+    const k = journalKey(scope); const r = store.read(k);
+    const runs = Array.isArray(r?.runs) ? r.runs : [];
+    store.write(k, { runs: [...runs, entry].slice(-JOURNAL_MAX) });
+  }
+  /** The latest runs of the month, newest first. */
+  function journal(scope, limit = 20) {
+    const r = store.read(journalKey(scope)); const runs = Array.isArray(r?.runs) ? r.runs : [];
+    return runs.slice(-Math.max(0, limit)).reverse();
+  }
+  return Object.freeze({ status, reserve, settle, release, record, journal, configured });
 }

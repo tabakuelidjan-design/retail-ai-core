@@ -46,7 +46,7 @@ test('FW-1 an authorised agent run by a person WITH the Finance right gets the i
   await w.call('GET', '/api/growth/agents');
   const personal = w.seen.at(-1); // what the app receives: this person's verified context; the gateway applies the per-agent rule
   const sent = [];
-  const gw = createAgentGateway({ provider: { name: 'fake', model: 'm', complete: async ({ user }) => { sent.push(JSON.parse(user)); return JSON.stringify({ draft: 'd', reason: 'r', limits: [] }); } }, getters: {} });
+  const gw = createAgentGateway({ provider: { name: 'fake', model: 'm', complete: async ({ user }) => { sent.push(JSON.parse(user)); return JSON.stringify({ draft: 'd', reason: 'r', limits: [] }); } }, getters: { ads: async () => ({ campaigns: [] }) } }); // Chantier 2: Publicités runs only with an ad account
   const products = await gw.run({ agentId: 'products', nordla: personal });
   assert.equal(sent.at(-1).context.nordla.data.sections.finance.state, 'AVAILABLE');
   assert.equal(products.confidentiality, 'finance', 'the draft is marked: only Finance readers will see it');

@@ -162,6 +162,7 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
       if (pathname === '/api/growth/agents/run' && req.method === 'POST' && !GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
       req.nordlaContext = nordlaContext ? nordlaContext.contextOf(access.userId) : null; // N1: the verified context of this person only (or null); the agents gateway withholds Finance from every agent the registry does not authorise
+      req.missionSource = (id) => missions.get(id); // Chantier 2: a run FOR one mission of THIS merchant (the server finds it; unknown -> MISSION_NOT_FOUND)
       return app(req, res); // the Growth app's read-only data routes (it refuses any other method itself)
     } catch {
       if (!res.headersSent) json(res, 500, { error: { code: 'INTERNAL' } }); // no stack, no detail

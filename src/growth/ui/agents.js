@@ -28,7 +28,8 @@ async function runAgent(agentId, question) {
   if (res && res.ok && res.body && agentId === 'strategist') saveStrategistDraft(res.body); // A3: kept as a draft to validate
   render();
 }
-const AG_ERROR_CODES = ['QUESTION_PERSONAL_DATA', 'AI_OUTPUT_BLOCKED', 'PRIORITY_NOT_FOUND', 'AI_NOT_CONFIGURED', 'AI_QUOTA_EXCEEDED', 'AI_TIMEOUT', 'AI_PROVIDER_ERROR', 'AI_BAD_OUTPUT', 'BAD_REQUEST', 'BAD_AGENT', 'FORBIDDEN_ROLE', 'INTERNAL_ERROR'];
+const AG_ERROR_CODES = ['QUESTION_PERSONAL_DATA', 'AI_OUTPUT_BLOCKED', 'PRIORITY_NOT_FOUND', 'AI_NOT_CONFIGURED', 'AI_QUOTA_EXCEEDED', 'AI_TIMEOUT', 'AI_PROVIDER_ERROR', 'AI_BAD_OUTPUT', 'BAD_REQUEST', 'BAD_AGENT', 'FORBIDDEN_ROLE', 'INTERNAL_ERROR',
+  'AI_BUDGET_EXCEEDED', 'AI_BUDGET_NOT_CONFIGURED', 'AI_BUDGET_PRICE_UNKNOWN', 'AGENT_NO_DATA', 'MISSION_NOT_FOUND']; // Chantier 2: budget and "no data" refusals were shown as a network error
 
 const agSourceLabel = (key) => t(`gr.ag.src.${key}`);
 const agStatusLabel = (s) => t(`gr.ag.status.${s}`);

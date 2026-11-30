@@ -17,7 +17,7 @@ const M = '36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5';
 
 const okText = (draft = 'Brouillon de test synthétique.', reason = 'Raison de test.', limits = ['limite de test']) => JSON.stringify({ draft, reason, limits });
 const providerReturning = (text, calls = []) => ({ name: 'fake', model: 'm', complete: async (a) => { calls.push(a.user); return text; } });
-const sourcesWith = (extra = {}) => ({ priorities: async () => ({ items: [] }), ...extra });
+const sourcesWith = (extra = {}) => ({ priorities: async () => ({ items: [] }), productPotential: async () => ({ rows: [] }), ...extra }); // Chantier 2: one empty source of its own, so the run is not refused for lack of data
 
 /** Everything written by the code under test while fn runs: console output including stacks. */
 async function captured(fn) {
@@ -36,6 +36,9 @@ async function serve(app) {
 const noMarker = (text, label) => { for (const m of ALL_MARKERS) assert.ok(!String(text).includes(m), `${label}: a marker reached it`); };
 
 // ---- 1. the free question ----
+// Chantier 2: an agent with no data at all is refused before any call, so these runs get empty sources of their own (no value inside)
+const OWN_DATA = Object.fromEntries(['priorities', 'products', 'audience', 'content', 'store', 'dropoff', 'ads', 'social', 'site'].map((k) => [k, async () => ({ rows: [] })]));
+
 test('question: high-confidence personal formats are refused before any provider call; the answer names the kind only, never the value', async () => {
   for (const [label, q] of [['email', `écris à ${MARK.email}`], ['phone', `appelle ${MARK.phone}`], ['national phone', `tél ${MARK.phoneNat}`], ['iban', `vire sur ${MARK.iban}`], ['link with parameters', `regarde ${MARK.url}`]]) {
     const calls = [];
@@ -55,7 +58,7 @@ test('question: a benign question reaches the provider unchanged; a name is NOT 
   assert.deepEqual(detectPersonalData('Quelles priorités retenir cette semaine ?'), []);
   assert.deepEqual(detectPersonalData('Jean Dupont a acheté deux coques'), [], 'names are not detected reliably: this is a limit, not a protection');
   const calls = [];
-  const gw = createAgentGateway({ provider: providerReturning(okText(), calls), getters: {} });
+  const gw = createAgentGateway({ provider: providerReturning(okText(), calls), getters: OWN_DATA });
   await gw.run({ agentId: 'store', question: 'Quelles priorités retenir cette semaine ?', scope: 'q1' });
   assert.equal(JSON.parse(calls[0]).question, 'Quelles priorités retenir cette semaine ?');
 });
@@ -99,7 +102,7 @@ test('model output: a draft, reason or limit with a personal format is NOT kept;
   }
 });
 test('model output: a benign draft is kept; the output check does not change the normal answer', async () => {
-  const gw = createAgentGateway({ provider: providerReturning(okText('Proposez 3 coques populaires.', 'Ventes récentes.', ['aucune limite'])), getters: {} });
+  const gw = createAgentGateway({ provider: providerReturning(okText('Proposez 3 coques populaires.', 'Ventes récentes.', ['aucune limite'])), getters: OWN_DATA });
   const r = await gw.run({ agentId: 'store', scope: 'o1' });
   assert.equal(r.draft, 'Proposez 3 coques populaires.');
 });
