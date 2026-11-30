@@ -1544,4 +1544,4 @@ body:has(.modal-back) .contact-support { display: none; }
 .fin-hnav a:hover { color: var(--accent); }
 .fin-hnav a.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
 /* Owner rule 2026-10-19 (no provisional brand marks): the Finance rail shows the official Nordla monogram, no merchant initial. */
-.rail-mark { background: url('/nordla-assets/brand/nordla-monogram.svg') center / contain no-repeat; }
+.rail-mark { background: url('nordla-assets/brand/nordla-monogram.svg') center / contain no-repeat; } /* relative: /finance/ under the Core */
