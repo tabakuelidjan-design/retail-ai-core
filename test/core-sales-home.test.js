@@ -89,3 +89,17 @@ test('the route is listed with the same rights as opening Analytics (read-only G
   assert.equal(row.method, 'GET');
   assert.equal(row.access, 'module-open:analytics');
 });
+
+test('behind the gateway (proxy secret): the brief carries the secret and THIS person\'s identity, as Analytics requires; no identity is invented', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return url.startsWith(`${BASE}/sso?t=`) ? SSO_OK() : new Response(JSON.stringify(BRIEF), { status: 200 }); };
+  const identity = { merchantId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222', sessionId: '33333333-3333-4333-8333-333333333333', role: 'OWNER' };
+  const s = await loadSalesHome({ publicUrl: BASE, ticket: 'tk.1', headers: { 'x-nordla-proxy-secret': 'p'.repeat(32) }, identity, fetchImpl });
+  const h = calls[1].init.headers;
+  assert.equal(h['x-nordla-proxy-secret'], 'p'.repeat(32));
+  assert.deepEqual([h['x-nordla-identity-merchant'], h['x-nordla-identity-user'], h['x-nordla-identity-session'], h['x-nordla-identity-role']], [identity.merchantId, identity.userId, identity.sessionId, 'OWNER']);
+  assert.equal(s.status, 'AVAILABLE');
+  calls.length = 0;
+  await loadSalesHome({ publicUrl: BASE, ticket: 'tk.2', fetchImpl });
+  assert.equal(calls[1].init.headers['x-nordla-identity-user'], undefined, 'without the proxy secret (local) no identity header is sent');
+});

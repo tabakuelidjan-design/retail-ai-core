@@ -10,6 +10,8 @@
 var growthHosted = (() => {
   const CSRF_COOKIES = ['__Host-nordla_growth_csrf'];
   const csrf = () => { for (const part of String(document.cookie).split(';')) { const i = part.indexOf('='); if (i > 0 && CSRF_COOKIES.includes(part.slice(0, i).trim())) return part.slice(i + 1).trim(); } return ''; };
+  // the Core CSRF token (Core cookie, set by Core), read only, never stored: sent with a change when Growth is opened under the Core
+  const coreCsrf = () => { for (const part of String(document.cookie).split(';')) { const i = part.indexOf('='); if (i > 0 && part.slice(0, i).trim() === '__Host-nordla_sourcing_csrf') return part.slice(i + 1).trim(); } return ''; };
   const state = { home: null, role: null, scope: null, bar: null, message: null, importable: [], done: null, route: null, loginError: '', busy: false };
 
   // The texts of the browser-only screens say "this browser": hosted, the follow-up is on the server (per language, applied once at start).
@@ -25,7 +27,10 @@ var growthHosted = (() => {
     // Growth's own routes: the session and the sign-in too (they are Growth's, not the Core's), so under /growth/ they never reach the Core origin
     if (path.startsWith('/api/growth/') || path.startsWith('/api/auth/')) path = growthPrefix + path;
     const method = init.method ?? 'GET';
-    const headers = { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' && csrf() ? { 'x-nordla-csrf': csrf() } : {}) };
+    // Under the Nordla Core (/growth/*), like Finances: x-nordla-csrf carries the CORE token (checked by Core, then removed by the gateway)
+    // and Growth's own token travels in x-growth-csrf (Growth's proxy guard puts it back where Growth checks it). Both are required.
+    const csrfHeaders = method === 'GET' || !csrf() ? {} : growthPrefix ? { 'x-nordla-csrf': coreCsrf(), 'x-growth-csrf': csrf() } : { 'x-nordla-csrf': csrf() };
+    const headers = { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...csrfHeaders };
     const r = await fetch(path, { credentials: 'same-origin', ...init, headers });
     let body = null; try { body = await r.json(); } catch { body = null; }
     return { ok: r.ok, status: r.status, body };

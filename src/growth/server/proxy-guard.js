@@ -16,6 +16,11 @@ export function proxySecretGuard(handler, secret) {
     // The Core passes the Nordla host in x-nordla-public-host (Railway overwrites x-forwarded-host on this hop). Trusted only now, after the secret check.
     const publicHost = req.headers['x-nordla-public-host'];
     if (publicHost) req.headers['x-forwarded-host'] = String(publicHost);
+    // The Core checked ITS CSRF token in x-nordla-csrf and removed every x-nordla-* header; Growth's own token arrives in x-growth-csrf.
+    // Trusted only now (after the secret check): it is put where Growth's CSRF check reads it, which still verifies it against Growth's session.
+    const growthCsrf = req.headers['x-growth-csrf'];
+    delete req.headers['x-growth-csrf'];
+    if (typeof growthCsrf === 'string' && growthCsrf && req.headers['x-nordla-csrf'] === undefined) req.headers['x-nordla-csrf'] = growthCsrf;
     return handler(req, res);
   };
 }

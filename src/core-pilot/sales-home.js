@@ -50,7 +50,7 @@ function weeklyOf(series) {
  * Reads the Analytics brief for the signed-in person. `publicUrl` and `ticket` come from the Core server (ANALYTICS_PUBLIC_URL
  * and a ticket signed just now for this person). Nothing is stored; the session cookie lives for this one read.
  */
-export async function loadSalesHome({ publicUrl = '', ticket = '', headers = {}, fetchImpl = globalThis.fetch } = {}) {
+export async function loadSalesHome({ publicUrl = '', ticket = '', headers = {}, identity = null, fetchImpl = globalThis.fetch } = {}) {
   if (!publicUrl || !ticket) return { status: 'NOT_CONNECTED', source: 'Analytics' };
   let base;
   try { base = new URL(publicUrl); } catch { return { status: 'UNAVAILABLE', source: 'Analytics' }; }
@@ -62,8 +62,11 @@ export async function loadSalesHome({ publicUrl = '', ticket = '', headers = {},
     const cookie = (sso.headers.getSetCookie?.() ?? []).find((c) => c.startsWith('an_sid='));
     if (sso.status !== 302 || !cookie) return { status: 'UNAVAILABLE', source: 'Analytics', reason: `SSO_HTTP_${sso.status}${cookie ? '' : '_NO_COOKIE'}` };
     const sid = cookie.split(';')[0];
-    // the brief is read with the Analytics session cookie only: the proxy branch of Analytics answers any request with the proxy secret from the gateway identity, and the server-side call carries none
-    const res = await fetchImpl(at('/api/brief'), { headers: { cookie: sid, accept: 'application/json' }, signal });
+    // Analytics refuses any call without the proxy secret; with it, Analytics authenticates the identity headers (as the gateway sends them)
+    // and re-checks that person's access. So the brief carries the secret and THIS person's identity; no secret (local): the session cookie only.
+    const viaProxy = Boolean(headers['x-nordla-proxy-secret']) && identity;
+    const idHeaders = viaProxy ? { 'x-nordla-identity-merchant': identity.merchantId, 'x-nordla-identity-user': identity.userId, 'x-nordla-identity-session': identity.sessionId, 'x-nordla-identity-role': identity.role } : {};
+    const res = await fetchImpl(at('/api/brief'), { headers: { ...headers, ...idHeaders, cookie: sid, accept: 'application/json' }, signal });
     if (res.status === 404) return { status: 'NOT_CONNECTED', source: 'Analytics' }; // no report for this merchant yet
     if (!res.ok) return { status: 'UNAVAILABLE', source: 'Analytics', reason: `BRIEF_HTTP_${res.status}` };
     return salesHomeFromBrief(await res.json());
