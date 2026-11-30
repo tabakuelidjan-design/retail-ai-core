@@ -85,6 +85,7 @@ export function parseDraft(text) {
 export const ANALYSIS_WINDOW_MEANING = 'fenêtre d’analyse par défaut de cet agent, fixée par Nordla ; ce n’est pas une demande de la personne ; la couverture réelle de chaque source est celle indiquée dans ses données';
 export const UNAVAILABLE_MEANING = 'aucune donnée de cette source : rien ne peut en être déduit (ni zéro, ni clients, ni liste, ni contact joignable)';
 export const MAX_OUTPUT_TOKENS = 8000;
+export const STRATEGIST_TIMEOUT_MS = 60_000; // the Stratège only (owner, 30/11): the other agents keep DEFAULT_TIMEOUT_MS
 /** The structured output every agent must return (provider-side JSON schema when the provider supports it; parseDraft checks it anyway). */
 export const DRAFT_SCHEMA = Object.freeze({
   type: 'object', additionalProperties: false, required: ['draft', 'reason', 'limits'],
@@ -95,7 +96,7 @@ const SCHEMA_BYTES = Buffer.byteLength(JSON.stringify(DRAFT_SCHEMA), 'utf8'); //
 
 // budget (N2, agents/budget.js): null = the daily call quota only (local tests); otherwise every call reserves its worst-case cost first and is
 // refused when the merchant's monthly ceiling would be crossed, or when no ceiling / price is declared (fail closed).
-export function createAgentGateway({ provider = null, getters = {}, timeoutMs = DEFAULT_TIMEOUT_MS, dailyLimit = DEFAULT_DAILY_LIMIT, budget = null, now = () => new Date(), log = () => {} } = {}) {
+export function createAgentGateway({ provider = null, getters = {}, timeoutMs = null, dailyLimit = DEFAULT_DAILY_LIMIT, budget = null, now = () => new Date(), log = () => {} } = {}) {
   const quota = new Map(); // `${scope}|${day}` -> count (in memory: a restart resets it; the daily limit is a cost guard, not a ledger)
   // Chantier 2 - the run journal (traceability): who ran which agent, with which model, outcome, cost and source states. Metadata only:
   // never the question, the data or the draft. Kept by the budget store (budget.record); a journal failure never fails a run.
@@ -174,7 +175,7 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
     const ac = new AbortController();
     let timer; let ticket = null;
     // the timeout settles the race BEFORE the abort makes the request fail (Chantier 2: a timeout was reported as a provider error)
-    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new AgentError('AI_TIMEOUT', 504)); ac.abort(); }, timeoutMs); });
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new AgentError('AI_TIMEOUT', 504)); ac.abort(); }, timeoutMs ?? (agent.id === 'strategist' ? STRATEGIST_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)); }); // an explicit timeoutMs (tests, comparison) wins
     try {
       ticket = budget ? budget.reserve(scope, { inputBytes: Buffer.byteLength(agent.system, 'utf8') + Buffer.byteLength(user, 'utf8') + SCHEMA_BYTES, maxOutputTokens: MAX_OUTPUT_TOKENS, model: choice.model }) : null; // refused here: nothing is sent
       const answer = await Promise.race([provider.complete({ system: agent.system, user, maxTokens: MAX_OUTPUT_TOKENS, signal: ac.signal, model: choice.model, providerName: choice.provider, effort: choice.effort, schema: DRAFT_SCHEMA }), timeout]);
