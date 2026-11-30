@@ -37,7 +37,7 @@ function shopifyRoutes({ refreshAccepted = false } = {}) {
         return ok({ access_token: NEW_TOKEN, refresh_token: NEW_REFRESH, expires_in: 3600, scope: SHOPIFY_READ_SCOPES.join(',') });
       },
     },
-    { method: 'POST', url: `${SHOP}/admin/api/2024-10/graphql.json`, respond: () => ok({ data: { shop: { id: GID, name: 'Nordla Test', myshopifyDomain: SHOP } } }) },
+    { method: 'POST', url: `${SHOP}/admin/api/2026-10/graphql.json`, respond: () => ok({ data: { shop: { id: GID, name: 'Nordla Test', myshopifyDomain: SHOP } } }) },
   ].map((r) => ({ ...r, consentedSeen: () => consented }));
 }
 

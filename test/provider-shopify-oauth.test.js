@@ -96,7 +96,7 @@ test('identity: the token resolves the shop; the candidate is eligible only for 
   const adapter = createShopifyOAuth({ http });
   const tokens = { access_token: FIXTURE_TOKEN, scopes: [...SHOPIFY_READ_SCOPES] };
   const [candidate] = await adapter.discoverTargets({ tokens, shop: 'nordla.myshopify.com' });
-  assert.equal(calls[0].url, 'https://nordla.myshopify.com/admin/api/2024-10/graphql.json');
+  assert.equal(calls[0].url, 'https://nordla.myshopify.com/admin/api/2026-10/graphql.json');
   assert.equal(calls[0].headers['X-Shopify-Access-Token'], FIXTURE_TOKEN);
   assert.equal(candidate.external_id, 'gid://shopify/Shop/1001');
   assert.equal(candidate.eligibility.eligible, true);

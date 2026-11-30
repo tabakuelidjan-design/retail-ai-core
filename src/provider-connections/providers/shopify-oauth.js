@@ -15,6 +15,7 @@ import { OAUTH_ERROR } from '../constants.js';
 import { deepFreeze } from '../validation.js';
 import { SHOP_QUERY } from '../../shopify/queries.js';
 import { OAuthFailure, bundleFromResponse, oauthRequest, parseScopes } from './common.js';
+import { SHOPIFY_DEFAULT_API_VERSION } from '../../shopify/api-version.js';
 
 const SHOPIFY_PROVIDER = 'shopify';
 // The shop domain travels with the token bundle (not secret) so a refresh goes back to the SAME shop.
@@ -23,7 +24,7 @@ const withShop = (bundle, shop) => deepFreeze({ ...bundle, shop_domain: shop });
 /** Read-only scopes for sales, catalogue, inventory and locations. Customer scopes are NOT requested (see docs/security/shopify-auth.md). */
 export const SHOPIFY_READ_SCOPES = Object.freeze(['read_orders', 'read_products', 'read_inventory', 'read_locations']);
 const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]{0,99}\.myshopify\.com$/;
-const DEFAULT_API_VERSION = '2024-10';
+const DEFAULT_API_VERSION = SHOPIFY_DEFAULT_API_VERSION;
 
 /** The *.myshopify.com domain of a shop, lower-case, or null. Anything else (custom domains, URLs, look-alikes) is refused. */
 export function normalizeShopDomain(value) {
