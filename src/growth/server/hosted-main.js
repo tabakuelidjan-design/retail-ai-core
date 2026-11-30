@@ -75,7 +75,7 @@ export async function startGrowthHosted({ env = process.env, log = console.log, 
   // N1: the Core's signed commercial context, under the same shared secret as the hand-off (domain-separated key and audience). No secret: no context.
   const nordlaContext = String(env.GROWTH_SSO_SECRET ?? '').length >= HANDOFF_MIN_SECRET_LENGTH ? createNordlaContextStore({ secret: String(env.GROWTH_SSO_SECRET), merchantId: hosted.merchantId }) : null;
   if (ssoOnly && !sso) throw new Error('SSO-only Growth requires a configured Nordla handoff');
-  const handler = createHostedGrowth({ gate, merchantId: hosted.merchantId, historyScope, app, store, collect, sso, ssoOnly, nordlaContext, homeUrl: (() => { try { const u = new URL(String(env.NORDLA_HOME_URL ?? '').trim()); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null; } catch { return null; } })() });
+  const handler = createHostedGrowth({ gate, merchantId: hosted.merchantId, historyScope, app, store, collect, sso, ssoOnly, nordlaContext, brandKey: /^[a-z0-9-]{2,40}$/.test(String(env.GROWTH_BRAND_KEY ?? '')) ? env.GROWTH_BRAND_KEY : null, homeUrl: (() => { try { const u = new URL(String(env.NORDLA_HOME_URL ?? '').trim()); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null; } catch { return null; } })() });
   // Behind the Core gateway only: with GROWTH_PROXY_SECRET set, a request without the Core secret is refused (direct calls to the module address fail).
   const server = http.createServer(proxySecretGuard(handler, env.GROWTH_PROXY_SECRET));
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, hosted.host, resolve); });

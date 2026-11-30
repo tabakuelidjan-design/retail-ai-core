@@ -1,0 +1,24 @@
+{
+  "brand": "HABB",
+  "note": "Owner-validated visual rules for briefs given to external creation tools (HABB project rules and the owner's art-direction rulings of 2026-10/11). Merchant configuration, not code.",
+  "name": "HABB",
+  "positioning": "Cadeaux personnalisés et impression UV, boutique à Namur (Rue de Bruxelles 18) et habb.be",
+  "direction": "premium, sobre, crédible",
+  "palette_file": "palette-habb.json",
+  "never": [
+    "faux or, dorures ou reflets métalliques artificiels",
+    "dégradés chaleureux artificiels",
+    "ombres lourdes",
+    "branches décoratives, végétaux décoratifs et cœurs (sauf demande explicite)",
+    "sol ou fond beige comme style maison",
+    "rendu « IA générique »",
+    "modifier la forme, les proportions, les vis, les marques ou les couleurs réelles du produit",
+    "modifier un visage ou une photo client"
+  ],
+  "always": [
+    "le produit réel, entier et net, aux proportions exactes",
+    "texte court, lisible sur mobile",
+    "prix et caractéristiques uniquement s'ils sont vérifiés dans Shopify le jour de la publication"
+  ],
+  "contact": { "shop": "habb.be", "address": "Rue de Bruxelles 18, 5000 Namur" }
+}

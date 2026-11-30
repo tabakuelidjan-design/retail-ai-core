@@ -12,6 +12,8 @@ import { COLLECT_PATH } from './collect-personalizer.js';
 import { VERSION_RE, effectiveDraft, refusalOf, reviewDraft, revokeDraft, sanitizeAgentDrafts, versionOrNull } from './draft-review.js';
 import { ProposalError } from '../../shared/proposals.js';
 import { handleNordlaContext } from './nordla-context.js';
+import { handleMissions } from './missions-routes.js';
+import { createMissionService } from '../missions/service.js';
 
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 export const GROWTH_WRITERS = new Set(['OWNER', 'ADMIN', 'COLLABORATOR']);
@@ -31,12 +33,14 @@ async function readJson(req) {
  *  app         the Growth app handler (createGrowthApp built for this merchant, with hosted: true)
  *  store       the follow-up store (createSupabaseFollowUpStore / createMemoryFollowUpStore)
  */
-export function createHostedGrowth({ gate, merchantId, historyScope, app, store, collect = null, homeUrl = null, sso = null, ssoOnly = false, nordlaContext = null, now = () => new Date() }) {
+export function createHostedGrowth({ gate, merchantId, historyScope, app, store, collect = null, homeUrl = null, sso = null, ssoOnly = false, nordlaContext = null, brandKey = null, now = () => new Date() }) {
   if (!gate || typeof gate.authorize !== 'function' || typeof gate.handle !== 'function') throw new TypeError('a session gate is required');
   if (typeof merchantId !== 'string' || !merchantId) throw new TypeError('the merchant id of this server is required');
   if (typeof historyScope !== 'string' || !historyScope) throw new TypeError('the history scope of this merchant is required');
   if (typeof app !== 'function' || !store || typeof store.list !== 'function' || typeof store.put !== 'function') throw new TypeError('the Growth app and a follow-up store are required');
 
+  // N3: the merchant's commercial missions in the same follow-up store; validation by OWNER / ADMIN through the shared proposals
+  const missions = createMissionService({ store, merchantId, historyScope, brandKey, canDecide: (actor) => actor?.role === 'OWNER' || actor?.role === 'ADMIN', now });
   async function followUp(req, res, access) {
     const method = String(req.method ?? '').toUpperCase();
     if (method === 'GET') {
@@ -141,7 +145,8 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       if (access.merchantId !== merchantId) return json(res, 403, { error: { code: 'TENANT_MISMATCH' } });
       if (pathname === '/api/growth/home') return json(res, 200, { url: homeUrl }); // the Nordla home address (https only, or null): the "Accueil Nordla" link of the session bar
       if (pathname === '/api/growth/follow-up') return await followUp(req, res, access);
-      if (pathname === '/api/growth/nordla-context') return await handleNordlaContext(req, res, { access, store: nordlaContext, json }); // N1: the Core's signed commercial context, verified for THIS person
+      if (pathname === '/api/growth/nordla-context') return await handleNordlaContext(req, res, { access, store: nordlaContext, json });
+      if (pathname === '/api/growth/missions' || pathname.startsWith('/api/growth/missions/')) return await handleMissions(req, res, { pathname, access, service: missions, writers: GROWTH_WRITERS, json, context: nordlaContext ? nordlaContext.contextOf(access.userId) : null }); // N3 // N1: the Core's signed commercial context, verified for THIS person
       if (pathname === '/api/growth/agents/review') return await reviewAgentDraft(req, res, access);
       if (pathname === '/api/growth/agents/revoke') return await revokeAgentDraft(req, res, access);
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
