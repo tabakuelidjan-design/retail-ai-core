@@ -131,7 +131,7 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         const conversation = 'conversation' in b ? validateConversation(b.conversation) : undefined; // opt-in; client state is rebuilt, never trusted
         const active = await activeModules();
         const readAccess = Object.fromEntries(['finance', 'analytics'].map((key) => [key, decideModuleOpen({ key, role: actor?.role ?? null, activeCodes: active })]));
-        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance, analytics, procurement, conversation, readAccess }));
+        json(res, 200, await askNordla({ text: String(b.text ?? '').slice(0, 1000), caseId: typeof b.caseId === 'string' ? b.caseId : null }, { runtime, getCase: (id) => store.get(id), externals: await externals(), actor, finance, analytics, procurement, conversation, readAccess, context: () => commercialContextFor(actor) }));
         return true;
       }
       if (p === '/api/core/finance/open' && m === 'POST') { // a one-time ticket to open the Finance dashboard on its own domain with THIS session: no token typed, no secret sent

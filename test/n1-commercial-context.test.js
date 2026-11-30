@@ -121,3 +121,18 @@ test('N1-9 envelope: tampering, another merchant, another person, expiry and the
   assert.equal(verifier.verify(ticket).ok, false, 'a hand-off ticket is not a context');
   assert.equal(createHandoffVerifier({ secret: SECRET, merchantId: M, now: () => now }).verify(env).ok, false, 'a context is not a hand-off ticket');
 });
+
+test('N1-10 Parle à Nordla answers the commercial situation from the same context: a refused module is said refused, with no figure', async () => {
+  const http = createCoreHttp({ runtime: null, store, finance, analytics, procurement, general, merchantId: M, entitlements: async () => new Set(['finance', 'analytics', 'sourcing']), env: {} });
+  const ask = async (role) => { const res = fakeRes(); const req = { method: 'POST', headers: {}, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ text: 'Quelle est la situation commerciale de mon commerce ?' })); } }; await http.handle(req, res, new URL('http://x/api/core/ask'), { userId: U, role }); return JSON.parse(res.body); };
+  const o = await ask('OWNER');
+  assert.equal(o.status, 'ANSWERED'); assert.match(o.answer, /2 facture\(s\) fournisseur/); assert.match(o.answer, /1 en rupture/); assert.match(o.answer, /2 dossier\(s\) fournisseur/); assert.match(o.answer, /Plus de ventes/);
+  const v = await ask('VIEWER');
+  assert.match(v.answer, /Finance : non accessible/); assert.ok(!/123,45|facture\(s\) fournisseur à payer/.test(v.answer), 'no Finance figure for a viewer');
+});
+
+test('N1-11 the older `denied` form is answered MODULE_REFUSED with its state (MS-3 contract), never "not connected"', async () => {
+  const { askNordla } = await import('../src/core-pilot/ask.js');
+  const out = await askNordla({ text: 'echeances fournisseurs a payer' }, { runtime: null, getCase: async () => null, actor: { role: 'VIEWER' }, finance: null, denied: { finance: 'NON_AUTORISE' } });
+  assert.equal(out.status, 'MODULE_REFUSED'); assert.equal(out.state, 'NON_AUTORISE'); assert.ok(!/pas encore relié/.test(out.answer));
+});

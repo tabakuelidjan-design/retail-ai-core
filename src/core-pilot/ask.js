@@ -26,6 +26,7 @@ export const NOT_CONNECTED = Object.freeze({
   [M.MARKETING]: 'Marketing et Création ne sont pas reliés au Core pour l’instant (prévu après la Chine).',
   [M.CREATIVE]: 'Marketing et Création ne sont pas reliés au Core pour l’instant (prévu après la Chine).',
 });
+const REFUSED_ANSWER = 'Ce module existe mais votre compte (ou ce commerce) ne permet pas d’en consulter les données. Aucun chiffre n’est donné ; demandez au propriétaire.';
 export const CAN_DO = ['« qu’est-ce qui manque ? », « quels risques ? », « quelle est la marge ? », « quelle prochaine étape ? » (dossier ouvert)', '« quelles factures fournisseurs dois-je payer ? » (Finance)', '« ma trésorerie » (Finance)', '« mes achats du mois » (Finance)', '« comment évoluent mes ventes ? » (Analytics)', '« résume ce dossier » (dossier ouvert)', '« dois-je acheter ce produit ? » (analyse Core du dossier ouvert)', '« décisions en attente »', '« suivi des décisions »'];
 const AVAILABLE = new Set([M.CHINA_SOURCING]);
 
@@ -36,12 +37,14 @@ const decisionSource = (v) => ({ kind: 'core_journal', ref: v.entry.id, case: v.
  * @param {{ text: string, caseId?: string|null }} q
  * @param {{ runtime: object|null, getCase: (id)=>Promise<object|null>, externals?: object, actor: object, now?: Date }} ctx
  */
-export async function askNordla({ text, caseId = null }, { runtime, getCase, externals = {}, actor, now = new Date(), finance = null, analytics = null, procurement = null, conversation, readAccess = null }) {
+export async function askNordla({ text, caseId = null }, { runtime, getCase, externals = {}, actor, now = new Date(), finance = null, analytics = null, procurement = null, conversation, readAccess = null, denied = {}, context = null }) {
   const t = norm(text);
   if (!t) return { status: 'ASK', answer: 'Posez votre question par écrit.', sources: [], limits: [] };
   const limits = [];
-  const deniedRead = (key) => readAccess !== null && readAccess[key]?.ok !== true
-    ? { status: 'FORBIDDEN', module: key, answer: 'Votre compte ne permet pas de consulter les données de ce module.', sources: [], limits: [] } : null;
+  // a refused module is said REFUSED, never "not connected" (N1): `denied` (state per module) or the Core's door decision (`readAccess`)
+  const deniedRead = (key) => (denied?.[key] ? { status: 'MODULE_REFUSED', module: key, state: denied[key], answer: REFUSED_ANSWER, sources: [], limits: [REFUSED_ANSWER] }
+    : readAccess !== null && readAccess[key]?.ok !== true
+    ? { status: 'FORBIDDEN', module: key, ...(readAccess[key]?.code ? { state: readAccess[key].code } : {}), answer: 'Votre compte ne permet pas de consulter les données de ce module.', sources: [], limits: [] } : null);
 
   // ---- an order to ACT is refused out loud: Nordla answers, it never orders, pays, sends, approves, records or erases anything
   if (isActionRequest(text)) return { status: 'ACTION_REFUSED', answer: refusalText(norm(text)), sources: [], limits };
@@ -61,6 +64,10 @@ export async function askNordla({ text, caseId = null }, { runtime, getCase, ext
   if (/\bmodules?\b|raccord|connect/.test(t) && /\bquel|liste|disponible|\bwhich\b|\bwhat\b|\betat\b|statut/.test(t) && !/(facture|vente|tresorerie|dossier|fournisseur)/.test(t)) {
     const off = Object.values(NOT_CONNECTED).filter((v, i, a) => a.indexOf(v) === i);
     return { status: 'ANSWERED', answer: ['Relié à ce serveur : Sourcing (dossiers fournisseurs) et le journal de décisions du Core.', 'Pas encore relié :', ...off.map((o) => `• ${o}`)].join(String.fromCharCode(10)), sources: [], limits: off };
+  }
+  // ---- N1: the commercial situation, section by section with its REAL state (the same context Croissance receives)
+  if (context && /((situation|contexte|point|resume|bilan|etat)\b.*\b(commercial|commerciale|commerce|boutique|magasin)\b)|ou en est (mon|le|la|ma) (commerce|boutique|magasin)/.test(t)) {
+    try { return commercialSituationAnswer(await context()); } catch { return { status: 'MODULE_NOT_CONNECTED', module: 'core', answer: 'Je n’ai pas pu lire la situation commerciale pour le moment. Aucun chiffre n’est donné.', sources: [], limits: [] }; }
   }
   // ---- Stock / Achats (read-only tools over the persistent procurement store); without it, the router below says the stock is NOT connected
   const procDown = { status: 'MODULE_NOT_CONNECTED', module: 'procurement', answer: 'Stock / Achats ne répond pas pour le moment (service ou base indisponible). Rien n’a été changé ; réessayez dans un instant. Aucun chiffre de stock ou de commande n’est donné.', sources: [], limits: ['Stock / Achats indisponible'] };
@@ -157,4 +164,24 @@ function refusalText(t) {
 
 function notConfigured() {
   return { status: 'CORE_NOT_CONFIGURED', answer: 'Nordla Core n’est pas configuré sur ce serveur (core-decision.json du marchand absent) : aucune décision n’est proposée.', sources: [], limits: ['CORE_NOT_CONFIGURED'] };
+}
+
+// ---- N1: the commercial situation from the Core context (commercial-context.js). Each line says the state; a figure appears only when AVAILABLE.
+const STATE_FR = { REFUSED: 'non accessible avec votre compte ou pour ce commerce', NOT_CONNECTED: 'non raccordé à ce serveur', UNKNOWN: 'inconnu pour le moment' };
+const ctxMoney = (cents, cur = 'EUR') => (typeof cents === 'number' ? `${(cents / 100).toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}` : '—');
+const valueOf = (values, key) => (Array.isArray(values) ? values.find((v) => v.key === key)?.value : values?.[key]) ?? null;
+export function commercialSituationAnswer(ctx) {
+  const s = ctx?.sections ?? {}; const lines = []; const sources = []; const limits = [];
+  const line = (label, sec, fmt) => {
+    if (!sec) { lines.push(`• ${label} : inconnu`); return; }
+    if (sec.state !== 'AVAILABLE') { const why = sec.state === 'UNKNOWN' && sec.reason === 'NOT_SET_BY_MERCHANT' ? 'non renseigné dans Paramètres > Général' : STATE_FR[sec.state] ?? sec.state; lines.push(`• ${label} : ${why}`); limits.push(`${label} : ${why}`); return; }
+    lines.push(`• ${label} : ${fmt(sec.data)}`); if (sec.source) sources.push({ kind: 'module', ref: sec.source, at: sec.asOf ?? ctx.generatedAt });
+  };
+  line('Finance', s.finance, (d) => `${d.payables.openCount} facture(s) fournisseur à payer (${d.payables.overdue} en retard, ${d.payables.dueSoon} bientôt dues) — reste ${Object.entries(d.payables.remainingCentsByCurrency ?? {}).map(([c, v]) => ctxMoney(v, c)).join(' + ') || '—'}`);
+  line('Ventes (Analyses, 30 jours)', s.analytics, (d) => { const net = valueOf(d.values, 'net_sales_ex_tax'); return `ventes nettes HT ${typeof net === 'number' ? `${net.toLocaleString('fr-BE')} ${d.currency ?? ''}`.trim() : 'non chiffrées'}${d.completeness && d.completeness !== 'COMPLETE' ? ` (complétude : ${typeof d.completeness === 'string' ? d.completeness : 'partielle'})` : ''}`; });
+  line('Stock et Achats', s.stock, (d) => `${d.items} article(s) suivis, ${d.reorderAlerts.stockouts} en rupture, ${d.reorderAlerts.count} à réapprovisionner, ${d.purchaseOrders.open} commande(s) fournisseur ouverte(s)${d.purchaseOrders.delayed ? `, ${d.purchaseOrders.delayed} en retard` : ''}`);
+  line('Sourcing', s.sourcing, (d) => `${d.cases} dossier(s) fournisseur`);
+  line('Objectifs (Paramètres > Général)', s.objectives, (d) => { const o = d.objectives ?? {}; return [o.priority?.label ?? o.priority?.value ?? null, o.deadline ? `échéance ${o.deadline}` : null, (o.featured_offers ?? []).length ? `offres : ${(o.featured_offers ?? []).map((x) => x?.label ?? x).join(', ')}` : null].filter(Boolean).join(' ; ') || 'renseignés'; });
+  lines.push('• Catalogue, prix et stock Shopify : lus par Développement des ventes depuis la synchronisation (non recopiés ici)');
+  return { status: 'ANSWERED', answer: ['Situation commerciale, module par module (lecture seule) :', ...lines].join('\n'), sources, limits };
 }
