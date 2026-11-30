@@ -9,7 +9,7 @@
 //        The run refuses to start when the planned maximum is above --max-usd, or when a key of a chosen model is missing.
 //        Every call goes through the real gateway and a budget whose ceiling is --max-usd (prices in USD, counted as EUR: while 1 EUR is
 //        worth more than 1 USD this over-counts, so the ceiling holds). One provider retry at most on 429 / 5xx, no other retry.
-//        --sample: the first case of each agent only (look at it, then run the rest).
+//        --sample: the first case only, on every model (checks the keys and both providers before the full run).
 // Outputs in --out: blind-answers.json and grading-sheet.csv (for the graders, no model name), key.json (letters -> models: keep it apart
 // until the grading is done), results-private.json and summary.md (cost, latency, automatic checks: read AFTER the grading).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -42,7 +42,7 @@ if (opt('--bound')) {
   const maxUsd = Number(opt('--max-usd')); const out = opt('--out');
   if (!Number.isFinite(maxUsd) || maxUsd <= 0 || !out) usage();
   let cases = await loadCases(opt('--run'));
-  if (args.includes('--sample')) { const seen = new Set(); cases = cases.filter((c) => (seen.has(c.agent) ? false : (seen.add(c.agent), true))); }
+  if (args.includes('--sample')) cases = cases.slice(0, 1); // one case on every model: checks the keys and both providers before the full run
   const plan = await planComparison(cases, candidates);
   if (plan.maxUsd > maxUsd) { console.error(`Refusé : maximum prévu ${usd(plan.maxUsd)} > plafond autorisé ${usd(maxUsd)}. Aucun appel envoyé.`); process.exit(1); }
   const needs = new Set(candidates.map((s) => s.split(':')[0]));
