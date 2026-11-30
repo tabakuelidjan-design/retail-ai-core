@@ -356,7 +356,9 @@ export function assertDataOnVolume({ env, dir }) {
 
 export async function startSourcingServer({ env = process.env, log = console.log, port = Number(env.SOURCING_PORT || (isHosted(env) ? env.PORT : '') || 8787), dir = DATA_DIR, fetchImpl, ecb = () => fetchEcb(), allowedHosts = [], services = null } = {}) {
   assertSourcingRuntime(); // China Sourcing requires Node 24
-  assertSupabaseProject(env, { hosted: isHosted(env) || onRailway(env) }); // fail-closed: before any client is created
+  // fail-closed, before any client is created. Required on Railway (every hosted deployment, as supabaseProjectPin already required); off Railway a
+  // pin that is set is still checked. Not required for an off-Railway SOURCING_HOSTED run (local hosted runs and the hosted test servers).
+  assertSupabaseProject(env, { hosted: onRailway(env) });
   const hosted = isHosted(env) ? hostedConfig(env) : null; // SOURCING_HOSTED=1: complete configuration or nothing starts (src/sourcing/server/hosted.js)
   if (hosted) { dir = hosted.dataDir; for (const h of hosted.allowedHosts) if (!allowedHosts.includes(h)) allowedHosts.push(h); }
   if (hosted) assertDataOnVolume({ env, dir }); // cases, photos, workspace and Core all live under this directory: on Railway outside the attached volume they would vanish at the next deploy

@@ -53,9 +53,9 @@ test('E4: Finance runtime refuses a service key of another project, before any d
   assert.equal(db.calls.length, 0);
 });
 
-test('E7: Sourcing hosted refuses to start without the pin, before any database access', async () => {
+test('E7: Sourcing hosted ON RAILWAY refuses to start without the pin, before any database access', async () => {
   const db = recordingDb();
-  const env = { SOURCING_HOSTED: '1', SOURCING_PUBLIC_ORIGIN: 'https://sourcing.example.invalid', NORDLA_MERCHANT_ID: MERCHANT, SUPABASE_URL: `https://${REF}.supabase.co`, SUPABASE_SERVICE_ROLE_KEY: jwt(REF), SUPABASE_ANON_KEY: jwt(REF, 'anon'), NORDLA_IDENTITY_RATE_LIMIT_KEY: 'r'.repeat(40), NORDLA_CSRF_KEY: 'k'.repeat(40), SOURCING_MERCHANT_ID: MERCHANT, ...railwayHosted };
+  const env = { RAILWAY_ENVIRONMENT: 'production', SOURCING_HOSTED: '1', SOURCING_PUBLIC_ORIGIN: 'https://sourcing.example.invalid', NORDLA_MERCHANT_ID: MERCHANT, SUPABASE_URL: `https://${REF}.supabase.co`, SUPABASE_SERVICE_ROLE_KEY: jwt(REF), SUPABASE_ANON_KEY: jwt(REF, 'anon'), NORDLA_IDENTITY_RATE_LIMIT_KEY: 'r'.repeat(40), NORDLA_CSRF_KEY: 'k'.repeat(40), SOURCING_MERCHANT_ID: MERCHANT, ...railwayHosted };
   assert.equal(await codeOf(startSourcingServer({ env, log: () => {}, services: { db } })), 'SUPABASE_PROJECT_REF_REQUIRED');
   assert.equal(db.calls.length, 0);
 });
