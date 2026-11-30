@@ -119,13 +119,6 @@ export function createShopifyClient(config, deps = {}) {
       await renewOnce(accessToken); // refused: renew once (a state error from the renewal is thrown as is), then retry this request once
       return graphql(query, variables, { retried: true });
     }
-    // Global path (client credentials): a refused token is dropped from the cache at once - never reused until its stated expiry. One fresh
-    // token and one retry; a store that still refuses is REAUTH_REQUIRED (the next call asks for a new token again).
-    if (res.status === 401 && !deps.renewAccessToken && !config.accessToken) {
-      if (cachedToken === accessToken) { cachedToken = null; cachedTokenExpiresAt = 0; }
-      if (!retried) return graphql(query, variables, { retried: true });
-      throw reauthRequired(401, 'GraphQL');
-    }
 
     if (!res.ok) {
       const body = await res.text().catch(() => '');
