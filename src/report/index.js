@@ -7,6 +7,7 @@
 // tenant it was built for, so Analytics never serves another merchant's file.
 // No LLM anywhere: every figure comes from the deterministic modules.
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -49,6 +50,7 @@ async function shopifyFor(mode, env, createClient, { merchantId, credentialsFor 
 export async function runReport({ mode, env = process.env, supabase: injectedSupabase, now = new Date(), outDir = 'reports', log = console.log, createClient = null, shopifyCredentialsFor = null } = {}) {
   if (!MODES.includes(mode)) throw Object.assign(new Error(`Usage: node src/report/index.js <${MODES.join('|')}>`), { code: 'BAD_MODE' });
 
+  if (!injectedSupabase) assertSupabaseProject(env); // fail-closed before the client is created
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const tenant = await resolveAnalyticsTenant({ env, supabase, log: (l) => log(l), createClient });
   const merchantId = tenant.merchantId;

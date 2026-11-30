@@ -5,6 +5,7 @@
 // used only for what really needs it - reconciling Nordla's sales with the shop - through the tenant's VERIFIED shopify connector;
 // without it (NOT_CONFIGURED / MISCONFIGURED / UNAVAILABLE) the facts are built from Nordla's data and marked "not reconciled".
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { buildDemandFacts } from '../demand/build.js';
@@ -38,6 +39,7 @@ export function parseArgs(argv, valueFlags = ['policy', 'stock-verification']) {
 export async function loadBuyingContext({ policyPath = DEFAULT_PATHS.policy, verificationPath = DEFAULT_PATHS.verification, env = process.env, supabase: injectedSupabase = null, createClient = null, now = new Date(), log = console.error } = {}) {
   const policy = existsSync(policyPath) ? await readJson(policyPath) : {};
   const config = mergeConfig(policy);
+  if (!injectedSupabase) assertSupabaseProject(env); // fail-closed before the client is created
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const tenant = await resolveToolTenant({ env, supabase, tool: 'buying', log, createClient });
   const timeZone = (await resolveBusinessProfile({ supabase, merchantId: tenant.merchantId, env })).timezone;

@@ -3,6 +3,8 @@
 (() => {
   'use strict';
   const { h, api, shell, guard, app } = window.NordlaShell;
+  // A host that does not serve the Équipe page (the Connexions shell) must not link to it.
+  const teamServed = () => { const sec = document.documentElement.dataset.nordlaSections; return !sec || sec.split(',').includes('team'); };
   const RUBRICS = [
     { id: 'sign_in', slug: 'connexion', label: 'Connexion et récupération', scope: 'PERSONAL' },
     { id: 'sessions', slug: 'sessions', label: 'Sessions et appareils', scope: 'PERSONAL' },
@@ -93,7 +95,7 @@
     return [head(r, 'Comment votre compte se connecte à Nordla.'), h('hr', { class: 'gn-rule' }),
       row('Méthode de connexion', h('strong', { text: a.signInMethod.label }), a.email ? h('p', { class: 'gn-help', text: `Compte : ${a.email}` }) : null, a.lastSignInAt ? h('p', { class: 'gn-help', text: `Dernière connexion chez le fournisseur : ${fmt(a.lastSignInAt)}` }) : null),
       mfaRow(a),
-      row('Mot de passe', pw), row('Récupérer mon compte', h('div', {}, a.recovery.available ? h('div', {}, h('strong', { text: 'Vous avez perdu votre mot de passe et vous recevez vos e-mails' }), h('p', { class: 'gn-help', text: 'Depuis la page de connexion, « Mot de passe oublié ? » envoie un lien de réinitialisation à votre adresse e-mail. Le lien ne sert qu’une fois, expire rapidement et déconnecte toutes vos sessions. Si la double authentification est activée, le code reste demandé.' }), h('a', { class: 'cx-link', href: '/reset-password', text: 'Ouvrir la page de réinitialisation' })) : unavailable('Mot de passe oublié (par e-mail)', a.recovery.reason), h('div', { class: 'gn-mt' }, h('strong', { text: 'Vous n’avez pas accès à vos e-mails, ou vous aidez un collègue' }), h('p', { class: 'gn-help', text: 'Un propriétaire ou un administrateur crée un lien de réinitialisation depuis Paramètres › Équipe et accès › Membres (« Créer un lien de réinitialisation ») et le transmet à la personne. Valable 60 minutes, une seule fois, il ferme aussi toutes les sessions ; la double authentification reste demandée à la connexion. Un administrateur ne peut le faire que pour un rôle Lecture seule.' }), h('a', { class: 'cx-link', href: '/settings/team/membres', text: 'Ouvrir Équipe et accès' })))), row('Clés d’accès (passkeys)', unavailable('Clés d’accès', a.passkeys.reason))];
+      row('Mot de passe', pw), row('Récupérer mon compte', h('div', {}, a.recovery.available ? h('div', {}, h('strong', { text: 'Vous avez perdu votre mot de passe et vous recevez vos e-mails' }), h('p', { class: 'gn-help', text: 'Depuis la page de connexion, « Mot de passe oublié ? » envoie un lien de réinitialisation à votre adresse e-mail. Le lien ne sert qu’une fois, expire rapidement et déconnecte toutes vos sessions. Si la double authentification est activée, le code reste demandé.' }), h('a', { class: 'cx-link', href: '/reset-password', text: 'Ouvrir la page de réinitialisation' })) : unavailable('Mot de passe oublié (par e-mail)', a.recovery.reason), h('div', { class: 'gn-mt' }, h('strong', { text: 'Vous n’avez pas accès à vos e-mails, ou vous aidez un collègue' }), h('p', { class: 'gn-help', text: 'Un propriétaire ou un administrateur crée un lien de réinitialisation depuis Paramètres › Équipe et accès › Membres (« Créer un lien de réinitialisation ») et le transmet à la personne. Valable 60 minutes, une seule fois, il ferme aussi toutes les sessions ; la double authentification reste demandée à la connexion. Un administrateur ne peut le faire que pour un rôle Lecture seule.' }), ...(teamServed() ? [h('a', { class: 'cx-link', href: '/settings/team/membres', text: 'Ouvrir Équipe et accès' })] : [])))), row('Clés d’accès (passkeys)', unavailable('Clés d’accès', a.passkeys.reason))];
   }
 
   // ---------------------------------------------------------------- rubric 2
@@ -165,7 +167,8 @@
     const r = await api('/api/security'); if (guard(r)) return;
     if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Sécurité' }), h('p', { class: 'cx-msg err', text: 'Cette page est indisponible pour le moment.' })));
     ov = r.json; const sd = ov.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/settings', icon: 'settings' }], merchant: null, environment: null };
-    app.replaceChildren(shell(sd, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ', h('strong', { text: 'Sécurité' })), h('h1', { text: 'Sécurité' }), h('div', { class: 'cx-split', id: 'sc-split' }, h('div', {}, listBox), detail)]));
+    const crumbHome = document.documentElement.dataset.nordlaSections ? [] : [h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ']; // no Paramètres overview in a host that does not serve it
+    app.replaceChildren(shell(sd, 'settings', [h('p', { class: 'cx-crumb' }, ...crumbHome, h('strong', { text: 'Sécurité' })), h('h1', { text: 'Sécurité' }), h('div', { class: 'cx-split', id: 'sc-split' }, h('div', {}, listBox), detail)]));
     renderList(); const wanted = BY_SLUG[location.pathname.split('/')[3]] ?? null;
     const first = wanted ?? (wide() ? 'sign_in' : null); if (first) await open(first, true); else layout();
   }

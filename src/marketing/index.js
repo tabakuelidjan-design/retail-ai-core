@@ -8,6 +8,7 @@
 // come from the data already synced into Nordla (+ the optional imported files); only --validate reads Shopify, through the tenant's
 // VERIFIED shopify connector, and reports NOT_CONFIGURED / MISCONFIGURED / UNAVAILABLE explicitly instead of guessing.
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { existsSync } from 'node:fs';
 import { resolveBusinessProfile } from '../metrics/profile.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -76,6 +77,7 @@ export async function runMarketingReport({ argv = [], env = process.env, supabas
   const opts = parseArgs(argv);
   const policyPath = opts.policy ?? DEFAULTS.policy;
   const config = mergeConfig(existsSync(policyPath) ? JSON.parse(await readFile(policyPath, 'utf8')) : {});
+  if (!injectedSupabase) assertSupabaseProject(env); // fail-closed before the client is created
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const tenant = await resolveToolTenant({ env, supabase, tool: 'marketing', log: (l) => log(l), createClient });
   const merchantId = tenant.merchantId;

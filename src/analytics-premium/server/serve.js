@@ -7,6 +7,7 @@
 // otherwise. Analytics never contacts Shopify: the report is built from the data Core already synced into Nordla.
 // No synthetic data anywhere.
 
+import { assertSupabaseProject } from '../../supabase/project-guard.js';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createAnalyticsPremiumApp } from './app.js';
@@ -32,6 +33,7 @@ export function nordlaHomeOf(env = process.env) { try { const u = new URL(String
 
 export async function startAnalyticsServer({ env = process.env, supabase: injectedSupabase, reportsDir = REPORTS_DIR, log = console.log, runReport = null, createClient = null } = {}) {
   const hosting = resolveHosting(env); // fails fast, before anything is served
+  assertSupabaseProject(env, { hosted: hosting.hosted }); // fail-closed: the Supabase project must be the pinned one, before any database access
   let guard; // built after the tenant is known (the single-sign-on ticket is bound to this merchant)
 
   // The tenant, before anything is served. Supabase holds the synced data Analytics reads - it is required.

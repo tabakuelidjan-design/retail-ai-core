@@ -3,6 +3,7 @@
 // Listens on 127.0.0.1 only. Login uses FINANCE_DASHBOARD_TOKEN from .env (generated on first run, never printed, never sent to
 // the browser except as what you type into the login box). No Peppol/external sending exists.
 
+import { assertSupabaseProject } from '../../supabase/project-guard.js';
 import { randomBytes } from 'node:crypto';
 import { requiredProxySecret } from '../../shared/proxy-secret.js';
 import { existsSync } from 'node:fs';
@@ -48,6 +49,7 @@ async function ensureToken(hosting, env = process.env) {
  */
 export async function startFinanceServer({ env = process.env, runtimeDeps = {}, log = console.log } = {}) {
   const hosting = resolveHosting(env); // fails fast (before any network call) when a hosted deployment is misconfigured
+  assertSupabaseProject(env, { hosted: hosting.hosted }); // fail-closed: the Supabase project must be the pinned one, before any database access
   const token = await ensureToken(hosting, env);
   const rt = await createRuntime({ env, log, ...runtimeDeps });
   await mkdir('data/local/finance', { recursive: true });

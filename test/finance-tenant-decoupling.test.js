@@ -158,7 +158,7 @@ for (const [withConnector, reason] of [[false, 'NO_SALES_SOURCE'], [true, 'SALES
   let server;
   try {
     ({ server } = await startFinanceServer({
-      env: { FINANCE_HOSTED: 'true', PORT: String(port), FINANCE_ALLOWED_HOSTS: `127.0.0.1:${port}`, FINANCE_TRUST_PROXY_HOPS: '0', FINANCE_DASHBOARD_TOKEN: token, FINANCE_PROXY_SECRET: PROXY, NORDLA_MERCHANT_ID: A.id, SUPABASE_URL: 'https://synthetic.invalid', SUPABASE_SERVICE_ROLE_KEY: 'synthetic' },
+      env: { FINANCE_HOSTED: 'true', NORDLA_SUPABASE_PROJECT_REF: 'abcdefghijklmnopqrst', SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key-not-a-secret-0123456789', PORT: String(port), FINANCE_ALLOWED_HOSTS: `127.0.0.1:${port}`, FINANCE_TRUST_PROXY_HOPS: '0', FINANCE_DASHBOARD_TOKEN: token, FINANCE_PROXY_SECRET: PROXY, NORDLA_MERCHANT_ID: A.id, SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key-not-a-secret-0123456789' },
       runtimeDeps: { supabase: withSyncRun(db({ withConnector })), createShopifyClient: t.factory }, log: quiet,
     }));
     const base = `http://127.0.0.1:${port}`;

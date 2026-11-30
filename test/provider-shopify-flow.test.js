@@ -58,7 +58,7 @@ test('a callback with a valid signature exchanges the code at the consenting sho
   assert.equal(JSON.stringify(cb).includes(TOKEN), false, 'the token never leaves the server');
 });
 
-test('a callback whose shop or signature does not match is refused, the session is failed and nothing is exchanged', async () => {
+test('a callback whose shop or signature does not match is refused, nothing is consumed and nothing is exchanged', async () => {
   exchanges = 0;
   const ctx = makeRuntime({ env: ENV_SHOPIFY, routes: shopRoutes() });
   const started = await start(ctx);
@@ -66,7 +66,7 @@ test('a callback whose shop or signature does not match is refused, the session 
   const forged = sign({ code: 'c-2', shop: 'other.myshopify.com', state, timestamp: '1700000000' });
   await assert.rejects(ctx.rt.provisioning.handleCallback({ tenant: tenantOf(M1), provider: 'shopify', query: forged }), /INVALID_STATE|does not match/);
   assert.equal(exchanges, 0, 'no exchange request was sent');
-  assert.equal(sessionRows(ctx)[0].status, 'FAILED');
+  assert.equal(sessionRows(ctx)[0].status, 'PENDING', 'a forged callback consumes nothing: the authorization stays usable');
 });
 
 test('a callback without a valid signature is refused and nothing is exchanged', async () => {
@@ -75,7 +75,7 @@ test('a callback without a valid signature is refused and nothing is exchanged',
   const started = await start(ctx);
   const state = new URL(started.authorization_url).searchParams.get('state');
   await assert.rejects(ctx.rt.provisioning.handleCallback({ tenant: tenantOf(M1), provider: 'shopify', query: { code: 'c-3', shop: SHOP, state, hmac: 'a'.repeat(64) } }), /INVALID_STATE|does not match/);
-  assert.equal(sessionRows(ctx)[0].status, 'FAILED');
+  assert.equal(sessionRows(ctx)[0].status, 'PENDING', 'a forged callback consumes nothing: the authorization stays usable');
 });
 
 test('full consent: the connector is bound to the consenting shop, per merchant, and verifies as CONFIGURED', async () => {

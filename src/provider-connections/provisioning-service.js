@@ -76,6 +76,11 @@ export function createProviderProvisioningService({
     if (typeof query.state !== 'string' || !query.state) throw oauthError(OAUTH_ERROR.INVALID_STATE, 'the callback carries no state');
     const found = await sessions.findByStateHash({ merchantId, stateHash: sha256Hex(query.state) });
     if (!found || found.provider !== provider || found.merchant_id !== merchantId) throw oauthError(OAUTH_ERROR.INVALID_STATE, 'the callback does not match a pending authorization'); // unknown, other merchant or other provider
+    // Shopify: the shop and the signature are checked BEFORE anything else changes. A forged callback (wrong or missing HMAC) is refused
+    // with nothing consumed, failed, exchanged or written: the pending authorization stays usable for the genuine callback.
+    if (provider === 'shopify' && !(normalizeShopDomain(query.shop) === found.target_hint && verifyShopifyCallback(query, appConfigFor(provider).clientSecret))) {
+      throw oauthError(OAUTH_ERROR.INVALID_STATE, 'the callback does not match this shop authorization');
+    }
     if (sessions.isExpired(found, clock())) {
       if (await sessions.markExpired({ merchantId, id: found.id, nowIso: nowIso() })) await dropSessionSecrets(found);
       throw oauthError(OAUTH_ERROR.SESSION_EXPIRED, 'the authorization request has expired');
@@ -88,11 +93,7 @@ export function createProviderProvisioningService({
     if (!session) throw oauthError(OAUTH_ERROR.INVALID_STATE, 'this authorization was already used');
     if (typeof query.code !== 'string' || !query.code) { await failSession(session, OAUTH_ERROR.CODE_EXCHANGE_FAILED); throw oauthError(OAUTH_ERROR.CODE_EXCHANGE_FAILED, 'the callback carries no code'); }
 
-    const appConfig = appConfigFor(provider);
-    if (provider === 'shopify' && !(normalizeShopDomain(query.shop) === session.target_hint && verifyShopifyCallback(query, appConfig.clientSecret))) {
-      await failSession(session, OAUTH_ERROR.INVALID_STATE); // the shop or the signature does not match this authorization: nothing is exchanged
-      throw oauthError(OAUTH_ERROR.INVALID_STATE, 'the callback does not match this shop authorization');
-    }
+    const appConfig = appConfigFor(provider); // as before this change: read after the authorisation is consumed, for every provider
     const pkceVerifier = adapter.descriptor.uses_pkce ? await sessionSecrets.take({ merchantId, sessionId: session.id, kind: 'PKCE_VERIFIER' }) : null;
     if (adapter.descriptor.uses_pkce && !pkceVerifier) { await failSession(session, OAUTH_ERROR.INVALID_STATE); throw oauthError(OAUTH_ERROR.INVALID_STATE, 'the PKCE verifier is gone'); }
     let tokens;
@@ -229,8 +230,10 @@ export function createProviderProvisioningService({
     }
     const verification = await verifyConnection({ tenant, connectorId: connector.id });
     if (verification.state === C.CONFIGURED) {
-      await sessions.markBound({ merchantId, id: session.id, connectorId: connector.id, nowIso: nowIso() });
+      // The pending bundle is discarded BEFORE the session is marked BOUND: the SQL guard refuses any change to a finished (BOUND) session,
+      // so deleting it afterwards failed the whole binding (503) after the credential was stored.
       await sessionSecrets.delete({ merchantId, sessionId: session.id, kind: 'PENDING_TOKENS' });
+      await sessions.markBound({ merchantId, id: session.id, connectorId: connector.id, nowIso: nowIso() });
     }
     log('connection.bound', { merchant_id: merchantId, connector_id: connector.id, provider, state: verification.state, session_id: session.id, actor_ref: actorRef });
     return deepFreeze({ connector_id: connector.id, session_ref: session.id, verification });

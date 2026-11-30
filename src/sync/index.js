@@ -10,6 +10,7 @@
 //   - no Shopify credentials          -> the Shopify job is skipped (NOT_CONFIGURED, exit 0, nothing written)
 //   - MISCONFIGURED / UNAVAILABLE     -> no data write; a FAILED sync_runs row for the tenant (exit 1); the next cycle retries
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { pathToFileURL } from 'node:url';
 import { resolveBusinessProfile } from '../metrics/profile.js';
 import { createSupabaseClient, loadSupabaseConfigFromEnv } from '../supabase/client.js';
@@ -41,6 +42,7 @@ export async function runSync({
   shopifyCredentialsFor = null, // per-merchant Shopify credentials (tests inject a fake); default: the merchant's own OAuth connection from Vault
 } = {}) {
   if (!MODES.includes(mode)) { logError(`Usage: node src/sync/index.js <${MODES.join('|')}>`); return { status: 'REFUSED', exitCode: 1, reason: 'BAD_MODE' }; }
+  assertSupabaseProject(env); // fail-closed: hosted = Railway markers; the Supabase project must be the pinned one, before any database access
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const clientOpt = createClient ? { createClient } : {};
 

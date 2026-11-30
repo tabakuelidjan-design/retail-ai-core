@@ -5,6 +5,7 @@
 //
 //   node --env-file=.env src/finance/cli.js <command> [options]      (see `help`)
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -58,6 +59,7 @@ const readJson = async (p) => JSON.parse(await readFile(p, 'utf8'));
 async function boot() {
   if (!existsSync(CONFIG_PATH)) throw new Error(`${CONFIG_PATH} not found. Run: finance init-config`);
   const local = await readJson(CONFIG_PATH);
+  assertSupabaseProject(process.env); // fail-closed before the client is created
   const supabase = createSupabaseClient(loadSupabaseConfigFromEnv());
   // Tenant from NORDLA_MERCHANT_ID (shared resolver, ADR 0003): no Shopify needed for purely financial commands.
   const tenant = await resolveFinanceTenant({ supabase, log: (line) => process.stderr.write(`${line}\n`) });

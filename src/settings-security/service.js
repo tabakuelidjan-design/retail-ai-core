@@ -4,6 +4,7 @@
 // Every method takes the SESSION's identity ({ userId, merchantId, sessionId?, role, module }): a person only ever sees or revokes their OWN sessions, never another account's.
 // Actions that cannot really run are reported as { available: false, reason } and their routes refuse (FEATURE_UNAVAILABLE): the page never offers a button the server cannot honour.
 import { hashSessionToken } from '../identity/sessions.js';
+import { RECOVERY_POLICY } from '../identity/rate-limit.js';
 import { moduleOf } from '../identity/modules.js';
 
 export class SecurityError extends Error { constructor(code, message, extra = {}) { super(message); this.name = 'SecurityError'; this.code = code; Object.assign(this, extra); } }
@@ -25,11 +26,32 @@ const NO_RECOVERY_REASON = 'La réinitialisation par e-mail n’est pas activée
  * @param {{ supabase, adminAuth: { getUser(id): Promise<object|null>, setPassword(id, pw): Promise<boolean> }|null, verifier: { verifyPassword(email, pw): Promise<object> }|null,
  *   events: { record: Function }, sessions: { logoutCurrent: Function }, rules: object, now?: () => Date, idleMs?: number }} deps
  */
-export function createSecurityService({ supabase, adminAuth = null, verifier = null, events, sessions, rules, now = () => new Date(), idleMs = 7_200_000, mfa = null, recoveryCodes = null, recovery = null, context = null, resetUrl = null, features = {}, mfaRule = null }) {
+export function createSecurityService({ supabase, adminAuth = null, verifier = null, events, sessions, rules, now = () => new Date(), idleMs = 7_200_000, mfa = null, recoveryCodes = null, recovery = null, context = null, resetUrl = null, features = {}, mfaRule = null, limiter = null }) {
   const failures = new Map(); // password-change attempts per person: 5 failures / 15 min
   const recent = (u) => (failures.get(u) ?? []).filter((t) => now().getTime() - t < 900_000);
   const blocked = (u) => recent(u).length >= 5;
   const failed = (u) => failures.set(u, [...recent(u), now().getTime()]);
+  /**
+   * ONE attempt to prove a password or a second factor, counted per person (5 failures / 15 min).
+   * With the SHARED limiter (every instance, identity_rate_limits): the attempt is RESERVED before the check, a wrong proof settles as a
+   * counted FAILURE, a right one settles SUCCESS (the failures of this person start again), anything else releases the reservation.
+   * A store failure refuses the attempt (fail closed). Without a shared store the in-memory counter is used (legacy, one instance).
+   * `body(a)` gets `a.fail()` (await it before refusing a wrong proof) and `a.ok()` (await it after a right one).
+   */
+  async function attempt(userId, body) {
+    if (!limiter) {
+      if (blocked(userId)) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Réessayez dans quelques minutes.');
+      return body({ fail: async () => failed(userId), ok: async () => { failures.delete(userId); } });
+    }
+    let id = null;
+    try { id = await limiter.reserve(limiter.scopedSubjects('password-proof', { account: userId, address: `user:${userId}` })); } catch { throw new SecurityError('UNAVAILABLE', 'La vérification est temporairement indisponible. Réessayez plus tard.'); }
+    if (!id) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Réessayez dans quelques minutes.');
+    let settled = false;
+    const settle = async (outcome) => { if (settled) return; settled = true; try { await limiter.settle(id, outcome); } catch { /* the reservation expires with its lease */ } };
+    try {
+      return await body({ fail: () => settle('FAILURE'), ok: () => settle('SUCCESS') });
+    } finally { await settle('RELEASE'); }
+  }
   const journal = async (me, type, outcome, detail = {}, entity = null) => {
     try { await events.record({ merchantId: me.merchantId, userId: me.userId, sessionId: me.sessionId ?? null, module: me.module, type, outcome, ...(entity ? { entity } : {}), detail }); return true; } catch { return false; }
   };
@@ -111,10 +133,13 @@ export function createSecurityService({ supabase, adminAuth = null, verifier = n
 
   async function changePassword(me, token, { current, next, code } = {}) {
     need(me);
+    return attempt(me.userId, (a) => changePasswordBody(me, token, { current, next, code }, a));
+  }
+  async function changePasswordBody(me, token, { current, next, code } = {}, a) {
+    need(me);
     if (!adminAuth || !verifier) throw new SecurityError('FEATURE_UNAVAILABLE', 'Le changement de mot de passe est indisponible.');
     if (typeof current !== 'string' || typeof next !== 'string' || !current || next.length < MIN_PASSWORD || next.length > 200) throw new SecurityError('VALIDATION', `Le nouveau mot de passe doit faire au moins ${MIN_PASSWORD} caractères.`);
     if (next === current) throw new SecurityError('VALIDATION', 'Le nouveau mot de passe doit être différent de l’actuel.');
-    if (blocked(me.userId)) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Réessayez dans quelques minutes.');
     const cur = await currentSessionId(me, token);
     if (!cur) throw new SecurityError('CURRENT_SESSION_UNKNOWN', 'La session actuelle est introuvable : rien n’a été changé.');
     let user; try { user = await adminAuth.getUser(me.userId); } catch { throw new SecurityError('UNAVAILABLE', 'Le service d’authentification ne répond pas : rien n’a été changé.'); }
@@ -123,13 +148,13 @@ export function createSecurityService({ supabase, adminAuth = null, verifier = n
     if (!v.ok) {
       if (v.kind === 'MFA_REQUIRED') throw new SecurityError('MFA_REQUIRED', 'Saisissez aussi un code de votre application d’authentification (ou un code de récupération).');
       if (v.kind === 'UNAVAILABLE') throw new SecurityError('UNAVAILABLE', 'Le service d’authentification ne répond pas : rien n’a été changé.');
-      failed(me.userId); await journal(me, 'PASSWORD_CHANGE_FAILED', 'DENIED', { code: 'BAD_CURRENT' });
+      await a.fail(); await journal(me, 'PASSWORD_CHANGE_FAILED', 'DENIED', { code: 'BAD_CURRENT' });
       throw new SecurityError('BAD_CURRENT_PASSWORD', 'Le mot de passe actuel est incorrect.');
     }
     if (v.userId !== me.userId) throw new SecurityError('FEATURE_UNAVAILABLE', 'Compte incohérent.');
     let ok = false; try { ok = await adminAuth.setPassword(me.userId, next); } catch { ok = false; }
     if (!ok) { await journal(me, 'PASSWORD_CHANGE_FAILED', 'FAILURE', { code: 'PROVIDER_REFUSED' }); throw new SecurityError('PROVIDER_REFUSED', 'Le fournisseur a refusé ce mot de passe (trop faible ou déjà utilisé). Rien n’a été changé.'); }
-    failures.delete(me.userId); mfaRule?.forget(context?.merchantId, me.userId);
+    await a.ok(); mfaRule?.forget(context?.merchantId, me.userId);
     const closed = await revokeAllExcept(me, cur); // a changed password closes every other session of the person
     await journal(me, 'PASSWORD_CHANGED', 'SUCCESS', { scope: 'others', count: closed }, { type: 'session', id: cur });
     return { changed: true, otherSessionsClosed: closed };
@@ -138,59 +163,74 @@ export function createSecurityService({ supabase, adminAuth = null, verifier = n
   // ---- second factor (Settings > Security V2). Every step re-checks the password; the Supabase tokens never leave mfa.js / gotrue.js.
   const mfaReady = () => { if (!(features.mfa && mfa && recoveryCodes && adminAuth && verifier)) throw new SecurityError('FEATURE_UNAVAILABLE', 'La double authentification n’est pas disponible sur ce serveur.'); };
   async function emailOf(me) { let user; try { user = await adminAuth.getUser(me.userId); } catch { throw new SecurityError('UNAVAILABLE', 'Le service d’authentification ne répond pas : rien n’a été changé.'); } if (!user?.email) throw new SecurityError('FEATURE_UNAVAILABLE', 'Le compte n’utilise pas un mot de passe Nordla.'); return { email: String(user.email).toLowerCase(), user }; }
-  const throttled = (me) => { if (blocked(me.userId)) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Réessayez dans quelques minutes.'); };
   const providerFail = (r) => { throw new SecurityError(r.kind === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'BAD_CURRENT_PASSWORD', r.kind === 'UNAVAILABLE' ? 'Le service d’authentification ne répond pas : rien n’a été changé.' : 'Mot de passe ou code incorrect.'); };
 
   async function mfaEnroll(me, { password } = {}) {
-    need(me); mfaReady(); throttled(me);
+    need(me);
+    return attempt(me.userId, (a) => mfaEnrollBody(me, { password }, a));
+  }
+  async function mfaEnrollBody(me, { password } = {}, a) {
+    need(me); mfaReady();
     if (typeof password !== 'string' || !password) throw new SecurityError('VALIDATION', 'Indiquez votre mot de passe actuel.');
     const { email } = await emailOf(me);
     const r = await mfa.enroll(email, password);
-    if (!r.ok) { if (r.kind === 'ALREADY') throw new SecurityError('FEATURE_UNAVAILABLE', 'La double authentification est déjà activée.'); if (r.kind === 'INVALID') failed(me.userId); providerFail(r); }
+    if (!r.ok) { if (r.kind === 'ALREADY') throw new SecurityError('FEATURE_UNAVAILABLE', 'La double authentification est déjà activée.'); if (r.kind === 'INVALID') await a.fail(); providerFail(r); }
     return { factorId: r.factorId, secret: r.secret, uri: r.uri, qr: r.qr };
   }
   async function mfaConfirm(me, token, { password, factorId, code } = {}) {
-    need(me); mfaReady(); throttled(me);
+    need(me);
+    return attempt(me.userId, (a) => mfaConfirmBody(me, token, { password, factorId, code }, a));
+  }
+  async function mfaConfirmBody(me, token, { password, factorId, code } = {}, a) {
+    need(me); mfaReady();
     const cur = await currentSessionId(me, token); if (!cur) throw new SecurityError('CURRENT_SESSION_UNKNOWN', 'La session actuelle est introuvable : rien n’a été changé.');
     const { email } = await emailOf(me);
     const r = await mfa.confirm(email, String(password ?? ''), factorId, code);
-    if (!r.ok) { if (r.kind === 'INVALID') failed(me.userId); providerFail(r); }
-    failures.delete(me.userId); mfaRule?.forget(context?.merchantId, me.userId);
+    if (!r.ok) { if (r.kind === 'INVALID') await a.fail(); providerFail(r); }
+    await a.ok(); mfaRule?.forget(context?.merchantId, me.userId);
     const codes = await recoveryCodes.renew(me.userId);
     const closed = await revokeAllExcept(me, cur); // sessions opened before the protection existed are closed
     await journal(me, 'MFA_ENABLED', 'SUCCESS', { scope: 'others', count: closed }, { type: 'session', id: cur });
     return { enabled: true, recoveryCodes: codes, otherSessionsClosed: closed };
   }
   /** password + (authenticator code or recovery code): the proof asked before turning the protection off or renewing the codes. */
-  async function proof(me, { password, code }) {
+  async function proof(me, { password, code }, a) {
     const { email, user } = await emailOf(me);
     const v = await verifier.verifyPassword(email, String(password ?? ''), { code: String(code ?? ''), recoveryCheck: (u, c) => recoveryCodes.consume(u, c) });
     if (!v.ok) {
       if (v.kind === 'UNAVAILABLE') providerFail({ kind: 'UNAVAILABLE' });
-      failed(me.userId); await journal(me, 'MFA_CHALLENGE_FAILED', 'DENIED', { code: v.kind === 'MFA_REQUIRED' ? 'CODE_MISSING' : 'BAD_PROOF' });
+      await a.fail(); await journal(me, 'MFA_CHALLENGE_FAILED', 'DENIED', { code: v.kind === 'MFA_REQUIRED' ? 'CODE_MISSING' : 'BAD_PROOF' });
       throw new SecurityError(v.kind === 'MFA_REQUIRED' ? 'VALIDATION' : 'BAD_CURRENT_PASSWORD', v.kind === 'MFA_REQUIRED' ? 'Saisissez un code de l’application ou un code de récupération.' : 'Mot de passe ou code incorrect.');
     }
     if (v.userId !== me.userId) throw new SecurityError('FEATURE_UNAVAILABLE', 'Compte incohérent.');
     return { user };
   }
   async function mfaDisable(me, token, { password, code } = {}) {
-    need(me); mfaReady(); throttled(me);
+    need(me);
+    return attempt(me.userId, (a) => mfaDisableBody(me, token, { password, code }, a));
+  }
+  async function mfaDisableBody(me, token, { password, code } = {}, a) {
+    need(me); mfaReady();
     const cur = await currentSessionId(me, token); if (!cur) throw new SecurityError('CURRENT_SESSION_UNKNOWN', 'La session actuelle est introuvable : rien n’a été changé.');
     if (mfaRule && context?.merchantId && MANAGER_ROLES.includes(me.role)) {
       let required;try { required = await mfaRule.enabled(context.merchantId); } catch { throw new SecurityError('UNAVAILABLE','La vérification de sécurité est temporairement indisponible.'); }
       if (required) throw new SecurityError('VALIDATION','L’équipe exige la double authentification : un propriétaire doit d’abord modifier cette règle avec une connexion renforcée récente.');
     }
-    const { user } = await proof(me, { password, code });
+    const { user } = await proof(me, { password, code }, a);
     for (const f of user.factors ?? []) { let ok = false; try { ok = await adminAuth.deleteFactor(me.userId, f.id); } catch { ok = false; } if (!ok) throw new SecurityError('PROVIDER_REFUSED', 'Le fournisseur n’a pas pu retirer le facteur : rien n’est confirmé.'); }
-    await recoveryCodes.clear(me.userId); failures.delete(me.userId); mfaRule?.forget(context?.merchantId, me.userId);
+    await recoveryCodes.clear(me.userId); await a.ok(); mfaRule?.forget(context?.merchantId, me.userId);
     const closed = await revokeAllExcept(me, cur);
     await journal(me, 'MFA_DISABLED', 'SUCCESS', { scope: 'others', count: closed }, { type: 'session', id: cur });
     return { disabled: true, otherSessionsClosed: closed };
   }
   async function mfaRenewCodes(me, { password, code } = {}) {
-    need(me); mfaReady(); throttled(me);
-    await proof(me, { password, code });
-    const codes = await recoveryCodes.renew(me.userId); failures.delete(me.userId);
+    need(me);
+    return attempt(me.userId, (a) => mfaRenewCodesBody(me, { password, code }, a));
+  }
+  async function mfaRenewCodesBody(me, { password, code } = {}, a) {
+    need(me); mfaReady();
+    await proof(me, { password, code }, a);
+    const codes = await recoveryCodes.renew(me.userId); await a.ok();
     await journal(me, 'MFA_RECOVERY_CODES_RENEWED', 'SUCCESS', {});
     return { recoveryCodes: codes };
   }
@@ -204,7 +244,30 @@ export function createSecurityService({ supabase, adminAuth = null, verifier = n
     recoveryReady();
     const e = String(email ?? '').trim().toLowerCase();
     if (e.length > 254 || !/^[^\s@]{1,64}@[^\s@]{1,255}$/.test(e)) return { ok: true }; // same answer: nothing tells whether it was valid
-    if (!within(mail, e, 3) || !within(mailIp, String(ip ?? 'unknown'), 20)) { await recoveryJournal('PASSWORD_RESET_REQUESTED', 'DENIED', null, { code: 'LOCAL_THROTTLED' }); return { ok: true }; } // limited: same answer, but the journal says no mail was even attempted
+    if (limiter) { // shared store (every instance): every recovery request is one counted demand (policy: 3 per address per hour, 20 per IP per 15 min)
+      const addr = String(ip ?? 'unknown');
+      let byEmail = null; let byIp = null;
+      try {
+        byEmail = await limiter.reserve(limiter.scopedSubjects('recover-email', { account: e, address: e }), RECOVERY_POLICY.email);
+        byIp = byEmail ? await limiter.reserve(limiter.scopedSubjects('recover-ip', { account: addr, address: addr }), RECOVERY_POLICY.ip) : null;
+      } catch {
+        if (byEmail) { try { await limiter.settle(byEmail, 'RELEASE', RECOVERY_POLICY.email); } catch { /* lease expires */ } }
+        await recoveryJournal('PASSWORD_RESET_REQUESTED', 'DENIED', null, { code: 'LIMIT_STORE_FAILED' }); return { ok: true };
+      }
+      if (!byEmail || !byIp) {
+        if (byEmail) { try { await limiter.settle(byEmail, 'RELEASE', RECOVERY_POLICY.email); } catch { /* lease expires */ } }
+        if (byIp) { try { await limiter.settle(byIp, 'RELEASE', RECOVERY_POLICY.ip); } catch { /* lease expires */ } }
+        await recoveryJournal('PASSWORD_RESET_REQUESTED', 'DENIED', null, { code: 'LOCAL_THROTTLED' }); return { ok: true };
+      }
+      let r = null;
+      try { r = await recovery.request(e, resetUrl); } finally {
+        try { await limiter.settle(byEmail, 'FAILURE', RECOVERY_POLICY.email); } catch { /* lease expires */ }
+        try { await limiter.settle(byIp, 'FAILURE', RECOVERY_POLICY.ip); } catch { /* lease expires */ }
+      }
+      await recoveryJournal('PASSWORD_RESET_REQUESTED', r?.sent ? 'SUCCESS' : 'FAILURE', null, { code: r?.outcome ?? 'UNKNOWN', status: r?.status ?? null, ms: r?.ms ?? null });
+      return { ok: true };
+    }
+    if (!within(mail, e, 3) || !within(mailIp, String(ip ?? 'unknown'), 20)) { await recoveryJournal('PASSWORD_RESET_REQUESTED', 'DENIED', null, { code: 'LOCAL_THROTTLED' }); return { ok: true }; } // in-memory fallback (no shared store injected): same answer, but the journal says no mail was even attempted
     const r = await recovery.request(e, resetUrl); // the answer stays the same for the person; the journal tells the truth about the provider
     await recoveryJournal('PASSWORD_RESET_REQUESTED', r?.sent ? 'SUCCESS' : 'FAILURE', null, { code: r?.outcome ?? 'UNKNOWN', status: r?.status ?? null, ms: r?.ms ?? null });
     return { ok: true };
@@ -218,11 +281,27 @@ export function createSecurityService({ supabase, adminAuth = null, verifier = n
     if (totp.length) { // the e-mail alone must not bypass the second factor
       const c = String(code ?? '').trim();
       if (!c) throw new SecurityError('MFA_REQUIRED', 'Saisissez le code de votre application d’authentification (ou un code de récupération).');
-      if (!within(codeFails, u.id, 5, 900_000)) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Demandez un nouveau lien dans quelques minutes.');
-      let ok = false;
-      if (/^\d{6}$/.test(c)) ok = await recovery.verifyTotp(token, totp[0].id, c); else if (recoveryCodes) { try { ok = await recoveryCodes.consume(u.id, c); } catch { ok = false; } }
-      if (!ok) { await recoveryJournal('PASSWORD_RESET_FAILED', 'DENIED', u.id, { code: 'MFA_INVALID' }); throw new SecurityError('MFA_INVALID', 'Code incorrect. Réessayez ou utilisez un code de récupération.'); }
-      codeFails.delete(u.id);
+      // shared store: every code attempt is reserved first; a wrong code is a counted failure, a right one resets the counter.
+      // A store failure refuses the attempt (fail closed).
+      let id = null;
+      if (limiter) {
+        try { id = await limiter.reserve(limiter.scopedSubjects('reset-code', { account: u.id, address: `user:${u.id}` })); } catch { throw new SecurityError('UNAVAILABLE', 'La vérification est temporairement indisponible. Réessayez plus tard.'); }
+        if (!id) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Demandez un nouveau lien dans quelques minutes.');
+      } else if (!within(codeFails, u.id, 5, 900_000)) throw new SecurityError('RATE_LIMITED', 'Trop de tentatives. Demandez un nouveau lien dans quelques minutes.');
+      let settled = false;
+      try {
+        let ok = false;
+        if (/^\d{6}$/.test(c)) ok = await recovery.verifyTotp(token, totp[0].id, c); else if (recoveryCodes) { try { ok = await recoveryCodes.consume(u.id, c); } catch { ok = false; } }
+        if (!ok) {
+          if (id) { await limiter.settle(id, 'FAILURE'); settled = true; }
+          await recoveryJournal('PASSWORD_RESET_FAILED', 'DENIED', u.id, { code: 'MFA_INVALID' });
+          throw new SecurityError('MFA_INVALID', 'Code incorrect. Réessayez ou utilisez un code de récupération.');
+        }
+        if (id) { await limiter.settle(id, 'SUCCESS'); settled = true; }
+        codeFails.delete(u.id);
+      } finally {
+        if (id && !settled) { try { await limiter.settle(id, 'RELEASE'); } catch { /* the reservation expires with its lease */ } }
+      }
     }
     let ok = false; try { ok = await adminAuth.setPassword(u.id, password); } catch { ok = false; }
     if (!ok) { await recoveryJournal('PASSWORD_RESET_FAILED', 'FAILURE', u.id, { code: 'PROVIDER_REFUSED' }); throw new SecurityError('PROVIDER_REFUSED', 'Le fournisseur a refusé ce mot de passe (trop faible ou déjà utilisé). Rien n’a été changé.'); }

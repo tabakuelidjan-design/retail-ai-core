@@ -4,6 +4,7 @@
 // Tenant (ADR 0003, step 7): NORDLA_MERCHANT_ID through the shared resolver. The facts come only from the data already synced into
 // Nordla: this command never contacts Shopify. The output file is stamped with the tenant it was built for.
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,6 +22,7 @@ export async function runCustomerFacts({ argv = [], env = process.env, supabase:
   const i = argv.indexOf('--policy');
   const policyPath = i > -1 ? argv[i + 1] : 'data/local/marketing-policy.json';
   const config = mergeConfig(existsSync(policyPath) ? JSON.parse(await readFile(policyPath, 'utf8')) : {});
+  if (!injectedSupabase) assertSupabaseProject(env); // fail-closed before the client is created
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const tenant = await resolveToolTenant({ env, supabase, tool: 'customers', log: (l) => log(l), createClient });
   const timeZone = (await resolveBusinessProfile({ supabase, merchantId: tenant.merchantId, env })).timezone;

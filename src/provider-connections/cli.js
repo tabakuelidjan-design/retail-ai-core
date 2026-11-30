@@ -13,6 +13,7 @@
 // It prints ids, states, scopes and safe codes - NEVER a token, a code, a secret or a raw state (every line passes through the redaction
 // guard). It publishes nothing. The merchant is the server-side tenant (NORDLA_MERCHANT_ID), never a command-line value.
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { assessProviderProvisioningReadiness } from './readiness.js';
@@ -112,6 +113,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     import('../supabase/client.js'), import('../tenant/index.js'), import('./runtime.js'),
   ]);
   try {
+    assertSupabaseProject(process.env); // fail-closed before the client is created
     const supabase = createSupabaseClient(loadSupabaseConfigFromEnv());
     const tenant = await resolveTenant({ supabase });
     const runtime = createProviderConnectionsRuntime({ supabase, fetch: globalThis.fetch });

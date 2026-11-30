@@ -7,6 +7,7 @@
 // work and Produits Potentiels / Audience / Contenu / Croissance magasin say TENANT_NOT_CONFIGURED - no merchant is ever guessed.
 
 import { providerFromEnv, agentConfigFromEnv } from '../agents/provider.js';
+import { assertSupabaseProject } from '../../supabase/project-guard.js';
 import http from 'node:http';
 import { createGrowthApp } from './app.js';
 import { buildGrowthSources } from './sources.js';
@@ -15,6 +16,7 @@ import { createAgentBudget, budgetConfigFromEnv, createFileBudgetStore } from '.
 
 const port = Number(process.env.GROWTH_PORT || 4413);
 try {
+  assertSupabaseProject(process.env); // fail-closed when a pin is set or on Railway: the Supabase project must be the pinned one, before any database access
   const sources = await buildGrowthSources(process.env, { log: console.log });
   const previewUrl = /^https?:\/\//.test(process.env.GROWTH_PREVIEW_URL ?? '') ? process.env.GROWTH_PREVIEW_URL : null; // the guided preview (fictitious data), offered from the guide when the merchant has configured it
   const handler = createGrowthApp({ guide: { previewUrl, isPreview: false }, ...sources, agentProvider: providerFromEnv(process.env), agentConfig: agentConfigFromEnv(process.env), agentBudget: createAgentBudget({ config: budgetConfigFromEnv(process.env), store: createFileBudgetStore(String(process.env.GROWTH_AI_BUDGET_FILE || 'data/local/growth/agent-budget.json')) }) });

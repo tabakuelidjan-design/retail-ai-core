@@ -19,6 +19,17 @@ export const SETTLE_FN = 'identity_auth_settle';
 export const SETTLE_OUTCOMES = Object.freeze(['FAILURE', 'SUCCESS', 'RELEASE']);
 export const RATE_LIMIT_KEY_ENV = 'NORDLA_IDENTITY_RATE_LIMIT_KEY';
 export const MIN_KEY_BYTES = 32;
+/**
+ * Password-recovery policy, enforced on the SHARED store (identity_rate_limits). Every recovery REQUEST counts once (it is a demand):
+ *   per e-mail address : 3 requests per hour
+ *   per IP address     : 20 requests per 15 minutes
+ * A successful operation (a password that was reset or changed) never counts and never locks: only requests and proofs that are
+ * counted as failures (see service.js) move these counters.
+ */
+export const RECOVERY_POLICY = Object.freeze({
+  email: Object.freeze({ windowSeconds: 3600, maxEmail: 3, maxIp: 3, blockSeconds: 3600 }),
+  ip: Object.freeze({ windowSeconds: 900, maxEmail: 20, maxIp: 20, blockSeconds: 900 }),
+});
 export const DIMENSIONS = Object.freeze(['email', 'ip']);
 
 export class RateLimitError extends Error {
@@ -78,19 +89,19 @@ export function createRateLimiter({ supabase, key, config = loadRateLimitConfig(
     });
   }
 
-  const limits = () => ({
-    p_now: now().toISOString(), p_window_seconds: config.windowSeconds, p_max_email: config.maxEmailFailures, p_max_ip: config.maxIpFailures,
-    p_block_seconds: config.blockSeconds,
-  });
+  // A call may carry its own policy (window and maxima per dimension); without one, the configured login policy applies.
+  const limits = (policy = null) => (policy
+    ? { p_now: now().toISOString(), p_window_seconds: policy.windowSeconds, p_max_email: policy.maxEmail, p_max_ip: policy.maxIp, p_block_seconds: policy.blockSeconds }
+    : { p_now: now().toISOString(), p_window_seconds: config.windowSeconds, p_max_email: config.maxEmailFailures, p_max_ip: config.maxIpFailures, p_block_seconds: config.blockSeconds });
 
   /**
    * Reserves one attempt in the database BEFORE Supabase is called (atomic, shared by every process and instance). Returns the
    * reservation id, or null when the attempt must be refused (blocked, or failures + attempts in flight at a maximum). A store
    * failure throws (callers fail closed).
    */
-  async function reserve(s) {
+  async function reserve(s, policy = null) {
     try {
-      const id = await supabase.rpc(RESERVE_FN, { p_email_subject: s.email, p_ip_subject: s.ip, ...limits(), p_lease_seconds: config.reservationSeconds });
+      const id = await supabase.rpc(RESERVE_FN, { p_email_subject: s.email, p_ip_subject: s.ip, ...limits(policy), p_lease_seconds: config.reservationSeconds });
       return typeof id === 'string' && id ? id : null;
     } catch { throw new RateLimitError('RATE_LIMIT_STORE_FAILED', 'The attempt limits could not be checked.'); }
   }
@@ -99,13 +110,26 @@ export function createRateLimiter({ supabase, key, config = loadRateLimitConfig(
    * Settles a reservation: 'FAILURE' (counted on both dimensions), 'SUCCESS' (released; e-mail failures reset, IP untouched) or
    * 'RELEASE' (released, nothing counted). Idempotent in the database. Returns whether a subject is now blocked.
    */
-  async function settle(reservationId, outcome) {
+  async function settle(reservationId, outcome, policy = null) {
     if (!SETTLE_OUTCOMES.includes(outcome)) throw new RateLimitError('RATE_LIMIT_OUTCOME_INVALID', 'Unknown settlement outcome.');
     try {
-      const blockedUntil = await supabase.rpc(SETTLE_FN, { p_reservation: reservationId, p_outcome: outcome, ...limits() });
+      const blockedUntil = await supabase.rpc(SETTLE_FN, { p_reservation: reservationId, p_outcome: outcome, ...limits(policy) });
       return { blocked: Boolean(blockedUntil) };
     } catch { throw new RateLimitError('RATE_LIMIT_STORE_FAILED', 'The attempt limits could not be written.'); }
   }
 
-  return Object.freeze({ subjects, reserve, settle });
+  /**
+   * Subjects of another ACTION that uses the same shared store (e.g. 'recover' = password-recovery requests, 'reset-code' = recovery
+   * code attempts). Each action has its own HMAC namespace, so its counters never mix with the sign-in counters of the same address.
+   * `account` and `address` are opaque strings chosen by the caller (an e-mail, a user id, a normalised IP); both are HMACed.
+   */
+  function scopedSubjects(scope, { account, address }) {
+    if (typeof scope !== 'string' || !/^[a-z][a-z-]{1,31}$/.test(scope)) throw new RateLimitError('RATE_LIMIT_SCOPE_INVALID', 'Unknown limit scope.');
+    const acc = String(account ?? '').trim().toLowerCase().slice(0, 254);
+    const addr = String(address ?? '').trim().toLowerCase().slice(0, 254);
+    if (!acc || !addr) throw new RateLimitError('RATE_LIMIT_SUBJECT_INVALID', 'The limit subject is empty.');
+    return Object.freeze({ email: hmac(`${scope}/account`, acc), ip: hmac(`${scope}/address`, addr) });
+  }
+
+  return Object.freeze({ subjects, scopedSubjects, reserve, settle });
 }

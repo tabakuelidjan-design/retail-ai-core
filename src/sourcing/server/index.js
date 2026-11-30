@@ -2,6 +2,7 @@
 // Launch the China Sourcing field mode:  npm run sourcing
 // Binds 127.0.0.1 by default. To use it from a phone on your own network set SOURCING_HOST (e.g. 0.0.0.0): a token of 24+ characters is then mandatory.
 // Nothing is deployed, nothing is sent to Shopify/Supabase; cases are local files under data/local/sourcing.
+import { assertSupabaseProject, onRailway } from '../../supabase/project-guard.js';
 import { buildHostedProcurement } from '../../procurement/server/hosted.js';
 import { buildFinanceHandoff } from '../../procurement/server/finance-handoff-host.js';
 import { randomBytes } from 'node:crypto';
@@ -83,7 +84,7 @@ export async function buildCreator({ env, gate, hosted, log = console.log }) {
 }
 
 /** Paramètres -> Connexions (staging module): built only when asked for AND hosted behind the Core identity. READ-ONLY provider scopes are forced. Any problem is logged and the server runs without it. */
-export async function buildConnections({ env, gate, hosted, log = console.log, supabase: injected = null, fetchImpl = globalThis.fetch, langOf = null }) {
+export async function buildConnections({ env, gate, hosted, log = console.log, supabase: injected = null, fetchImpl = globalThis.fetch, langOf = null, disabledSections = null }) {
   if (String(env.NORDLA_CONNECTIONS_MODULE ?? '') !== '1') return null;
   if (!hosted || !gate) { log('Connections: NOT built (needs the hosted Core identity)'); return null; }
   try {
@@ -97,7 +98,7 @@ export async function buildConnections({ env, gate, hosted, log = console.log, s
     const registry = createRegistry();
     const origin = String(env.NORDLA_PUBLIC_ORIGIN ?? '').trim();
     const service = createConnectionsService({
-      disabledSections: [...(String(env.NORDLA_TEAM_MODULE ?? '') === '1' ? [] : ['team']), ...(String(env.NORDLA_NOTIFICATIONS_MODULE ?? '') === '1' ? [] : ['notifications']), ...(String(env.NORDLA_PREFERENCES_MODULE ?? '') === '1' ? [] : ['preferences'])], // a card whose page is not built must not lead to a 404
+      disabledSections: disabledSections ?? [...(String(env.NORDLA_TEAM_MODULE ?? '') === '1' ? [] : ['team']), ...(String(env.NORDLA_NOTIFICATIONS_MODULE ?? '') === '1' ? [] : ['notifications']), ...(String(env.NORDLA_PREFERENCES_MODULE ?? '') === '1' ? [] : ['preferences'])], // a card whose page is not built must not lead to a 404 (the Connexions shell passes its own list)
       registry, center: runtime.connectionCenter, connectorRepository: runtime.connectorRepository, appConfigPresent: runtime.appConfigPresent, appEnvNames: APP_ENV,
       redirectUriOf: (key) => { try { return runtime.appConfigFor(key).redirectUri; } catch { return origin ? `${origin}/api/connections/${key}/callback` : null; } },
       shopifySync: async (merchantId) => { const rows = await supabase.select('sync_runs', { merchant_id: `eq.${merchantId}`, order: 'started_at.desc', limit: '1' }); const r = rows?.[0]; return r ? { status: r.status, startedAt: r.started_at, finishedAt: r.finished_at } : null; },
@@ -164,7 +165,9 @@ export async function buildSecurity({ env, gate, hosted, log = console.log, supa
     const { createRecoveryCodes } = await import('../../settings-security/recovery-codes.js');
     const features = { mfa: String(env.NORDLA_MFA_MODULE ?? '') === '1', recovery: String(env.NORDLA_RECOVERY_MODULE ?? '') === '1' };
     const service = services?.security ?? createSecurityService({ supabase, adminAuth, verifier, events: createEventLog({ supabase }), sessions: createSessionStore({ supabase, config: sessionCfg }), rules: { ...sessionCfg, ...rateCfg }, idleMs: sessionCfg.idleMs,
-      mfa: createMfaProvider({ config: authCfg, adminAuth }), recoveryCodes: createRecoveryCodes({ supabase }), recovery: createRecoveryProvider({ config: authCfg }), context: { merchantId: hosted.merchantId, module: 'sourcing' }, resetUrl: `${hosted.origin}/reset-password`, features, mfaRule: gate.mfaRule ?? null });
+      mfa: createMfaProvider({ config: authCfg, adminAuth }), recoveryCodes: createRecoveryCodes({ supabase }), recovery: createRecoveryProvider({ config: authCfg }), context: { merchantId: hosted.merchantId, module: 'sourcing' }, resetUrl: `${hosted.origin}/reset-password`, features, mfaRule: gate.mfaRule ?? null,
+      // the SHARED limiter (identity_rate_limits) for recovery and password/second-factor proofs, when the key is configured (hosted always has it)
+      limiter: env.NORDLA_IDENTITY_RATE_LIMIT_KEY ? (await import('../../identity/rate-limit.js')).createRateLimiter({ supabase, key: env.NORDLA_IDENTITY_RATE_LIMIT_KEY, config: rateCfg }) : null });
     const host = await createSecurityHost({ gate, merchantId: hosted.merchantId, service, shellOf, features: { recovery: String(env.NORDLA_RECOVERY_MODULE ?? '') === '1' } });
     log('Security: ON (Paramètres > Sécurité)');
     return host;
@@ -353,6 +356,7 @@ export function assertDataOnVolume({ env, dir }) {
 
 export async function startSourcingServer({ env = process.env, log = console.log, port = Number(env.SOURCING_PORT || (isHosted(env) ? env.PORT : '') || 8787), dir = DATA_DIR, fetchImpl, ecb = () => fetchEcb(), allowedHosts = [], services = null } = {}) {
   assertSourcingRuntime(); // China Sourcing requires Node 24
+  assertSupabaseProject(env, { hosted: isHosted(env) || onRailway(env) }); // fail-closed: before any client is created
   const hosted = isHosted(env) ? hostedConfig(env) : null; // SOURCING_HOSTED=1: complete configuration or nothing starts (src/sourcing/server/hosted.js)
   if (hosted) { dir = hosted.dataDir; for (const h of hosted.allowedHosts) if (!allowedHosts.includes(h)) allowedHosts.push(h); }
   if (hosted) assertDataOnVolume({ env, dir }); // cases, photos, workspace and Core all live under this directory: on Railway outside the attached volume they would vanish at the next deploy

@@ -3,6 +3,7 @@
 // identifies the merchant (C6-F). Nothing here contacts Shopify at startup; the connector verifies its shop on first real use.
 // Tests inject `supabase` / `createShopifyClient` / `log`; production passes nothing.
 
+import { assertSupabaseProject } from '../supabase/project-guard.js';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { mergeConfig } from '../metrics/config.js';
@@ -40,6 +41,7 @@ export async function resolveFinanceTenant({ env = process.env, supabase, log = 
  *           log?: (line: string) => void, shopifyTimeoutMs?: number }} [deps]
  */
 export async function createRuntime({ env = process.env, supabase: injectedSupabase, createShopifyClient: createClient = createShopifyClient, shopifyCredentialsFor = null, log = console.log, shopifyTimeoutMs = DEFAULT_SHOPIFY_TIMEOUT_MS } = {}) {
+  if (!injectedSupabase || env.FINANCE_HOSTED) assertSupabaseProject(env, { hosted: Boolean(env.FINANCE_HOSTED) || undefined }); // fail-closed before the client is created
   const supabase = injectedSupabase ?? createSupabaseClient(loadSupabaseConfigFromEnv(env));
   const connectors = createConnectorRepository({ supabase });
   const tenant = await resolveFinanceTenant({ env, supabase, log });
