@@ -314,7 +314,7 @@ function layout(active, ...content) {
   const embedded = typeof finApiBase === 'string' && finApiBase !== '';
   const hnav = embedded ? h('nav', { class: 'fin-hnav', 'aria-label': 'Finance navigation' }, FIN_HNAV.map((item) => h('a', { href: item.href, class: item.href === active ? 'active' : '', 'aria-current': item.href === active ? 'page' : null }, h('span', { class: 'fin-hnav-icon', style: `color:${item.colour}` }, svgIcon(item.icon, 18)), h('span', { class: 'fin-hnav-label' }, tr(item.label))))) : null;
   const rail = embedded ? null : h('nav', { class: 'rail', 'aria-label': 'Finance navigation' },
-    h('a', { class: 'rail-mark', href: '#/', title: seller }, initial),
+    h('a', { class: 'rail-mark', href: '#/', title: seller, 'aria-label': seller }), // owner rule 2026-10-19: the official monogram, never a merchant initial
     h('div', { class: 'rail-nav' }, NAV.map((n) => h('a', { href: n.href, class: `railitem ${n.href === active ? 'active' : ''}`, ...(n.primary ? {} : { 'data-more': '1' }), title: tr(n.label), 'aria-label': tr(n.label) }, h('span', { class: n.nordla ? 'rail-ico official' : 'rail-ico' }, navIcon(n, 'md')), h('span', { class: 'rlabel' }, tr(n.label))))),
     h('button', { class: 'railitem rail-more', type: 'button', title: tt('More'), 'aria-label': tt('More'), on: { click: openMoreSheet } }, svgIcon('chevron', 18), h('span', { class: 'rlabel' }, tt('More'))),
     h('div', { class: 'rail-foot' },
