@@ -45,7 +45,7 @@ This is why `.env.example` no longer lists a static `SHOPIFY_ADMIN_ACCESS_TOKEN`
 | `SHOPIFY_SHOP_DOMAIN` | No (kept out of Git anyway, for hygiene) | `zmb5jr-wf.myshopify.com` |
 | `SHOPIFY_CLIENT_ID` | No, but treat carefully | From the Dev Dashboard app's API credentials |
 | `SHOPIFY_CLIENT_SECRET` | **Yes** | From the same page — you provide this |
-| `SHOPIFY_API_VERSION` | No | e.g. `2024-10` — pinned explicitly |
+| `SHOPIFY_API_VERSION` | No | e.g. `2026-10` — pinned explicitly (default `src/shopify/api-version.js`) |
 | `SUPABASE_URL` | No | From the `retail-ai-core-dev` Supabase project settings |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Yes** | See §4 below |
 | `MERCHANT_TIMEZONE` | No | `Europe/Brussels` for HABB — see §5 below |

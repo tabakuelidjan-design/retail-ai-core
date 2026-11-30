@@ -3,6 +3,7 @@
 // Shopify connector (provisioned through OAuth) and its Vault credential. Nothing here falls back to another merchant's connector.
 import { normalizeShopDomain, SHOPIFY_READ_SCOPES } from './providers/shopify-oauth.js';
 import { PC_ERROR } from './constants.js';
+import { SHOPIFY_DEFAULT_API_VERSION } from '../shopify/api-version.js';
 
 const PROVIDER = 'shopify';
 // The codes the token manager raises when the merchant must connect again (values from PC_ERROR, e.g. PC_REAUTH_REQUIRED).
@@ -15,7 +16,7 @@ const OAUTH_REFUSALS = new Set([PC_ERROR.REAUTH_REQUIRED, PC_ERROR.CREDENTIAL_RE
  *   { state: 'CONFIGURED', connectorId, shopDomain, apiVersion, accessToken }   server-side only: accessToken must never be logged or returned
  *   { state: 'AMBIGUOUS' | 'NOT_CONFIGURED' | 'MISCONFIGURED' | 'MISSING_SCOPES' | 'REAUTH_REQUIRED' | 'UNAVAILABLE', connectorId?, reason? }
  */
-export function createShopifyCredentialResolver({ connectorRepository, tokenManager = null, tokenManagerFor = null, apiVersion = '2024-10' }) {
+export function createShopifyCredentialResolver({ connectorRepository, tokenManager = null, tokenManagerFor = null, apiVersion = SHOPIFY_DEFAULT_API_VERSION }) {
   if (!connectorRepository || (!tokenManager && !tokenManagerFor)) throw new TypeError('createShopifyCredentialResolver needs a connector repository and a token manager (or a factory for it)');
   // Built only when this merchant really has an OAuth Shopify connection: merchants without one never touch the Vault.
   const manager = () => tokenManager ?? tokenManagerFor();

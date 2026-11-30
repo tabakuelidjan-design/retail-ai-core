@@ -8,13 +8,15 @@
 // UI anymore. See docs/security/shopify-auth.md for the full explanation
 // and setup steps.
 
+import { SHOPIFY_DEFAULT_API_VERSION } from './api-version.js';
+
 export class ShopifyConfigError extends Error {}
 
 export function loadShopifyConfigFromEnv(env = process.env) {
   const shopDomain = env.SHOPIFY_SHOP_DOMAIN;
   const clientId = env.SHOPIFY_CLIENT_ID;
   const clientSecret = env.SHOPIFY_CLIENT_SECRET;
-  const apiVersion = env.SHOPIFY_API_VERSION || '2024-10';
+  const apiVersion = env.SHOPIFY_API_VERSION || SHOPIFY_DEFAULT_API_VERSION;
 
   if (!shopDomain) throw new ShopifyConfigError('SHOPIFY_SHOP_DOMAIN is not set');
   if (!clientId) throw new ShopifyConfigError('SHOPIFY_CLIENT_ID is not set');
