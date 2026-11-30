@@ -73,6 +73,7 @@ test('N3-3 the briefs use the product sheet facts, the never-change list and the
   assert.match(b.creator.prompt, /Caractéristique vérifiée : /); assert.match(b.creator.prompt, /exactement identique à la photo/);
   assert.match(b.creator.prompt, /#0f2a52/); assert.match(b.creator.prompt, /faux or/);
   assert.match(b.creator.prompt, /à revérifier dans Shopify avant publication/);
+  assert.ok(!b.marketing.texts.primary.includes(COMPLETE.problem) && !b.video.prompt.includes(COMPLETE.problem), 'the internal problem of the shop never goes into an ad or a video');
   assert.ok(b.missing.includes('product_url')); assert.match(b.marketing.destinations[0].url, /À COMPLÉTER/);
   const withUrl = (await w.call('GET', `/api/growth/missions/${m.id}/briefs?productUrl=${encodeURIComponent('https://habb.be/products/gourde-tyeso')}`)).body.briefs;
   assert.match(withUrl.marketing.destinations[0].url, new RegExp(`utm_campaign=nordla-${m.id}`));

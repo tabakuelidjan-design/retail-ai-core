@@ -78,7 +78,7 @@ export function buildBriefs({ mission, products = [], brand = null, productUrl =
   const videoPrompt = [
     `Vidéo courte verticale (9:16, 1080 x 1920, 15 à 25 secondes) pour ${(c.channels ?? []).filter((x) => ['instagram', 'tiktok', 'meta_ads'].includes(x)).join(', ') || BLANK('canal')}.`,
     'Utiliser uniquement les images réelles du produit fournies (aucune image générée du produit).',
-    'Storyboard :', '1. (0-3 s) Accroche : le problème du client — ' + (c.problem ?? BLANK('problème')),
+    'Storyboard :', `1. (0-3 s) Accroche côté client : ${BLANK('accroche : le besoin ou l’occasion du client (jamais le problème interne du commerce)')}`,
     `2. (3-10 s) Le produit réel en main, gros plan sur : ${(pb[0]?.lines ?? []).filter((l) => l.startsWith('Caractéristique')).map((l) => l.split(' : ')[1]?.split(' (')[0]).slice(0, 3).join(', ') || BLANK('caractéristiques vérifiées')}`,
     `3. (10-18 s) Le bénéfice : ${args[0]}`, `4. (18-25 s) Appel à l’action : ${BLANK('appel à l’action validé (ex. « Personnalisez-la sur habb.be »)')}`,
     'Mouvements : lents, caméra stable, aucun effet qui déforme le produit.', 'Voix off (facultative) : texte = messages ci-dessus, ton chaleureux et sobre.', ...brandLines.slice(0, 3),
@@ -86,7 +86,7 @@ export function buildBriefs({ mission, products = [], brand = null, productUrl =
 
   const marketing = {
     channels: c.channels, audience: c.audience, budgetEur: c.budgetEur, period: c.period,
-    texts: { headline: args[0], primary: [c.problem, ...args.slice(0, 3)].filter(Boolean).join(' — '), cta: BLANK('appel à l’action') },
+    texts: { headline: args[0], primary: args.slice(0, 3).join(' — '), cta: BLANK('appel à l’action') }, // the mission's problem is internal: it never goes into an ad
     destinations: (c.channels ?? []).map((ch) => ({ channel: ch, url: text(ch) })),
     stopRules: [`Arrêter dès que la dépense atteint ${c.budgetEur != null ? `${c.budgetEur} €` : BLANK('budget autorisé')}.`, 'Revue après 7 jours : sans vente attribuée (UTM ou code), modifier le visuel ou l’audience avant de dépenser plus.', 'Ne jamais augmenter le budget sans nouvelle validation de la mission.'],
     publishSteps: ['Créer la campagne dans l’outil de la plateforme (Meta, Google, TikTok) avec le compte du commerce.', 'Utiliser exactement les liens suivis ci-dessus (paramètres UTM).', 'Importer dans Nordla la référence de la campagne et, après la période, ses résultats exportés.'],
