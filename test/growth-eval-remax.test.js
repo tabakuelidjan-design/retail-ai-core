@@ -95,5 +95,5 @@ test('agents: the REMAX cases use only the sources the registry gives the agent 
     const agent = AGENTS.find((a) => a.id === c.agent);
     for (const k of Object.keys(c.sources)) assert.ok(agent.sources.includes(k), `${c.id}: ${k}`);
   }
-  assert.deepEqual(AGENTS.find((a) => a.id === 'products').sources, ['products']);
+  assert.deepEqual(AGENTS.find((a) => a.id === 'products').sources, ['products', 'nordla']); // N1: + the Core's commercial context (stock, orders, constraints)
 });

@@ -43,14 +43,14 @@ test('gateway run: strict input, draft with period, sources, limits and the conf
   const g = createAgentGateway({ provider: fakeProvider(okText('Plan 1. Plan 2.'), seen), getters: getters() });
   const r = await g.run({ agentId: 'ads', question: 'Que lire ?', scope: 's1' });
   assert.equal(r.agent, 'ads'); assert.equal(r.period, 'custom'); assert.equal(r.requiresHumanConfirmation, true);
-  assert.deepEqual(r.sources, [{ key: 'ads', status: 'not_connected' }]);
+  assert.deepEqual(r.sources, [{ key: 'ads', status: 'not_connected' }, { key: 'nordla', status: 'not_connected' }]); // N1: the Core context is named too when not relayed
   assert.ok(r.limits.some((l) => l.includes('non connectée')), 'the limit names the missing connection');
   assert.equal(r.draft, 'Plan 1. Plan 2.');
   assert.ok(r.confirmations.includes('ads_spend'));
   // the provider receives the agent's own system rules and only its own source's data
   assert.equal(seen.length, 1); assert.ok(seen[0].system.includes('Tu es l’agent Publicités'));
   const userPayload = JSON.parse(seen[0].user);
-  assert.deepEqual(Object.keys(userPayload.context), ['ads']);
+  assert.deepEqual(Object.keys(userPayload.context), ['ads', 'nordla']); // N1: the Core context is a named source (here: not relayed)
 });
 
 test('gateway refuses bad input before any call: unknown agent, oversize or control-character question', async () => {

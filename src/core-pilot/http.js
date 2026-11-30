@@ -120,7 +120,7 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         const sso = growthSsoConfig(env, merchantId);
         if (!sso || !actor?.userId) { json(res, 200, { status: 'NOT_CONNECTED', reason: !sso ? 'GROWTH_LINK_NOT_CONFIGURED' : 'PERSONAL_SESSION_REQUIRED' }); return true; }
         const context = await commercialContextFor(actor);
-        json(res, 200, { status: 'AVAILABLE', context, envelope: signContext({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, context }) }); return true;
+        json(res, 200, { status: 'AVAILABLE', context, envelope: signContext({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, context, ttlSeconds: 300 }) }); return true;
       }
       if (p === '/api/core/status' && m === 'GET') {
         json(res, 200, { ...(await status()), merchant: await merchantIdentity?.().catch(() => null) ?? null, connected: { china_sourcing: 'CONNECTED', socle_decision: runtime ? 'CONNECTED' : 'NOT_CONFIGURED', finance: finance ? `READ_ONLY (${finance.source})` : 'NOT_CONNECTED', stock_achats: procurement ? 'READ_ONLY' : 'NOT_CONNECTED', analytics: analytics ? `READ_ONLY (${analytics.source})` : 'NOT_CONNECTED' }, not_connected: Object.fromEntries(Object.entries(NOT_CONNECTED).filter(([k]) => !((k === 'FINANCE' && finance) || (k === 'ANALYTICS' && analytics) || (k === 'STOCK_SALES' && procurement)))), executes_actions: false, you: { role: actor.role, auth: actor.userId ? 'NORDLA_SESSION' : 'LOCAL_TOKEN' } });

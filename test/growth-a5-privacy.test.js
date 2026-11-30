@@ -20,7 +20,7 @@ const dirty = (tag) => ({
   items: [{ id: 'inbox:instagram:SENTVAL-ACCT', category: 'inbox', kind: 'inquiryTest', evidence: { handle: 'SENTVAL-HANDLE', network: 'instagram', grain: 'threads' } }],
   nested: { deep: { deeper: [{ address: 'SENTVAL-ADDR', ip: 'SENTVAL-IP', ok: 1 }] } },
 });
-const allGetters = (tag = 'G') => Object.fromEntries(['priorities', 'products', 'audience', 'content', 'social', 'store', 'dropoff', 'ads'].map((k) => [k, async () => dirty(`${tag}-${k}`)]));
+const allGetters = (tag = 'G') => Object.fromEntries(['priorities', 'products', 'audience', 'content', 'social', 'store', 'dropoff', 'ads', 'nordla'].map((k) => [k, async () => dirty(`${tag}-${k}`)]));
 const okProvider = (calls) => ({ name: 'fake', model: 'm', complete: async ({ user }) => { calls.push(user); return JSON.stringify({ draft: 'Brouillon de test.', reason: 'r', limits: [] }); } });
 
 test('every agent: the provider receives only the sources of that agent, with personal fields removed at every depth, and keeps the fields it needs', async () => {
@@ -51,7 +51,7 @@ test('a source that fails is unavailable and its error never reaches the provide
   const getters = allGetters('E'); getters.store = async () => { throw new Error('SENTVAL-EMAIL inside the database error'); };
   const gw = createAgentGateway({ provider: okProvider(calls), getters, log: (m) => lines.push(m) });
   const r = await gw.run({ agentId: 'store', scope: 'e1' });
-  assert.deepEqual(r.sources, [{ key: 'store', status: 'unavailable' }]);
+  assert.deepEqual(r.sources, [{ key: 'store', status: 'unavailable' }, { key: 'nordla', status: 'available' }]); // N1: this fixture also serves the Core context; only the failing source is unavailable
   assert.equal(calls.length, 1); assert.doesNotMatch(calls[0], /SENTVAL/);
   assert.equal(lines.some((l) => /SENTVAL/.test(l)), false);
 });

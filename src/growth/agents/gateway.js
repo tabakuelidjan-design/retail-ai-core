@@ -60,11 +60,11 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
       provider: provider ? provider.name : null,
       model: provider ? provider.model ?? null : null, // the model name only; no key
       dailyLimit,
-      agents: AGENTS.map((a) => ({ id: a.id, sources: a.sources.map((k) => ({ key: k, available: typeof getters[k] === 'function' })), period: a.period, confirmations: a.confirmations })),
+      agents: AGENTS.map((a) => ({ id: a.id, sources: a.sources.map((k) => ({ key: k, available: k === 'nordla' ? true : typeof getters[k] === 'function', ...(k === 'nordla' ? { perPerson: true } : {}) })), period: a.period, confirmations: a.confirmations })),
     };
   }
 
-  async function run({ agentId, question = '', scope = 'anonymous', focus = null, goal = null }) { // focus: a priority the server has verified (A5), or null; goal: the weekly target or null
+  async function run({ agentId, question = '', scope = 'anonymous', focus = null, goal = null, nordla = null }) { // nordla: the Core's commercial context VERIFIED for the person (N1), or null // focus: a priority the server has verified (A5), or null; goal: the weekly target or null
     const agent = agentById(agentId);
     if (!agent) throw new AgentError('BAD_AGENT', 400);
     const q = validateQuestion(question);
@@ -84,7 +84,8 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
     const perSource = Math.floor(MAX_CONTEXT_CHARS / Math.max(1, agent.sources.length));
     for (const key of agent.sources) {
       let payload = null; let st = 'unavailable';
-      if (typeof getters[key] === 'function') { try { payload = await getters[key](); st = sourceStatusOf(payload); } catch { payload = null; st = 'unavailable'; } }
+      if (key === 'nordla') { try { payload = nordla ?? (typeof getters.nordla === 'function' ? await getters.nordla() : null); } catch { payload = null; } st = payload ? sourceStatusOf(payload) : 'not_connected'; } // relayed per person and verified by the server; absent = not connected, never invented
+      else if (typeof getters[key] === 'function') { try { payload = await getters[key](); st = sourceStatusOf(payload); } catch { payload = null; st = 'unavailable'; } }
       sources.push({ key, status: st });
       if (st !== 'available') { context[key] = { status: st }; continue; }
       payloads[key] = payload;

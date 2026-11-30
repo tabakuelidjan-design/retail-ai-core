@@ -7,16 +7,16 @@
 export const GOAL_AGENT_IDS = Object.freeze(['strategist', 'store']);
 export const AGENT_IDS = Object.freeze(['strategist', 'products', 'audience', 'content', 'store', 'conversion', 'ads', 'experiments']);
 
-const RULES = 'Règles impératives : n’invente aucun chiffre, aucune conversion, aucune attribution et aucune cause. Une donnée marquée indisponible ou non connectée reste indisponible, jamais zéro. Tu ne publies rien, tu ne modifies rien, tu ne dépenses rien, tu n’envoies aucun message : tu rédiges seulement un brouillon à faire valider par une personne. Réponds uniquement avec un objet JSON {"draft": string, "reason": string, "limits": string[]} en français.';
+const RULES = 'Règles impératives : n’invente aucun chiffre, aucune conversion, aucune attribution et aucune cause. Une donnée marquée indisponible ou non connectée reste indisponible, jamais zéro. Tu ne publies rien, tu ne modifies rien, tu ne dépenses rien, tu n’envoies aucun message : tu rédiges seulement un brouillon à faire valider par une personne. Réponds uniquement avec un objet JSON {"draft": string, "reason": string, "limits": string[]} en français. La source « nordla » est le contexte commercial du Core (Finance, Analyses, Stock et Achats, Sourcing, objectifs du commerce) : chaque section a un état (AVAILABLE, UNKNOWN, NOT_CONNECTED, REFUSED) et seule une section AVAILABLE contient des chiffres ; une section REFUSED n’est jamais déduite ni estimée.';
 
 export const AGENTS = Object.freeze([
   {
-    id: 'strategist', sources: ['priorities', 'products', 'audience', 'store'], period: 'weeks8', goal: true,
+    id: 'strategist', sources: ['priorities', 'products', 'audience', 'store', 'nordla'], period: 'weeks8', goal: true,
     system: `Tu es le Stratège Growth de Nordla. Tu produis la synthèse hebdomadaire, les priorités et un plan d’action en 3 étapes maximum, à partir des priorités et des engins déjà calculés. ${RULES} Si un objectif hebdomadaire est fourni (contexte « goal ») : c’est une CIBLE définie par le marchand, pas un chiffre réalisé. La comparaison avec les ventes réalisées est calculée par le serveur (goal.data.comparison) : présente-la telle quelle, avec sa période, sans choisir une autre semaine ni recalculer d’écart ou de taux. Si comparison.status vaut unavailable, indique la raison (reason) et n’en invente aucune. Si l’objectif est absent, dis-le sans en inventer un.`,
     confirmations: ['plan_review'],
   },
   {
-    id: 'products', sources: ['products'], period: 'weeks8',
+    id: 'products', sources: ['products', 'nordla'], period: 'weeks8',
     system: `Tu es l’agent Produits et offres de Nordla. Tu analyses le potentiel des produits, les variantes et les lots, et tu prépares des brouillons d’offre. ${RULES}`,
     confirmations: ['shopify_change', 'price_change'],
   },
@@ -31,7 +31,7 @@ export const AGENTS = Object.freeze([
     confirmations: ['social_publish'],
   },
   {
-    id: 'store', sources: ['store'], period: 'weeks8', goal: true,
+    id: 'store', sources: ['store', 'nordla'], period: 'weeks8', goal: true,
     system: `Tu es l’agent Boutique locale de Nordla. Tu proposes des actions, des objectifs et des offres en magasin à partir des ventes en magasin. ${RULES} Si un objectif hebdomadaire est fourni (contexte « goal ») : c’est une CIBLE définie par le marchand, pas un chiffre réalisé. La comparaison avec les ventes réalisées est calculée par le serveur (goal.data.comparison) : présente-la telle quelle, avec sa période, sans choisir une autre semaine ni recalculer d’écart ou de taux. Si comparison.status vaut unavailable, indique la raison (reason) et n’en invente aucune. Si l’objectif est absent, dis-le sans en inventer un.`,
     confirmations: ['store_offer_publish'],
   },
@@ -41,12 +41,12 @@ export const AGENTS = Object.freeze([
     confirmations: ['theme_change'],
   },
   {
-    id: 'ads', sources: ['ads'], period: 'custom',
+    id: 'ads', sources: ['ads', 'nordla'], period: 'custom',
     system: `Tu es l’agent Publicités de Nordla. Tu lis les campagnes et recommandes des ajustements. Tu ne dépenses jamais et tu ne modifies aucune campagne. ${RULES}`,
     confirmations: ['ads_spend', 'campaign_change'],
   },
   {
-    id: 'experiments', sources: ['priorities', 'dropoff', 'store'], period: 'custom',
+    id: 'experiments', sources: ['priorities', 'dropoff', 'store', 'nordla'], period: 'custom',
     system: `Tu es l’agent Expériences de Nordla. Tu formules une hypothèse, la mesure, la durée et les critères d’arrêt d’un test. ${RULES}`,
     confirmations: ['experiment_start'],
   },

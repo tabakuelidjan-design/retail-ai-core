@@ -149,10 +149,22 @@ var growthHosted = (() => {
   }
   async function logout() {
     try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch { /* the cookies are cleared server-side; the page goes to the sign-in anyway */ }
-    growthPersist.server = null; // the merchant's follow-up handle must not outlive the session (tenant isolation)
+    growthPersist.server = null; // the merchant's follow-up handle must not outlive the session (tenant isolation) ; if (contextTimer) { clearInterval(contextTimer); contextTimer = null; } // N1: no context relay after sign-out
     state.role = null; state.message = null; state.importable = []; state.done = null; showLogin();
   }
 
+  // N1: under the Nordla origin (/growth/), the Core's commercial context for THIS person is fetched with the Core session and relayed, signed, to the
+  // Growth server (which verifies it before its agents read it). Optional: a failure never blocks the screen, and nothing is shown or stored here.
+  let contextTimer = null;
+  async function relayContext() {
+    if (growthPrefix !== '/growth') return; // standalone Growth address: no Core on this origin
+    try {
+      const r = await fetch('/api/core/context/growth', { credentials: 'same-origin', headers: { accept: 'application/json' } });
+      if (!r.ok) return; const b = await r.json();
+      if (b?.status !== 'AVAILABLE' || typeof b.envelope !== 'string') return;
+      await api('/api/growth/nordla-context', { method: 'POST', body: JSON.stringify({ envelope: b.envelope }) });
+    } catch { /* optional link: Growth works without it (the agents then say the Nordla context is not connected) */ }
+  }
   /** Called by app.js instead of route(): sign in if needed, load the merchant's follow-up, then show the screen. */
   async function boot(route, prefetch) {
     state.route = route; applyServerText();
@@ -163,6 +175,7 @@ var growthHosted = (() => {
     state.role = s.role ?? null;
     // The page's own data is requested now, in parallel with the follow-up (it does not depend on it); the screen still opens only after the follow-up loads.
     if (typeof prefetch === 'function') prefetch();
+    relayContext(); if (!contextTimer && typeof setInterval === 'function') contextTimer = setInterval(relayContext, 240000); // the envelope lives 5 minutes
     // The Nordla home link and the follow-up load in parallel. A missing link never blocks the screen.
     const homeLink = (async () => { try { const hm = (await api('/api/growth/home')).body; return hm && typeof hm.url === 'string' && /^https:\/\//.test(hm.url) ? hm.url : null; } catch { return null; } })();
     const loaded = hydrate().then(() => null, (e) => e);

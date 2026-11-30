@@ -30,6 +30,7 @@ import { createSupabaseClient, loadSupabaseConfigFromEnv } from '../../supabase/
 import { providerFromEnv, agentConfigFromEnv } from '../agents/provider.js';
 import { goalFromRows } from './follow-up-store.js';
 import { errorLabel } from './safe-log.js';
+import { createNordlaContextStore } from './nordla-context.js';
 
 /** The hosted configuration of Growth: the Sourcing checks with Growth's names (the Sourcing merchant-profile requirement does not apply). */
 export function growthHostedConfig(env = process.env) {
@@ -70,8 +71,10 @@ export async function startGrowthHosted({ env = process.env, log = console.log, 
   const collect = sources.personalizerStore ? createPersonalizerCollector({ store: sources.personalizerStore, allowedOrigins: collectOrigins, channels: collectChannels(env) }) : null;
   const sso = buildGrowthSso(env, hosted, services);
   const ssoOnly = env.NORDLA_SSO_ONLY === '1';
+  // N1: the Core's signed commercial context, under the same shared secret as the hand-off (domain-separated key and audience). No secret: no context.
+  const nordlaContext = String(env.GROWTH_SSO_SECRET ?? '').length >= HANDOFF_MIN_SECRET_LENGTH ? createNordlaContextStore({ secret: String(env.GROWTH_SSO_SECRET), merchantId: hosted.merchantId }) : null;
   if (ssoOnly && !sso) throw new Error('SSO-only Growth requires a configured Nordla handoff');
-  const handler = createHostedGrowth({ gate, merchantId: hosted.merchantId, historyScope, app, store, collect, sso, ssoOnly, homeUrl: (() => { try { const u = new URL(String(env.NORDLA_HOME_URL ?? '').trim()); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null; } catch { return null; } })() });
+  const handler = createHostedGrowth({ gate, merchantId: hosted.merchantId, historyScope, app, store, collect, sso, ssoOnly, nordlaContext, homeUrl: (() => { try { const u = new URL(String(env.NORDLA_HOME_URL ?? '').trim()); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null; } catch { return null; } })() });
   // Behind the Core gateway only: with GROWTH_PROXY_SECRET set, a request without the Core secret is refused (direct calls to the module address fail).
   const server = http.createServer(proxySecretGuard(handler, env.GROWTH_PROXY_SECRET));
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, hosted.host, resolve); });
