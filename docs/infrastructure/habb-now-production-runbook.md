@@ -1,102 +1,93 @@
-# NORDLA NOW — HABB production runbook (prepared 2026-11-30, nothing executed)
+# NORDLA NOW — HABB production runbook (final, prepared 2026-11-30, nothing remote executed)
 
-Branch `prep/habb-production` (from `integration/nordla-now-n0` @ `a3cd8b50`, which contains the reference `88dc9482`).
-Every step marked **GO** waits for the owner's explicit go for *that* step. Nothing here has been run against any remote system.
-Owner report: `website habb/NORDLA-NOW-PLAN-PRODUCTION-HABB-2026-11-30.md`.
+Release branch `release/habb-production-now` = `integration/nordla-now-n0` @ `aacbd323` (contains `88dc9482`) + merge of `prep/habb-production` @ `cbec9527`.
+The deployable commit is the tip of `release/habb-production-now` (the owner report names its SHA). Every remote step below waits for the owner's
+GO on the exact list (owner report `website habb/NORDLA-NOW-EXECUTION-PRODUCTION-HABB-2026-11-30.md`).
 
-## 1. Fixed facts (read-only checks of 2026-11-30)
+## 0. Facts
 
 | Item | Value |
 |---|---|
-| Production database | Supabase `xbtzjabbseclmqfozjeo` (named "retail-ai-core-dev"), eu-west-1, Postgres 17.6, org on **Pro** plan (daily backups kept 7 days, no auto-pause) |
-| HABB merchant | `36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5`, shop `gid://shopify/Shop/98815246684` / `zmb5jr-wf.myshopify.com`, connector `9005c3a7` CONFIGURED (global client-credentials app, no `provisioned_via: oauth`) |
-| Data to preserve | 138 orders (123 POS, 15 web), 175 products, 340 variants, 1 location, 1,300 product costs, 6,284 successful syncs, 1 supplier invoice (TO_REVIEW), 4 fin_events, 5 storage objects |
-| Identity in production | 0 auth users, 0 members, 0 entitlements, 0 sessions |
-| Staging | Supabase `fvhiammdskpcnfodsnrc`; HABB **test** merchant `67646dbb` stays a test account |
-| Railway production | Core (7fb9079 archive, 2026-09-29), Finance (21dc9241, dashboard start `node src/finance/server/index.js`), Analytics (e5934755), `nordla` (sleeping "Hello world" Bun function) |
+| Production database (P14, validated 2026-11-30) | Supabase `xbtzjabbseclmqfozjeo`, Pro plan, eu-west-1, Postgres 17.6 |
+| Staging / dev / tests | Supabase `fvhiammdskpcnfodsnrc` only |
+| HABB merchant | `36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5`, shop `gid://shopify/Shop/98815246684` (`zmb5jr-wf.myshopify.com`), connector `9005c3a7` (global client credentials) |
+| Railway production before | Core deploy `f191ceb0` (7fb9079 archive), Finance `2e59beef` (21dc9241, start `node src/finance/server/index.js`), Analytics `6c08f418` (e5934755), `nordla` Bun "Hello world" `10ce0b0d` |
+| Backups 2026-11-30 | `C:\Users\etaba\nordla-private\backups\2026-11-30-pre-production\` (DB 40 tables + 5 storage files, migration history, Railway config, variable fingerprints, Stock/Achats archive) — restore proven, see §1 |
 
-## 2. Migrations
+## 1. Backups and restore proof (done 2026-11-30, local)
 
-Content check (2026-11-30): for each of the 39 production migrations, `sha256(statements)` was compared with the repository file
-(comments and whitespace ignored). Result: 35 identical; 4 September files differ by documentation only
-(`catalog_demand_dimensions`, `order_attribution`: the repository adds `comment on` statements; `merchant_id_gap_tables`: comment wording;
-`order_shipping_and_reference`: production has `add column if not exists`). The 3 production-only files are now in
-`supabase/migrations/`, byte-identical to production (raw sha256 `c45b4520…`, `beb7cee7…`, `999e03e4…`).
+- Production DB: all 40 public tables exported through the service API (138 orders, 175 products, 340 variants, 23,796 stock snapshots, 6,294 syncs, ...)
+  and the 5 `finance-inbox` files. **Restore drill**: production schema rebuilt from the 39 migrations in an isolated PGlite database, backup loaded,
+  per-table `count` + `md5(string_agg(row::text order by pk))` = live production on all 18 non-empty tables (cutoff 2026-11-30T10:56:58Z).
+- Stock et Achats (staging service data, no production copy exists yet): newest off-server archive `sourcing-20261130T005601Z.nsb` downloaded,
+  decrypted and restored into an empty folder with `tools/sourcing-backup.mjs drill` → 77 files, SHA-256 verified, Core journal OK, `procurement.json` present.
+- Migration history: 39 rows with raw and normalised SHA-256 (`migrations-history.json`).
+- Railway: service settings (start commands, sources, regions, volumes, deployment ids) and variable names with value fingerprints only (no value stored).
+- **Not done**: production Finance volume (`finance-volume`, 83 MB, `/app/data`). `railway ssh` needs an SSH key registered on the Railway account
+  (owner decision) — or the owner creates a Railway volume backup in the dashboard (Volume → Backups). Required before step 7 (Finance switch).
 
-Offline replay (PGlite 0.5.8, in memory, Supabase stubs): production order 39/39 = live production (40 tables, 55 public functions,
-80 policies, 17 triggers, same `merchant_members` triggers, same module CHECK).
+## 2. Migrations — exactly 15, in this order, one at a time, `get_advisors` after each
 
-### Order to apply in production — one file at a time, `get_advisors` after each
-
-| Lot | # | File | Why NOW | Rollback |
-|---|---|---|---|---|
-| 0 | — | Manual backup check: Dashboard → Database → Backups shows today's daily backup; plus `supabase db dump` (schema + data) kept off Railway | safety | restore |
-| 1 | 1 | `20261130100000_identity_module_codes_reconcile.sql` | production refuses `sourcing` (`MODULE_UNKNOWN`), and the Core sign-in runs inside the sourcing service | `supabase/rollback/20261130100000_…_down.sql` (re-run `20261127160000`) |
-| 1 | 2 | `20261117150000_settings_general.sql` | Général (objectives read by the N1 Core context) | `drop table` of the 2 new tables (empty) |
-| 1 | 3 | `20261117180000_settings_general_objectives.sql` | 7th Général rubric | restore the 4-value CHECK |
-| 1 | 4 | `20261116100000_growth_follow_up.sql` | Croissance follow-ups and missions (server store) | `drop table growth_follow_up` (empty) |
-| 2 | 5 | `20261003090000_finance_integrity_p0.sql` | required by the N0 Finance code (payment registry/allocations) | see file header |
-| 2 | 6 | `20261004090000_finance_essential_payments.sql` | idem | see file header |
-| 2 | 7 | `20261005090000_finance_essential_bank.sql` | idem (treasury) | see file header |
-| 2 | 8 | `20261006090000_finance_belgium_peppol.sql` | idem (artifacts, seller profile) | header: drops the 3 NEW tables only |
-| 2 | 9 | `20261119100000_finance_bank_twin_guard.sql` | idem | see file |
-| 2 | 10 | `20261120083356_fin_function_search_path.sql` | security hardening (search_path) | see file |
-| 2 | 11 | `20261120085527_fin_function_execute_scope.sql` | security hardening (EXECUTE) | see file |
-| 3 | 12 | `20261130110000_security_client_tenant_guards_refresh.sql` | extends the tenant guards to the 10 new tables (80 → 100 policies) | drop the added restrictive policies |
-
-Lot 1 is enough for sign-in + Croissance; Lot 2 is needed only before the Finance service switches to the N0 code.
-Offline proof: production state + lots 1–3 = 51/51, 0 failure; `sourcing` and `connections` accepted; 50 tables, 84 functions, 100 policies.
-Finance P0 preflight on production data: 0 payments, 0 documents, the only supplier invoice is TO_REVIEW, so no existing row can trip a new guard.
-
-### Deferred (not needed for NOW; files kept where they are, per D33)
-
-| Files | Reason |
-|---|---|
-| `20261118140500_member_suspension_revokes_sessions`, `20261118220000_member_removal_revokes_sessions`, `20261119000000_member_suspension_revokes_sessions` | staging design of session revocation; **incompatible** with the production design `20261127170000` (which refuses if `merchant_members_revoke_sessions_trg` exists). A fresh replay of the folder fails on them (2 failures). One design must be chosen: owner decision, separate security task |
-| `20261120110000_fin_issuer_narrow_role`, `…120000_fin_reader_narrow_role`, `…130000_fin_pilot_audit_hardening`, `…140000_fin_archive_narrow_role` | Finance least-privilege PILOT; only used with `FINANCE_PILOT_DATABASE_URL` / `FINANCE_RUNTIME_DB` |
-| `20261102120000_creative_media_policy_spend_ledger`, `20261103100000_creator_credits` | Creator paused |
-| `20261118151000_growth_funnel_snapshot`, `…200000_growth_personalizer_events`, `…210000_growth_personalizer_provenance` | "Où les visiteurs abandonnent" needs the storefront events patch (not applied) |
-| `20261118140000_member_preferences`, `20261118150000_notifications` | only with `NORDLA_PREFERENCES_MODULE` / `NORDLA_NOTIFICATIONS_MODULE`; keep the flags off at first |
-| `20261015093000_identity_module_sourcing` | superseded by `20261130100000` (do **not** apply it in production: it would drop `connections`) |
-
-## 3. Owner account (no copy between databases)
-
-1. **GO** Supabase production → Authentication: public sign-ups **off**; the owner creates his own user (Add user, his password, never in a chat).
-2. **GO** Run `supabase/provisioning/habb-production-now.sql` with that user id (after Lot 1). Expected: `BOOTSTRAPPED`, then `MODULE_ENABLED` ×4.
-   Offline proof: second bootstrap → `ALREADY_INITIALIZED` (no duplicate possible), sessions open for sourcing/growth/finance/analytics,
-   outsider → `NOT_MEMBER`, 1 merchant only, merchant_profile Europe/Brussels / EUR / BE.
-3. MFA: enrol TOTP in Paramètres → Sécurité once signed in (the "require MFA" rule stays off until enrolled).
-
-## 4. Railway production — services and variables (names only; secrets entered by the owner, never in a chat)
-
-Start command: set **explicitly in each service's settings** (`node src/service-start.js`). Reason: N0 has no `railway.json`;
-Railway docs say config-as-code files stop being read on **2027-01-01**, while Railway CLI 5.62.1 on this PC warns **2026-12-01**.
-The `railpack.json` deploy.startCommand is not confirmed to be honoured by Railway; a dashboard start command is.
-The Finance dashboard start command `node src/finance/server/index.js` must be **replaced** (N0 refuses to start without `NORDLA_SERVICE`).
-
-| Service | Exists? | Add / change |
+| # | File | Why |
 |---|---|---|
-| Core (sync) | yes | **add** `SHOPIFY_LEGACY_MERCHANT_ID=36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5` (without it N0 skips every sync: `SHOPIFY_NOT_CONNECTED`). Keep `SHOPIFY_*`, `NORDLA_SERVICE=core`, `NORDLA_MERCHANT_ID`, `MERCHANT_TIMEZONE`, `CUSTOMER_HASH_KEY`, `SYNC_*`. Disconnect the GitHub source or point it at the release branch (risk noted 2026-09-29: a push to its tracked branch redeploys old code) |
-| nordla-app (Core sign-in + shell) | **no** — new service `nordla-app` (the existing `nordla` name is the sleeping Bun function) with `NORDLA_SERVICE=sourcing`, Dockerfile `deploy/sourcing/Dockerfile`, Node 24, 1 GB volume `/app/data` | same names as staging `sourcing-staging`: `SUPABASE_URL/SERVICE_ROLE_KEY/ANON_KEY` (production), `NORDLA_SUPABASE_PROJECT_REF=xbtzjabbseclmqfozjeo`, `NORDLA_MERCHANT_ID=36b1a1a7-…`, `SOURCING_MERCHANT_ID`, `SOURCING_HOSTED=1`, `SOURCING_PUBLIC_ORIGIN`, `NORDLA_PUBLIC_ORIGIN`, `SOURCING_DATA_DIR`, `SOURCING_BACKUP_DIR/BUCKET/KEEP/PASSPHRASE`, `NORDLA_CSRF_KEY`, `NORDLA_IDENTITY_RATE_LIMIT_KEY`, `MERCHANT_TIMEZONE`, `FINANCE_UPSTREAM_URL/PUBLIC_URL/PROXY_SECRET/SSO_SECRET`, `ANALYTICS_UPSTREAM_URL/PUBLIC_URL/PROXY_SECRET/SSO_SECRET`, `GROWTH_UPSTREAM_URL/PUBLIC_URL/PROXY_SECRET/SSO_SECRET`, `NORDLA_GROWTH_PUBLIC_URL`, `NORDLA_GENERAL_MODULE=1`, `NORDLA_TEAM_MODULE=1`, `NORDLA_SECURITY_MODULE=1`, `NORDLA_MFA_MODULE=1`. Leave off at first: Creator, GBP drafts, Video, Connections, Notifications, Preferences, Recovery |
-| Finance | yes | `NORDLA_SERVICE=finance`, `NORDLA_MERCHANT_ID`, `FINANCE_PROXY_SECRET` (= nordla-app's), `FINANCE_SSO_ENABLED=1`, `FINANCE_SSO_KEY` (= nordla-app's `FINANCE_SSO_SECRET`), `NORDLA_SSO_ONLY=1`, `NORDLA_HOME_URL`; keep `FINANCE_ALLOWED_HOSTS`, `FINANCE_DASHBOARD_TOKEN`, Supabase |
-| Analytics | yes | `NORDLA_SERVICE=analytics`, `NORDLA_MERCHANT_ID`, `NORDLA_PROXY_SECRET` (= nordla-app's `ANALYTICS_PROXY_SECRET`), `ANALYTICS_SSO_KEY` (= nordla-app's `ANALYTICS_SSO_SECRET`), `NORDLA_SSO_ONLY=1`, `NORDLA_MODULE_BASE` |
-| Croissance (growth) | **no** — new service, 1 GB volume for `GROWTH_AI_BUDGET_FILE` | `NORDLA_SERVICE=growth`, `GROWTH_HOSTED=1`, `NORDLA_MERCHANT_ID`, Supabase (prod), `NORDLA_SUPABASE_PROJECT_REF`, `GROWTH_PUBLIC_ORIGIN`, `GROWTH_PROXY_SECRET`, `GROWTH_SSO_SECRET` (both = nordla-app's; also signs the N1 Core context), `NORDLA_CSRF_KEY`, `NORDLA_IDENTITY_RATE_LIMIT_KEY`, `NORDLA_HOME_URL`, `NORDLA_MODULE_BASE`, `NORDLA_SSO_ONLY=1`, `MERCHANT_TIMEZONE`, `GROWTH_AI_BUDGET_FILE=/app/data/growth/agent-budget.json`. Agents stay OFF (no `GROWTH_AI_*` provider/key) until the separate GO (Q21/P13) |
+| 1 | `20261130100000_identity_module_codes_reconcile.sql` | production refuses `sourcing` (Core sign-in); keeps `connections` |
+| 2 | `20261117150000_settings_general.sql` | Paramètres → Général (objectives read by the Core context) |
+| 3 | `20261117180000_settings_general_objectives.sql` | Général 7th rubric |
+| 4 | `20261116100000_growth_follow_up.sql` | Croissance follow-ups / missions store |
+| 5 | `20261118140000_member_preferences.sql` | Paramètres → Préférences |
+| 6 | `20261118150000_notifications.sql` | Paramètres → Notifications |
+| 7 | `20261003090000_finance_integrity_p0.sql` | required by the Finance code of this release |
+| 8 | `20261004090000_finance_essential_payments.sql` | idem |
+| 9 | `20261005090000_finance_essential_bank.sql` | idem |
+| 10 | `20261006090000_finance_belgium_peppol.sql` | idem |
+| 11 | `20261119100000_finance_bank_twin_guard.sql` | idem |
+| 12 | `20261120083356_fin_function_search_path.sql` | security hardening |
+| 13 | `20261120085527_fin_function_execute_scope.sql` | security hardening |
+| 14 | `20261130120000_member_session_revocation_unified.sql` | one revocation mechanism (suspension + removal, journalled) |
+| 15 | `20261130110000_security_client_tenant_guards_refresh.sql` | tenant guards on the new tables — LAST |
 
-Every pair of shared secrets is set with Railway **references** (`${{service.VAR}}`), never by retyping a value.
+Offline proof (PGlite 0.5.8): production state + 15 = 54/54, 0 failure; 54 tables, 108 policies; provisioning BOOTSTRAPPED + 4 × MODULE_ENABLED,
+second bootstrap ALREADY_INITIALIZED, outsider NOT_MEMBER, 1 merchant; suspension closes the sessions, reactivation keeps them closed, removal
+closes the new one, owner untouched, journal causes exact. Finance preflight on production data: 0 payments, 0 documents, 1 invoice TO_REVIEW.
 
-## 5. Order and checks
+Not applied in production (and why): Finance least-privilege pilot ×4 (only with `FINANCE_PILOT_DATABASE_URL`); Creator ×2 (paused); funnel /
+personalizer ×3 (storefront patch not applied); `identity_module_sourcing` (superseded by #1, would drop `connections`); the staging revocation files
+(moved to `supabase/migrations-staging-only/`, superseded by #14). Fresh replay of the whole folder: 60 applied; only the 4 pilot files fail, in the
+PGlite stub only (they need real Supabase extension rights; they were applied on staging).
 
-1. Lot 0 backup → Lot 1 (+ advisors) → provisioning (§3) → Lot 3 guard refresh.
-2. Core: add `SHOPIFY_LEGACY_MERCHANT_ID`, deploy N0 Core, watch **two** 15-minute cycles: `sync_runs` SUCCESS, counts unchanged or growing (orders ≥ 138, products 175).
-3. Create `nordla-app` (sign-in) and `growth` services; sign in as owner; Croissance via SSO; Core context to Croissance (`/api/core/context/growth`).
-4. Lot 2, then switch Finance (start command + variables) and Analytics (variables), each checked through the Nordla SSO.
-5. Desktop and 375 px checks of sign-in, home, Croissance, Finance, Analyses; console errors; another-merchant refusal.
+## 3. Owner account
 
-Rollback per service: redeploy the previous deployment in Railway (Core f191ceb0, Finance 21dc9241, Analytics e5934755) and remove the added
-variables; the database keeps additive objects only (each lot has its own rollback).
+1. Supabase production → Authentication: sign-ups OFF; URL configuration: site URL `https://app.nordla.app`, redirect allow-list `https://app.nordla.app/**`;
+   the OWNER creates his own user (Add user, his password, never written anywhere).
+2. After migration #1: `supabase/provisioning/habb-production-now.sql` with that user id → BOOTSTRAPPED + MODULE_ENABLED ×4 (sourcing, growth, finance, analytics).
+3. First sign-in: Paramètres → Sécurité → enrol TOTP; Paramètres → Général → Établissements: HABB, Namur, Belgique.
 
-## 6. Per-merchant Shopify OAuth (separate, not blocking)
+## 4. Railway production — services, variables, start commands
 
-Already in production schema (`shopify_per_merchant_oauth`, `connector_credentials_shopify_provider`, `connections` code). Needs later:
-`NORDLA_CONNECTIONS_MODULE=1`, `SHOPIFY_APP_CLIENT_ID/SECRET`, `SHOPIFY_REDIRECT_URI`, the `connections` entitlement, and an owner consent.
-Until then the current client-credentials connection keeps running unchanged.
+Start command set **in each service's settings** (Railway CLI 5.62.1 says config files stop being read 2026-12-01; docs say 2027-01-01).
+Secrets: generated by Railway (`${{ secret(48) }}`) or shared by reference (`${{service.VAR}}`), never typed.
+
+| Service | Action | Start command | Variables (add/change) |
+|---|---|---|---|
+| Core (`2b7a576a`) | redeploy release | `node src/service-start.js` | add `SHOPIFY_LEGACY_MERCHANT_ID=36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5`; set `SHOPIFY_API_VERSION=2026-10`; keep the rest |
+| nordla-app (new, Core sign-in + shell + Stock/Achats + Sourcing + Parle à Nordla + Paramètres) | create, Dockerfile `deploy/sourcing/Dockerfile`, volume 1 GB `/app/data`, domain `app.nordla.app` | `/app/docker-entrypoint.sh node src/service-start.js` | `NORDLA_SERVICE=sourcing`, `NODE_ENV=production`, `PORT=8787`, `SOURCING_PORT=8787`, `SOURCING_HOST=0.0.0.0`, `SOURCING_HOSTED=1`, `SOURCING_MERCHANT_ID=habb`, `NORDLA_MERCHANT_ID=36b1a1a7-…`, `SUPABASE_URL`/`SERVICE_ROLE_KEY`/`ANON_KEY` (production, by reference), `NORDLA_SUPABASE_PROJECT_REF=xbtzjabbseclmqfozjeo`, `NORDLA_PUBLIC_ORIGIN`=`SOURCING_PUBLIC_ORIGIN`=`https://app.nordla.app`, `SOURCING_DATA_DIR=/app/data/sourcing`, `SOURCING_BACKUP_DIR=/app/data/sourcing-backups`, `SOURCING_BACKUP_KEEP=3`, `SOURCING_BACKUP_BUCKET=nordla-backups` (bucket to create, private, production), `SOURCING_BACKUP_PASSPHRASE` (owner, also in his password manager), `NORDLA_CSRF_KEY`, `NORDLA_IDENTITY_RATE_LIMIT_KEY` (two different secrets), `MERCHANT_TIMEZONE=Europe/Brussels`, `FINANCE_UPSTREAM_URL` (Finance private/public URL), `FINANCE_PUBLIC_URL=https://app.nordla.app`, `FINANCE_PROXY_SECRET`, `FINANCE_SSO_SECRET`, `ANALYTICS_UPSTREAM_URL`, `ANALYTICS_PUBLIC_URL=https://app.nordla.app/analyses`, `ANALYTICS_PROXY_SECRET`, `ANALYTICS_SSO_SECRET`, `ANALYTICS_ACCESS_TOKEN` (ref Analytics), `GROWTH_UPSTREAM_URL`, `GROWTH_PUBLIC_URL=https://app.nordla.app/growth`, `NORDLA_GROWTH_PUBLIC_URL`, `GROWTH_PROXY_SECRET`, `GROWTH_SSO_SECRET`, switches `NORDLA_GENERAL_MODULE`, `NORDLA_TEAM_MODULE`, `NORDLA_SECURITY_MODULE`, `NORDLA_MFA_MODULE`, `NORDLA_NOTIFICATIONS_MODULE`, `NORDLA_PREFERENCES_MODULE`, `NORDLA_CONNECTIONS_MODULE` = `1`; `NORDLA_RECOVERY_MODULE=1` after the redirect allow-list (§3.1). Creator / Video / GBP switches left off |
+| Finance (`898ee3b6`) | redeploy release | replace `node src/finance/server/index.js` by `node src/service-start.js` | `NORDLA_SERVICE=finance`, `NORDLA_MERCHANT_ID`, `FINANCE_PROXY_SECRET` (= nordla-app's), `FINANCE_SSO_ENABLED=1`, `FINANCE_SSO_KEY` (= nordla-app `FINANCE_SSO_SECRET`), `NORDLA_SSO_ONLY=1`, `NORDLA_HOME_URL=https://app.nordla.app`, `SHOPIFY_API_VERSION=2026-10`, `SHOPIFY_LEGACY_MERCHANT_ID` |
+| Analytics (`b1f20892`) | redeploy release | `node src/service-start.js` | `NORDLA_SERVICE=analytics`, `NORDLA_MERCHANT_ID`, `NORDLA_PROXY_SECRET` (= nordla-app `ANALYTICS_PROXY_SECRET`), `ANALYTICS_SSO_KEY` (= nordla-app `ANALYTICS_SSO_SECRET`), `NORDLA_SSO_ONLY=1`, `NORDLA_MODULE_BASE=/analyses/`, `SHOPIFY_API_VERSION=2026-10`, `SHOPIFY_LEGACY_MERCHANT_ID` |
+| growth (new, Croissance) | create, volume 1 GB `/app/data` | `node src/service-start.js` | `NORDLA_SERVICE=growth`, `GROWTH_HOSTED=1`, `NORDLA_MERCHANT_ID`, Supabase production (ref), `NORDLA_SUPABASE_PROJECT_REF`, `GROWTH_PUBLIC_ORIGIN=https://app.nordla.app`, `NORDLA_HOME_URL=https://app.nordla.app`, `NORDLA_MODULE_BASE=/growth/`, `GROWTH_PROXY_SECRET`, `GROWTH_SSO_SECRET` (both = nordla-app's; also sign the Core context), `NORDLA_CSRF_KEY`, `NORDLA_IDENTITY_RATE_LIMIT_KEY` (= nordla-app's), `NORDLA_SSO_ONLY=1`, `MERCHANT_TIMEZONE`, `GROWTH_AI_BUDGET_FILE=/app/data/growth/agent-budget.json`; agents OFF (no `GROWTH_AI_*` provider/key) until their own GO |
+| nordla (Bun "Hello world") | `railway down` (reversible: redeploy), deletion later | — | none |
+
+Disconnect the GitHub source of Core, Finance and Analytics (or point them at `release/habb-production-now`) before deploying: today a push to their
+tracked branches would redeploy old code. Deploy with `railway up` from an exact `git archive` of the release commit (reproducible), as in September.
+
+## 5. Order, checks, interruptions
+
+1. Backups re-run just before (DB export + Finance volume backup) — §1.
+2. Migrations 1–6, provisioning, owner sign-up — no service interruption (additive).
+3. Core: variables + redeploy; watch two 15-min cycles: `sync_runs` SUCCESS, orders ≥ 138, products 175, no duplicate (`select source_id, count(*) from orders group by 1 having count(*)>1` = 0; same for products/variants). Interruption: ≤ 1 cycle.
+4. nordla-app + growth: create, deploy, `/healthz`, sign-in, Croissance SSO, Core context, Parle à Nordla.
+5. Migrations 7–14, then Finance and Analytics switch; then migration 15. Interruption: Finance and Analytics ~1–2 min each (internal tools; habb.be not affected).
+6. DNS `app.nordla.app` → Railway target of nordla-app (Porkbun, owner). Checks desktop + 375 px, console, another-merchant refusal.
+
+Rollback: Railway → service → Deployments → redeploy `f191ceb0` (Core), `2e59beef` (Finance, with its old start command), `6c08f418` (Analytics);
+remove added variables; database: each migration has `supabase/rollback/…_down.sql` (additive objects only); restore from the 2026-11-30 backup only
+for a data loss (never needed by these migrations).
