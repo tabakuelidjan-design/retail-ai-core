@@ -11,7 +11,7 @@ import { followUpKeyOk, followUpValueError, agentDraftKey, draftId, isDraftId, n
 import { COLLECT_PATH } from './collect-personalizer.js';
 import { VERSION_RE, effectiveDraft, refusalOf, reviewDraft, revokeDraft, sanitizeAgentDrafts, versionOrNull } from './draft-review.js';
 import { ProposalError } from '../../shared/proposals.js';
-import { handleNordlaContext } from './nordla-context.js';
+import { handleNordlaContext, contextForSharedUse } from './nordla-context.js';
 import { handleMissions } from './missions-routes.js';
 import { createMissionService } from '../missions/service.js';
 
@@ -146,12 +146,12 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       if (pathname === '/api/growth/home') return json(res, 200, { url: homeUrl }); // the Nordla home address (https only, or null): the "Accueil Nordla" link of the session bar
       if (pathname === '/api/growth/follow-up') return await followUp(req, res, access);
       if (pathname === '/api/growth/nordla-context') return await handleNordlaContext(req, res, { access, store: nordlaContext, json });
-      if (pathname === '/api/growth/missions' || pathname.startsWith('/api/growth/missions/')) return await handleMissions(req, res, { pathname, access, service: missions, writers: GROWTH_WRITERS, json, context: nordlaContext ? nordlaContext.contextOf(access.userId) : null }); // N3 // N1: the Core's signed commercial context, verified for THIS person
+      if (pathname === '/api/growth/missions' || pathname.startsWith('/api/growth/missions/')) return await handleMissions(req, res, { pathname, access, service: missions, writers: GROWTH_WRITERS, json, context: nordlaContext ? contextForSharedUse(nordlaContext.contextOf(access.userId)) : null }); // N3 // N1: the Core's signed commercial context, verified for THIS person
       if (pathname === '/api/growth/agents/review') return await reviewAgentDraft(req, res, access);
       if (pathname === '/api/growth/agents/revoke') return await revokeAgentDraft(req, res, access);
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
       if (pathname === '/api/growth/agents/run' && req.method === 'POST' && !GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
-      req.nordlaContext = nordlaContext ? nordlaContext.contextOf(access.userId) : null; // N1: the verified context of this person only (or null)
+      req.nordlaContext = nordlaContext ? contextForSharedUse(nordlaContext.contextOf(access.userId)) : null; // N1: the verified context of this person only (or null)
       return app(req, res); // the Growth app's read-only data routes (it refuses any other method itself)
     } catch {
       if (!res.headersSent) json(res, 500, { error: { code: 'INTERNAL' } }); // no stack, no detail
