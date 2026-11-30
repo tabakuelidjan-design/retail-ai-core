@@ -1,9 +1,9 @@
-// Migration 20261119000000 (branch fix/team-removal-revokes-sessions): static contract. The behaviour itself was proven on the staging database in a ROLLED-BACK transaction with the
+// Migration 20261119000000 (staging only since 2026-11-30, superseded by 20261130120000) (branch fix/team-removal-revokes-sessions): static contract. The behaviour itself was proven on the staging database in a ROLLED-BACK transaction with the
 // fictional test accounts (removal closes every open session of that member in that merchant; a later re-invitation does not revive them; another member and a role change are untouched).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const up = readFileSync(new URL('../supabase/migrations/20261119000000_member_suspension_revokes_sessions.sql', import.meta.url), 'utf8');
+const up = readFileSync(new URL('../supabase/migrations-staging-only/20261119000000_member_suspension_revokes_sessions.sql', import.meta.url), 'utf8');
 const down = readFileSync(new URL('../supabase/rollback/20261119000000_member_suspension_revokes_sessions_down.sql', import.meta.url), 'utf8');
 test('the trigger fires only when a membership BECOMES suspended, revokes only that member in that merchant, and is reversible', () => {
   assert.match(up, /after update of status on merchant_members/);
