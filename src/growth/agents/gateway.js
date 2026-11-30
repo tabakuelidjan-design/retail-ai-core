@@ -87,6 +87,8 @@ export const DRAFT_SCHEMA = Object.freeze({
   properties: { draft: { type: 'string' }, reason: { type: 'string' }, limits: { type: 'array', items: { type: 'string' } } },
 });
 
+const SCHEMA_BYTES = Buffer.byteLength(JSON.stringify(DRAFT_SCHEMA), 'utf8'); // the schema is sent with the request: part of the input bound
+
 // budget (N2, agents/budget.js): null = the daily call quota only (local tests); otherwise every call reserves its worst-case cost first and is
 // refused when the merchant's monthly ceiling would be crossed, or when no ceiling / price is declared (fail closed).
 export function createAgentGateway({ provider = null, getters = {}, timeoutMs = DEFAULT_TIMEOUT_MS, dailyLimit = DEFAULT_DAILY_LIMIT, budget = null, now = () => new Date(), log = () => {} } = {}) {
@@ -167,9 +169,10 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
 
     const ac = new AbortController();
     let timer; let ticket = null;
-    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new AgentError('AI_TIMEOUT', 504)); }, timeoutMs); });
+    // the timeout settles the race BEFORE the abort makes the request fail (Chantier 2: a timeout was reported as a provider error)
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { rej(new AgentError('AI_TIMEOUT', 504)); ac.abort(); }, timeoutMs); });
     try {
-      ticket = budget ? budget.reserve(scope, { inputChars: agent.system.length + user.length, maxOutputTokens: MAX_OUTPUT_TOKENS, model: choice.model }) : null; // refused here: nothing is sent
+      ticket = budget ? budget.reserve(scope, { inputBytes: Buffer.byteLength(agent.system, 'utf8') + Buffer.byteLength(user, 'utf8') + SCHEMA_BYTES, maxOutputTokens: MAX_OUTPUT_TOKENS, model: choice.model }) : null; // refused here: nothing is sent
       const answer = await Promise.race([provider.complete({ system: agent.system, user, maxTokens: MAX_OUTPUT_TOKENS, signal: ac.signal, model: choice.model, providerName: choice.provider, effort: choice.effort, schema: DRAFT_SCHEMA }), timeout]);
       const text = typeof answer === 'string' ? answer : String(answer?.text ?? '');
       const costEur = budget ? budget.settle(ticket, typeof answer === 'object' ? answer?.usage ?? null : null) : null; ticket = null;

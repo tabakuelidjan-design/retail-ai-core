@@ -1,11 +1,11 @@
 // Nordla Growth - model providers, chosen from the SERVER environment only. Nothing is returned to the browser.
-//   GROWTH_AI_PROVIDER   = "anthropic"            the default provider (the only adapter written today; any other value = no provider)
+//   GROWTH_AI_PROVIDER   = "anthropic" | "openai" the default provider (adapters written: Anthropic Messages, OpenAI Responses; any other value = no provider)
 //   GROWTH_AI_API_KEY    = the provider key       (secret, server only; never logged, never returned)
 //   GROWTH_AI_MODEL      = the default model      (required: nothing is guessed)
 // Optional, per tier and per agent (a value is "<model>" on the default provider, or "<provider>:<model>"):
 //   GROWTH_AI_MODEL_DEEP / GROWTH_AI_MODEL_STANDARD     the model of a tier (registry `tier`, or `deep` asked for a complex mission)
 //   GROWTH_AI_MODEL_<AGENT ID IN CAPITALS>              the model of one agent (e.g. GROWTH_AI_MODEL_STORE=claude-sonnet-5-5)
-//   GROWTH_AI_<PROVIDER>_API_KEY                        the key of another provider (e.g. GROWTH_AI_OPENAI_API_KEY), once its adapter exists
+//   GROWTH_AI_<PROVIDER>_API_KEY                        the key of another provider (e.g. GROWTH_AI_OPENAI_API_KEY for "openai:gpt-6.2-sol")
 // Order of choice for one run: agent > tier > default. A model naming a provider without an adapter or without a key makes THAT run
 // refuse (AI_NOT_CONFIGURED); nothing falls back silently to another provider. Without a complete default, provider is null.
 // Adding a provider = one adapter in ADAPTERS below with the same `complete()` shape; no other file changes.
@@ -56,7 +56,43 @@ function anthropicAdapter({ key, fetchImpl, sleep = defaultSleep }) {
     const u = j?.usage; return { text, usage: u && Number.isInteger(u.input_tokens) && Number.isInteger(u.output_tokens) ? { input_tokens: u.input_tokens, output_tokens: u.output_tokens } : null };
   };
 }
-const ADAPTERS = Object.freeze({ anthropic: anthropicAdapter });
+/**
+ * OpenAI Responses API (POST /v1/responses): structured output by strict JSON schema (text.format), explicit reasoning effort, and
+ * `store: false` (the answer is not kept by the provider for later retrieval). Same shape and same rules as the Anthropic adapter:
+ * a cut answer (incomplete: max_output_tokens) or a refusal is never used; an HTTP error is classified, retried once when transient,
+ * and marked not billed. Reasoning tokens are part of output_tokens, so max_output_tokens bounds the whole answer (and its cost).
+ */
+const OPENAI_URL = 'https://api.openai.com/v1/responses';
+function openaiAdapter({ key, fetchImpl, sleep = defaultSleep }) {
+  return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null }) {
+    const send = () => fetchImpl(OPENAI_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model, instructions: system, input: user, max_output_tokens: maxTokens, store: false,
+        ...(effort ? { reasoning: { effort } } : {}),
+        ...(schema ? { text: { format: { type: 'json_schema', name: 'nordla_draft', schema, strict: true } } } : {}),
+      }),
+      signal,
+    });
+    let r = await send();
+    if (!r.ok) {
+      const kind = providerErrorKind(r.status);
+      if ((kind === PROVIDER_ERROR_KIND.RATE_LIMITED || kind === PROVIDER_ERROR_KIND.UNAVAILABLE) && !signal?.aborted) {
+        await sleep(retryWaitMs(r.headers), signal);
+        if (!signal?.aborted) r = await send();
+      }
+    }
+    if (!r.ok) throw Object.assign(new Error('provider status'), { code: 'AI_PROVIDER_ERROR', status: r.status, kind: providerErrorKind(r.status), billed: false });
+    const j = await r.json();
+    const parts = (Array.isArray(j?.output) ? j.output : []).filter((o) => o?.type === 'message').flatMap((o) => (Array.isArray(o.content) ? o.content : []));
+    if (j?.status === 'incomplete') throw Object.assign(new Error('answer cut'), { code: j?.incomplete_details?.reason === 'max_output_tokens' ? 'AI_BAD_OUTPUT' : 'AI_PROVIDER_ERROR', status: 200 });
+    if (parts.some((p) => p?.type === 'refusal')) throw Object.assign(new Error('provider refusal'), { code: 'AI_PROVIDER_ERROR', status: 200 });
+    const text = parts.filter((p) => p?.type === 'output_text').map((p) => p.text).join('');
+    const u = j?.usage; return { text, usage: u && Number.isInteger(u.input_tokens) && Number.isInteger(u.output_tokens) ? { input_tokens: u.input_tokens, output_tokens: u.output_tokens } : null };
+  };
+}
+const ADAPTERS = Object.freeze({ anthropic: anthropicAdapter, openai: openaiAdapter });
 
 const keyFor = (env, provider, defaultProvider) => String((provider === defaultProvider ? env.GROWTH_AI_API_KEY : null) ?? env[`GROWTH_AI_${provider.toUpperCase()}_API_KEY`] ?? '').trim();
 /** "<model>" or "<provider>:<model>" -> { provider, model } (null for an empty value). */
