@@ -28,7 +28,8 @@ async function fixture() {
   const growth = await listen(proxySecretGuard((req, res) => {
     seen.push({ method: req.method, headers: { ...req.headers } });
     const h = req.headers['x-nordla-csrf'];
-    const ok = req.method === 'GET' || (h === GROWTH_TOKEN && cookieOf(req.headers.cookie, '__Host-nordla_growth_csrf') === GROWTH_TOKEN);
+    // and its Origin rule (exactly the Nordla origin, as src/security/request.js checkOrigin with allowedOrigins = [Nordla origin])
+    const ok = req.method === 'GET' || (req.headers.origin === 'https://nordla.test' && h === GROWTH_TOKEN && cookieOf(req.headers.cookie, '__Host-nordla_growth_csrf') === GROWTH_TOKEN);
     res.writeHead(ok ? 200 : 403, { 'content-type': 'application/json' }); res.end(JSON.stringify(ok ? { ok: true } : { error: { code: 'FORBIDDEN' } }));
   }, SECRET));
   // Core: its session + its own CSRF rule on a change (x-nordla-csrf = Core cookie = Core token), as gate.authorize does
@@ -51,6 +52,7 @@ test('GW-CSRF-1 the page sends both tokens: Core accepts its own, Growth receive
     assert.equal(f.seen.length, 1);
     assert.equal(f.seen[0].headers['x-nordla-csrf'], GROWTH_TOKEN, 'Growth checks its own token, not the Core one');
     assert.equal(f.seen[0].headers['x-growth-csrf'], undefined);
+    assert.equal(f.seen[0].headers.origin, 'https://nordla.test', 'Growth sees the Nordla origin again (the gateway had rewritten it to the module address)');
   } finally { await f.close(); }
 });
 
@@ -109,4 +111,16 @@ test('GW-CSRF-6 page: under /growth/ a change sends the Core token in x-nordla-c
   assert.equal(own.headers['x-nordla-csrf'], GROWTH_TOKEN); assert.equal(own.headers['x-growth-csrf'], undefined);
   const read = await pageHeaders('/growth/', 'GET');
   assert.equal(read.headers['x-nordla-csrf'], undefined); assert.equal(read.headers['x-growth-csrf'], undefined);
+});
+
+test('GW-CSRF-7 Origin: put back to the Nordla origin only after the secret and only when one was sent; a request without the secret never reaches Growth', () => {
+  let got = null;
+  const g = proxySecretGuard((req) => { got = { ...req.headers }; }, SECRET);
+  g({ headers: { 'x-nordla-proxy-secret': SECRET, 'x-nordla-public-host': 'staging.nordla.app', origin: 'https://growth-staging.up.railway.app' } }, {});
+  assert.equal(got.origin, 'https://staging.nordla.app');
+  got = null; g({ headers: { 'x-nordla-proxy-secret': SECRET, 'x-nordla-public-host': 'staging.nordla.app' } }, {});
+  assert.equal(got.origin, undefined, 'no Origin sent: none is invented (a change is then refused by Growth)');
+  got = null; const res = { writeHead() {}, end() {} };
+  g({ headers: { 'x-nordla-public-host': 'staging.nordla.app', origin: 'https://evil.example' } }, res);
+  assert.equal(got, null);
 });
