@@ -23,11 +23,11 @@ import { CATEGORY_IDS } from '../core/taxonomy.js';
  * Only the (already downscaled) image is sent: no supplier name, price, contact or case data. Needs an API key; never used unless configured AND the caller passed the owner's consent.
  * NOT exercised against the live API in this repository's tests (no key there): the tests use a mock fetch.
  */
-export function createVisionProvider({ apiKey, model = 'claude-haiku-4-5-20251001', fetchImpl = (...a) => fetch(...a), region = 'US', name = 'anthropic-vision' } = {}) {
+export function createVisionProvider({ apiKey, model = 'claude-haiku-4-5-20251001', fetchImpl = (...a) => fetch(...a), region = 'US', name = 'anthropic-vision', timeoutMs = 30_000 } = {}) { // timeoutMs (Chantier 2): a provider that does not answer never holds the request open
   if (!apiKey) throw new Error('an API key is required for the vision provider');
   const ask = async ({ imageBase64, imageMime }, prompt, maxTokens) => {
     const body = { model, max_tokens: maxTokens, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: imageMime || 'image/jpeg', data: imageBase64 } }, { type: 'text', text: prompt }] }] };
-    const r = await fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body) });
+    const r = await fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) throw new Error(`vision provider HTTP ${r.status}`);
     const j = await r.json(); return (j.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join(String.fromCharCode(10));
   };

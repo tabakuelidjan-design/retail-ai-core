@@ -13,17 +13,41 @@
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const EFFORT = Object.freeze({ deep: 'high', standard: 'medium' }); // the reasoning depth asked of the model for each tier
 
+// Chantier 2 - provider unavailability. A provider HTTP error is classified by its status (kinds only, never a body):
+//   RATE_LIMITED (429) and UNAVAILABLE (500, 502, 503, 504, 529) are retried ONCE, after the provider's retry-after (bounded) and only
+//   while the caller has not aborted; AUTH (401, 403) and REJECTED (other 4xx) are configuration problems, never retried.
+//   A non-2xx answer means the provider did not produce (nor bill) an answer: `billed: false` lets the budget release the reservation.
+//   A network failure or a timeout is NOT marked: it may have reached the provider, so its worst case stays counted.
+export const PROVIDER_ERROR_KIND = Object.freeze({ RATE_LIMITED: 'RATE_LIMITED', UNAVAILABLE: 'UNAVAILABLE', AUTH: 'AUTH', REJECTED: 'REJECTED' });
+export function providerErrorKind(status) {
+  if (status === 429) return PROVIDER_ERROR_KIND.RATE_LIMITED;
+  if ([500, 502, 503, 504, 529].includes(status)) return PROVIDER_ERROR_KIND.UNAVAILABLE;
+  if (status === 401 || status === 403) return PROVIDER_ERROR_KIND.AUTH;
+  return PROVIDER_ERROR_KIND.REJECTED;
+}
+export const MAX_RETRY_WAIT_MS = 2_000;
+const retryWaitMs = (headers) => { const s = Number(headers?.get?.('retry-after')); return Number.isFinite(s) && s >= 0 ? Math.min(s * 1000, MAX_RETRY_WAIT_MS) : 500; };
+const defaultSleep = (ms, signal) => new Promise((resolve) => { const t = setTimeout(resolve, ms); signal?.addEventListener?.('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
+
 /** Anthropic Messages API (anthropic-version 2026-10-21): structured output by JSON schema and an explicit effort (output_config). */
-function anthropicAdapter({ key, fetchImpl }) {
+function anthropicAdapter({ key, fetchImpl, sleep = defaultSleep }) {
   return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null }) {
     const output = { ...(effort ? { effort } : {}), ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
-    const r = await fetchImpl(ANTHROPIC_URL, {
+    const send = () => fetchImpl(ANTHROPIC_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21' },
       body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }], ...(Object.keys(output).length ? { output_config: output } : {}) }),
       signal,
     });
-    if (!r.ok) throw Object.assign(new Error('provider status'), { code: 'AI_PROVIDER_ERROR', status: r.status }); // no body, no key in the error
+    let r = await send();
+    if (!r.ok) {
+      const kind = providerErrorKind(r.status);
+      if ((kind === PROVIDER_ERROR_KIND.RATE_LIMITED || kind === PROVIDER_ERROR_KIND.UNAVAILABLE) && !signal?.aborted) {
+        await sleep(retryWaitMs(r.headers), signal);
+        if (!signal?.aborted) r = await send();
+      }
+    }
+    if (!r.ok) throw Object.assign(new Error('provider status'), { code: 'AI_PROVIDER_ERROR', status: r.status, kind: providerErrorKind(r.status), billed: false }); // no body, no key in the error
     const j = await r.json();
     if (j?.stop_reason === 'refusal') throw Object.assign(new Error('provider refusal'), { code: 'AI_PROVIDER_ERROR', status: 200 });
     if (j?.stop_reason === 'max_tokens') throw Object.assign(new Error('answer cut'), { code: 'AI_BAD_OUTPUT', status: 200 }); // a cut JSON is never used
@@ -53,7 +77,7 @@ export function providerConfigState(env = process.env) {
   return { provider: missing.length ? null : name, missing };
 }
 
-export function providerFromEnv(env = process.env, { fetchImpl = globalThis.fetch } = {}) {
+export function providerFromEnv(env = process.env, { fetchImpl = globalThis.fetch, sleep = defaultSleep } = {}) {
   const { provider: defaultProvider } = providerConfigState(env);
   if (!defaultProvider) return null;
   const fallback = parseModelSpec(env.GROWTH_AI_MODEL, defaultProvider);
@@ -61,7 +85,7 @@ export function providerFromEnv(env = process.env, { fetchImpl = globalThis.fetc
   const adapterFor = (p) => {
     if (adapters.has(p)) return adapters.get(p);
     const key = keyFor(env, p, defaultProvider);
-    const a = ADAPTERS[p] && key ? ADAPTERS[p]({ key, fetchImpl }) : null; adapters.set(p, a); return a;
+    const a = ADAPTERS[p] && key ? ADAPTERS[p]({ key, fetchImpl, sleep }) : null; adapters.set(p, a); return a;
   };
   /** The model of one run: agent > tier > default. */
   function modelFor(agentId, tier = 'standard') {

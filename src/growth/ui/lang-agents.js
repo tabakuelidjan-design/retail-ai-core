@@ -616,3 +616,29 @@ const GR_GOAL = {
   }
 };
 for (const lang of ['fr', 'nl', 'en']) Object.assign(window.NORDLA_DICTS[lang], GR_GOAL[lang]);
+
+// Chantier 2 - refusals that happen before any call (budget, no data of the agent's own, unknown mission): nothing was sent, nothing spent
+const GR_C2 = {
+  "fr": {
+    "gr.ag.err.AI_BUDGET_EXCEEDED": "Le plafond mensuel de dépenses IA est atteint. Aucun appel n’a été envoyé. Il se renouvelle le mois prochain ou peut être relevé par l’administrateur.",
+    "gr.ag.err.AI_BUDGET_NOT_CONFIGURED": "Aucun plafond de dépenses IA n’est déclaré : aucun appel n’est envoyé tant qu’il manque.",
+    "gr.ag.err.AI_BUDGET_PRICE_UNKNOWN": "Le prix du modèle choisi pour cet agent n’est pas déclaré : aucun appel n’a été envoyé.",
+    "gr.ag.err.AGENT_NO_DATA": "Cet agent n’a encore aucune donnée à analyser (source non connectée ou indisponible). Aucun appel n’a été envoyé, rien n’a été dépensé.",
+    "gr.ag.err.MISSION_NOT_FOUND": "Cette mission est introuvable. Rechargez la page."
+  },
+  "nl": {
+    "gr.ag.err.AI_BUDGET_EXCEEDED": "Het maandelijkse AI-uitgavenplafond is bereikt. Er is geen oproep verstuurd. Het wordt volgende maand vernieuwd of kan door de beheerder worden verhoogd.",
+    "gr.ag.err.AI_BUDGET_NOT_CONFIGURED": "Er is geen AI-uitgavenplafond ingesteld: zolang het ontbreekt, wordt er geen oproep verstuurd.",
+    "gr.ag.err.AI_BUDGET_PRICE_UNKNOWN": "De prijs van het model van deze agent is niet ingesteld: er is geen oproep verstuurd.",
+    "gr.ag.err.AGENT_NO_DATA": "Deze agent heeft nog geen gegevens om te analyseren (bron niet gekoppeld of niet beschikbaar). Er is geen oproep verstuurd, niets uitgegeven.",
+    "gr.ag.err.MISSION_NOT_FOUND": "Deze missie is niet gevonden. Laad de pagina opnieuw."
+  },
+  "en": {
+    "gr.ag.err.AI_BUDGET_EXCEEDED": "The monthly AI spending ceiling is reached. No call was sent. It renews next month or can be raised by the administrator.",
+    "gr.ag.err.AI_BUDGET_NOT_CONFIGURED": "No AI spending ceiling is declared: no call is sent while it is missing.",
+    "gr.ag.err.AI_BUDGET_PRICE_UNKNOWN": "The price of this agent's model is not declared: no call was sent.",
+    "gr.ag.err.AGENT_NO_DATA": "This agent has no data to analyse yet (source not connected or unavailable). No call was sent, nothing was spent.",
+    "gr.ag.err.MISSION_NOT_FOUND": "This mission was not found. Reload the page."
+  }
+};
+for (const lang of ['fr', 'nl', 'en']) Object.assign(window.NORDLA_DICTS[lang], GR_C2[lang]);

@@ -57,7 +57,7 @@ test('N1-G4 no shared secret: the route says NOT_CONNECTED and the agents name t
   const w = world({ withContext: false });
   assert.equal((await call(w, 'GET', '/api/growth/nordla-context')).body.reason, 'CONTEXT_LINK_NOT_CONFIGURED');
   const calls = [];
-  const gw = createAgentGateway({ provider: { name: 'fake', model: 'm', complete: async ({ user }) => { calls.push(JSON.parse(user)); return JSON.stringify({ draft: 'd', reason: 'r', limits: [] }); } }, getters: {} });
+  const gw = createAgentGateway({ provider: { name: 'fake', model: 'm', complete: async ({ user }) => { calls.push(JSON.parse(user)); return JSON.stringify({ draft: 'd', reason: 'r', limits: [] }); } }, getters: { products: async () => ({ rows: [] }) } }); // Chantier 2: an agent without any available source is refused before the call
   const out = await gw.run({ agentId: 'products' });
   assert.deepEqual(out.sources.find((s) => s.key === 'nordla'), { key: 'nordla', status: 'not_connected' });
   const withCtx = await gw.run({ agentId: 'products', nordla: context });

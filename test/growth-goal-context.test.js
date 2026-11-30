@@ -19,7 +19,7 @@ const M = '36b1a1a7-2a48-416a-9dfe-ce66fe1ec2a5'; const OTHER = '11111111-1111-4
 const scopeOf = (id) => createHash('sha256').update(id).digest('hex');
 const S = scopeOf(M); const SO = scopeOf(OTHER);
 const okProvider = (calls) => ({ name: 'fake', model: 'm', complete: async ({ user }) => { calls.push(user); return JSON.stringify({ draft: 'Brouillon de test.', reason: 'r', limits: [] }); } });
-const getters = (over = {}) => ({ priorities: async () => ({ items: [] }), products: async () => ({ rows: [] }), audience: async () => ({ segments: [] }), store: async () => ({ weekly: [] }), content: async () => ({ checks: [] }), social: async () => ({ posts: [] }), dropoff: async () => ({ steps: [] }), ads: async () => ({ status: 'NOT_CONNECTED' }), ...over });
+const getters = (over = {}) => ({ priorities: async () => ({ items: [] }), products: async () => ({ rows: [] }), audience: async () => ({ segments: [] }), store: async () => ({ weekly: [] }), content: async () => ({ checks: [] }), social: async () => ({ posts: [] }), dropoff: async () => ({ steps: [] }), ads: async () => ({ campaigns: [] }), ...over }); // Chantier 2: Publicités runs only with an ad account (registry requires), so the fixture has one
 const runWith = async (agentId, goal) => { const calls = []; const gw = createAgentGateway({ provider: okProvider(calls), getters: getters() }); const r = await gw.run({ agentId, scope: `g-${agentId}`, goal }); return { r, user: JSON.parse(calls[0]) }; };
 
 test('registry: only the Stratège and the store agent are given the target; their rule says a target is not a result', () => {
@@ -75,7 +75,7 @@ test('app: a hosted target is read at each run and reaches a goal agent; a faili
     assert.equal(JSON.parse(calls[0]).context.goal.data.weeklySalesTargetEur, 5000);
   } finally { s.close(); }
   const calls2 = [];
-  const failing = createGrowthApp({ merchantId: M, agentProvider: okProvider(calls2), goalSource: async () => { throw new Error('db down SECRET-X'); } });
+  const failing = createGrowthApp({ merchantId: M, agentProvider: okProvider(calls2), store: async () => ({ weekly: [] }), goalSource: async () => { throw new Error('db down SECRET-X'); } }); // Chantier 2: the store agent has its own data, so the run is not refused for lack of data
   const s2 = http.createServer(failing); await new Promise((r) => s2.listen(0, '127.0.0.1', r));
   try {
     const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/growth/agents/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: 'store' }) });
@@ -87,7 +87,7 @@ test('app: a hosted target is read at each run and reaches a goal agent; a faili
 
 test('local preview: no target is sent (the browser copy is not visible to the server), and the agents say it is unavailable', async () => {
   const calls = [];
-  const s = http.createServer(createGrowthApp({ agentProvider: okProvider(calls) }));
+  const s = http.createServer(createGrowthApp({ agentProvider: okProvider(calls), productPotential: async () => ({ rows: [] }) })); // Chantier 2: one source of its own, so the run is not refused for lack of data
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   try {
     const r = await fetch(`http://127.0.0.1:${s.address().port}/api/growth/agents/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agentId: 'strategist' }) });

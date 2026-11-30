@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 
 export const BUDGET_STATE = Object.freeze({ OK: 'OK', NOT_CONFIGURED: 'NOT_CONFIGURED', EXHAUSTED: 'EXHAUSTED' });
+export const JOURNAL_MAX = 500; // run journal entries kept per merchant and month
 export const CHARS_PER_TOKEN_FLOOR = 2; // a conservative bound: fewer characters per token than any real tokenizer gives on French or JSON
 const MICRO = 1_000_000;
 
@@ -106,5 +107,19 @@ export function createAgentBudget({ config, store = createMemoryBudgetStore(), n
     if (!ticket || ticket.settled) return; ticket.settled = true;
     const r = store.read(ticket.key); store.write(ticket.key, { ...r, reservedMicro: Math.max(0, r.reservedMicro - ticket.worst) });
   }
-  return Object.freeze({ status, reserve, settle, release, configured });
+
+  // Chantier 2 - the run journal of the month (traceability of every agent run, refused ones included). Kept in the same store, under
+  // its own key, metadata only (the gateway never passes a question, a datum or a draft). At most JOURNAL_MAX entries per month.
+  const journalKey = (scope) => `${scope}|${month()}|runs`;
+  function record(scope, entry) {
+    const k = journalKey(scope); const r = store.read(k);
+    const runs = Array.isArray(r?.runs) ? r.runs : [];
+    store.write(k, { runs: [...runs, entry].slice(-JOURNAL_MAX) });
+  }
+  /** The latest runs of the month, newest first. */
+  function journal(scope, limit = 20) {
+    const r = store.read(journalKey(scope)); const runs = Array.isArray(r?.runs) ? r.runs : [];
+    return runs.slice(-Math.max(0, limit)).reverse();
+  }
+  return Object.freeze({ status, reserve, settle, release, record, journal, configured });
 }

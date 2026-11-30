@@ -64,7 +64,7 @@ async function main() {
 
   // 4. Croissance prepares the strategy: the agents' gateway receives the verified context; money budget fails closed without a declared ceiling
   const closed = createAgentGateway({ provider: { name: 'offline', model: 'none', complete: async () => { throw new Error('never called'); } }, getters: {}, budget: createAgentBudget({ config: budgetConfigFromEnv({}) }) });
-  let budgetRefusal = null; try { await closed.run({ agentId: 'strategist', scope }); } catch (e) { budgetRefusal = e.code; }
+  let budgetRefusal = null; try { await closed.run({ agentId: 'strategist', scope, nordla: nordlaContext.contextOf(OWNER.userId) }); } catch (e) { budgetRefusal = e.code; }
   let seen = null;
   const offline = createAgentGateway({ provider: { name: 'offline-script', model: 'SIMULATION', complete: async ({ user }) => { seen = JSON.parse(user); return JSON.stringify({ draft: `[${SIM}] Plan en 3 étapes : 1) mettre en avant la coque iPhone 17 personnalisée (stock ${stock7}) ; 2) visuel produit réel + post Google Business ; 3) campagne Meta plafonnée à 40 € avec lien suivi.`, reason: 'Réponse scriptée hors ligne : aucune IA n’a été appelée.', limits: ['Aucun modèle appelé (démonstration hors ligne).'] }); } }, getters: {} });
   const draft = await offline.run({ agentId: 'strategist', scope, nordla: nordlaContext.contextOf(OWNER.userId) });

@@ -45,7 +45,7 @@ export const AGENTS = Object.freeze([
     confirmations: ['theme_change'],
   },
   {
-    id: 'ads', sources: ['ads', 'nordla'], period: 'custom', tier: 'standard',
+    id: 'ads', sources: ['ads', 'nordla'], requires: ['ads'], period: 'custom', tier: 'standard', // requires: no paid call without an ad account (Chantier 2)
     system: `Tu es l’agent Publicités de Nordla. Tu lis les campagnes et recommandes des ajustements. Tu ne dépenses jamais et tu ne modifies aucune campagne. ${RULES}`,
     confirmations: ['ads_spend', 'campaign_change'],
   },

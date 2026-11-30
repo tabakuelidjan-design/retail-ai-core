@@ -40,10 +40,14 @@ test('gateway without a provider: NOT_CONFIGURED, nothing simulated, no provider
 
 test('gateway run: strict input, draft with period, sources, limits and the confirmation flag; not-connected source is named, never zero', async () => {
   const seen = [];
-  const g = createAgentGateway({ provider: fakeProvider(okText('Plan 1. Plan 2.'), seen), getters: getters() });
+  // Chantier 2: the Publicités agent without an ad account has no data of its own: refused before any call, the missing source named
+  const g0 = createAgentGateway({ provider: fakeProvider(okText(), seen), getters: getters() });
+  await assert.rejects(() => g0.run({ agentId: 'ads', question: 'Que lire ?', scope: 's1' }), (e) => e.code === 'AGENT_NO_DATA' && e.status === 409 && e.details.includes('ads'));
+  assert.equal(seen.length, 0, 'nothing is sent, nothing is spent');
+  const g = createAgentGateway({ provider: fakeProvider(okText('Plan 1. Plan 2.'), seen), getters: getters({ ads: async () => ({ campaigns: [] }) }) });
   const r = await g.run({ agentId: 'ads', question: 'Que lire ?', scope: 's1' });
   assert.equal(r.agent, 'ads'); assert.equal(r.period, 'custom'); assert.equal(r.requiresHumanConfirmation, true);
-  assert.deepEqual(r.sources, [{ key: 'ads', status: 'not_connected' }, { key: 'nordla', status: 'not_connected' }]); // N1: the Core context is named too when not relayed
+  assert.deepEqual(r.sources, [{ key: 'ads', status: 'available' }, { key: 'nordla', status: 'not_connected' }]); // N1: the Core context is named too when not relayed
   assert.ok(r.limits.some((l) => l.includes('non connectée')), 'the limit names the missing connection');
   assert.equal(r.draft, 'Plan 1. Plan 2.');
   assert.ok(r.confirmations.includes('ads_spend'));
