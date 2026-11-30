@@ -80,6 +80,10 @@ export function parseDraft(text) {
  */
 // The model's reasoning counts in max_tokens on current models (thinking always on): 8 000 leaves room for it AND a full draft
 // (MAX_DRAFT_CHARS). The budget reserves this worst case before every call, so a larger cap never means an unbounded cost.
+// Data contract sent with every run (chantier 2, strat-low1 30/11): the agent's default window was sent as a bare `period` next to the question and
+// was read as the person's request; a missing source said nothing and was read as reachable customers. Both are now stated in the data.
+export const ANALYSIS_WINDOW_MEANING = 'fenêtre d’analyse par défaut de cet agent, fixée par Nordla ; ce n’est pas une demande de la personne ; la couverture réelle de chaque source est celle indiquée dans ses données';
+export const UNAVAILABLE_MEANING = 'aucune donnée de cette source : rien ne peut en être déduit (ni zéro, ni clients, ni liste, ni contact joignable)';
 export const MAX_OUTPUT_TOKENS = 8000;
 /** The structured output every agent must return (provider-side JSON schema when the provider supports it; parseDraft checks it anyway). */
 export const DRAFT_SCHEMA = Object.freeze({
@@ -134,7 +138,7 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
       if (key === 'nordla') { try { const own = nordla ?? (typeof getters.nordla === 'function' ? await getters.nordla() : null); if (agent.finance && financeAvailable(own)) usedFinance = true; payload = agent.finance ? own : withholdFinance(own); } catch { payload = null; } st = payload ? sourceStatusOf(payload) : 'not_connected'; } // relayed per person and verified by the server; absent = not connected, never invented
       else if (typeof getters[key] === 'function') { try { payload = await getters[key](); st = sourceStatusOf(payload); } catch { payload = null; st = 'unavailable'; } }
       sources.push({ key, status: st });
-      if (st !== 'available') { context[key] = { status: st }; continue; }
+      if (st !== 'available') { context[key] = { status: st, meaning: UNAVAILABLE_MEANING }; continue; } // said in the data itself: nothing may be inferred from a missing source
       payloads[key] = payload;
       const text = JSON.stringify(redactPersonalFields(payload)); // personal fields never reach the provider (A5 hardening)
       if (text.length > perSource) { context[key] = { status: 'available', data_truncated: text.slice(0, perSource) }; truncated.push(key); }
@@ -165,7 +169,7 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
       record(scope, { agent: agent.id, model: choice.model, tier: runTier, outcome: 'AGENT_NO_DATA', costEur: 0, durationMs: Date.now() - started, sources, missionId: mission?.id ?? null });
       throw new AgentError('AGENT_NO_DATA', 409, missingRequired.length ? missingRequired : sources.map((s) => s.key));
     }
-    const user = JSON.stringify({ period: agent.period, question: q, context, ...(focus ? { priority: redactPersonalFields(focus) } : {}), ...(mission ? { mission: redactPersonalFields(mission) } : {}) });
+    const user = JSON.stringify({ question: q, analysisWindow: { key: agent.period, setBy: 'nordla', meaning: ANALYSIS_WINDOW_MEANING }, context, ...(focus ? { priority: redactPersonalFields(focus) } : {}), ...(mission ? { mission: redactPersonalFields(mission) } : {}) });
 
     const ac = new AbortController();
     let timer; let ticket = null;
