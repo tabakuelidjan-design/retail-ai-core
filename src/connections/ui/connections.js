@@ -39,6 +39,9 @@
 
   // ------------------------------------------------------------------ shell: the Nordla menu (left) + the page
   const INITIALS = { shopify: 'S', instagram: 'Ig', tiktok: 'Tk', google_business_profile: 'G', bank: 'B', odoo: 'odoo', woocommerce: 'Woo', prestashop: 'Ps' };
+  // Logos des plateformes (standard D45) : glyphe officiel sur pastille (.nd-plat, src/shared/nordla-ds.css) ; initiales seulement pour une plateforme sans logo partagé.
+  const BRANDS = new Set(['shopify', 'instagram', 'tiktok', 'google_business_profile', 'bank', 'odoo', 'woocommerce', 'prestashop']);
+  const badge = (p, big = false) => (BRANDS.has(p.id) ? h('span', { class: `nd-plat is-tile${big ? ' cx-brand-big' : ' is-sm'}`, 'data-brand': p.id, 'aria-hidden': 'true' }) : h('span', { class: `cx-badge${big ? ' big' : ''}`, text: INITIALS[p.id] ?? p.label.slice(0, 2) }));
   const SETTINGS_NAV = [
     { id: 'overview', label: 'Vue d’ensemble', href: '/settings', icon: 'home', colour: '#0F1B2D' },
     { id: 'general', label: 'Général', href: '/settings/general', icon: 'settings', colour: '#6B7280' },
@@ -57,7 +60,7 @@
     }));
     return h('div', { class: 'cx-shell' },
       h('div', { class: 'cx-main' },
-        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', text: 'Paramètres' }), h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
+        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', 'aria-label': 'Paramètres' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', { text: 'Nordla' }), h('small', { text: 'Paramètres' })))) /* standard D45 : « Nordla + module » au-dessus du menu */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
         nav,
         h('main', { class: 'cx-page' }, content)));
   }
@@ -72,7 +75,7 @@
     const card = (c) => {
       const body = [h('div', { class: 'cx-card-head' }, h('span', { class: 'cx-card-ico' }, ico(c.icon)), h('h2', { text: c.label }), c.available ? h('span', { class: 'cx-chev' }, ico('chevron')) : h('span', { class: 'cx-avail', 'data-available': 'false', text: c.availabilityLabel })),
         h('p', { class: 'cx-card-desc', text: c.description }),
-        c.available && c.providers ? h('ul', { class: 'cx-prov' }, c.providers.map((p) => h('li', { 'data-tone': p.status === 'PLANNED' ? 'planned' : p.statusLabel === 'Connecté' ? 'ok' : 'todo' }, h('span', { class: 'cx-badge', text: INITIALS[p.id] ?? p.label.slice(0, 2) }), h('span', { class: 'cx-prov-text' }, h('span', { class: 'cx-prov-name', text: p.label }), h('span', { class: 'cx-prov-state', text: p.statusLabel }))))) : null,
+        c.available && c.providers ? h('ul', { class: 'cx-prov' }, c.providers.map((p) => h('li', { 'data-tone': p.status === 'PLANNED' ? 'planned' : p.statusLabel === 'Connecté' ? 'ok' : 'todo' }, badge(p), h('span', { class: 'cx-prov-text' }, h('span', { class: 'cx-prov-name', text: p.label }), h('span', { class: 'cx-prov-state', text: p.statusLabel }))))) : null,
         !c.available && c.note ? h('p', { class: 'cx-card-note', text: c.note }) : null];
       return c.available ? h('a', { class: 'cx-set-card highlight', href: c.href, 'data-section': c.id }, body) : h('div', { class: 'cx-set-card', 'data-section': c.id, 'aria-disabled': 'true' }, body);
     };
@@ -180,7 +183,7 @@
     const showConnect = p.status === 'AVAILABLE' && p.source === 'oauth';
     return h('section', { class: 'cx-detail', 'data-provider': p.id },
       !wide() ? h('button', { class: 'cx-back', type: 'button', on: { click: () => go(null) } }, ico('back'), 'Retour') : null,
-      h('div', { class: 'cx-dhead' }, h('span', { class: 'cx-badge big', text: INITIALS[p.id] ?? p.label.slice(0, 2) }), h('div', {}, h('h2', { text: p.label }), data.merchant?.name ? h('p', { class: 'cx-dsub', text: p.source === 'oauth' || p.source === 'bank' || p.source === 'shopify' ? data.merchant.name : '' }) : null)),
+      h('div', { class: 'cx-dhead' }, badge(p, true), h('div', {}, h('h2', { text: p.label }), data.merchant?.name ? h('p', { class: 'cx-dsub', text: p.source === 'oauth' || p.source === 'bank' || p.source === 'shopify' ? data.merchant.name : '' }) : null)),
       h('p', { class: 'cx-desc', text: p.description }),
       h('dl', { class: 'cx-facts-table' },
         h('dt', { text: 'Statut' }), h('dd', {}, h('span', { class: 'cx-pill', 'data-tone': tone, text: p.setup.state === 'APP_MISSING' ? p.setup.label : stateLabel })),
@@ -209,7 +212,7 @@
     const list = providers();
     if (wide() && !selected) selected = (list.find((p) => p.id === 'instagram') ?? list[0]).id;
     const cur = list.find((p) => p.id === selected) ?? null;
-    const left = h('div', { class: 'cx-list', role: 'list' }, data.categories.map((c) => [h('p', { class: 'cx-cat-label', text: c.label }), c.providers.map((p) => { const [t, tone] = listState(p); return h('button', { class: 'cx-row', type: 'button', role: 'listitem', 'aria-current': p.id === selected ? 'true' : null, 'data-provider': p.id, on: { click: () => go(p.id) } }, h('span', { class: 'cx-badge', text: INITIALS[p.id] ?? p.label.slice(0, 2) }), h('span', { class: 'cx-row-name', text: p.label }), h('span', { class: 'cx-pill sm', 'data-tone': tone, text: t }), h('span', { class: 'cx-chev' }, ico('chevron'))); })]));
+    const left = h('div', { class: 'cx-list', role: 'list' }, data.categories.map((c) => [h('p', { class: 'cx-cat-label', text: c.label }), c.providers.map((p) => { const [t, tone] = listState(p); return h('button', { class: 'cx-row', type: 'button', role: 'listitem', 'aria-current': p.id === selected ? 'true' : null, 'data-provider': p.id, on: { click: () => go(p.id) } }, badge(p), h('span', { class: 'cx-row-name', text: p.label }), h('span', { class: 'cx-pill sm', 'data-tone': tone, text: t }), h('span', { class: 'cx-chev' }, ico('chevron'))); })]));
     const showDetail = cur && (wide() || selected);
     const content = [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' › ', h('strong', { text: 'Connexions' })), h('h1', { text: 'Connexions' }),
       h('div', { class: 'cx-banner' }, h('strong', { text: 'Lecture seule. ' }), 'Nordla ne publie, ne modifie et ne paie rien depuis ces connexions. ', data.canManage ? '' : 'Votre rôle permet de consulter, pas de modifier.'),

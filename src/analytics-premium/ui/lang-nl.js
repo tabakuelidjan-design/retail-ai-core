@@ -58,6 +58,7 @@ window.NORDLA_DICTS.nl = {
   'watch.dormantTitle': 'Inactieve klanten',
   'watch.dormantText': 'Deze metriek wordt nog niet berekend - hiervoor is een definitie van inactiviteit nodig en een rijkere klanthistorie dan momenteel beschikbaar is.',
 
+  'health.viewSources': 'Bronnen van de kosten bekijken',
   'health.title': 'Datastatus',
   'health.lastGenerated': 'Laatst gegenereerd',
   'health.syncOk': 'Laatste geslaagde Shopify-synchronisatie {0}',
@@ -865,6 +866,7 @@ window.NORDLA_DICTS.nl = {
   'pr.col.evolution': 'Evolutie',
   'pr.col.lastSale': 'Laatste verkoop',
   'pr.col.status': 'Status',
+  'pr.more': 'Toon {0} meer ({1} resterend)',
   'pr.count': '{0} product(en) getoond van {1}',
   'pr.noMatchTitle': 'Geen overeenkomend product',
   'pr.noMatch': 'Pas de zoekopdracht of de filters aan.',

@@ -57,3 +57,7 @@
 .cr-concept p { margin: 4px 0; }
 .cr-spend { margin-top: 8px; }
 .cr-upload { display: grid; gap: 6px; }
+
+/* Lot C8 : dans le cadre Nordla (menu Core à gauche), l’ancien bandeau « Nordla AI · Créateur » disparaît ; une seule colonne */
+.nordla-frame .shell > .sidebar { display: none; }
+.nordla-frame .shell { display: block; min-height: 0; }

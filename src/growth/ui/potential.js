@@ -9,7 +9,7 @@
 const PP_TONE = { push: 'gr-good', restock: 'gr-warn', topSeller: 'gr-info', watch: 'gr-warn', declining: 'gr-bad', lowMargin: 'gr-bad', returns: 'gr-bad', insufficient: 'mute', stable: 'mute' };
 const PP_ACTION_TONE = { increaseVisibility: 'gr-good', restockFirst: 'gr-warn', doNotPromote: 'gr-bad', reviewReturns: 'gr-warn', checkCost: 'gr-warn', checkStock: 'gr-warn', watch: 'mute', keep: 'gr-info', none: 'mute' };
 const PP_SORTS = ['sales', 'evolution', 'cover', 'margin'];
-let ppState = { filter: 'all', q: '', cat: 'all', sort: 'sales', sel: null, linked: null, missing: null };
+let ppState = { filter: 'all', q: '', cat: 'all', sort: 'sales', sel: null, linked: null, missing: null, shown: 15 };
 
 const ppNorm = (s) => String(s || '').toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const ppDateTime = (iso) => `${new Date(iso).toLocaleDateString(tag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} ${new Date(iso).toISOString().slice(11, 16)} UTC`;
@@ -94,7 +94,7 @@ function ppRows(d) {
 function ppSearch() {
   const input = h('input', { class: 'gr-pp-search-input', type: 'search', placeholder: t('gr.pp.search'), 'aria-label': t('gr.pp.search'), value: ppState.q, autocomplete: 'off' });
   input.addEventListener('input', (e) => {
-    ppState.q = e.target.value;
+    ppState.q = e.target.value; ppState.shown = 15;
     const pos = e.target.selectionStart;
     render();
     const again = document.querySelector('.gr-pp-search-input');
@@ -112,12 +112,12 @@ function ppToolbar(d) {
   return h('div', { class: 'gr-pp-toolbar' },
     h('div', { class: 'gr-pp-filters', role: 'group', 'aria-label': t('gr.pp.f.aria') }, Object.keys(d.filters).map((k) => h('button', {
       type: 'button', class: `gr-pp-filter${ppState.filter === k ? ' on' : ''}`, 'aria-pressed': ppState.filter === k ? 'true' : 'false',
-      on: { click: () => { ppState.filter = k; render(); } },
+      on: { click: () => { ppState.filter = k; ppState.shown = 15; render(); } },
     }, t(`gr.pp.f.${k}`), h('span', { class: 'gr-pp-filter-n' }, num(d.filters[k]))))),
     ppSearch(),
     h('div', { class: 'gr-pp-selects' },
-      ppSelect(t('gr.pp.f.category'), ppState.cat, catOptions, (v) => { ppState.cat = v; render(); }),
-      ppSelect(t('gr.pp.f.sort'), ppState.sort, PP_SORTS.map((s) => [s, t(`gr.pp.f.sort.${s}`)]), (v) => { ppState.sort = v; render(); })));
+      ppSelect(t('gr.pp.f.category'), ppState.cat, catOptions, (v) => { ppState.cat = v; ppState.shown = 15; render(); }),
+      ppSelect(t('gr.pp.f.sort'), ppState.sort, PP_SORTS.map((s) => [s, t(`gr.pp.f.sort.${s}`)]), (v) => { ppState.sort = v; ppState.shown = 15; render(); })));
 }
 // Detail panel: focus handled by the shell (dialogOpened / dialogClosed + data-focus-id on every trigger).
 function ppOpen(id, trigger) { dialogOpened(trigger); ppState.sel = id; render(); }
@@ -143,6 +143,8 @@ function ppListCard(d) {
     return h('div', { class: 'ex-card gr-pp-list' }, head, NordlaCharts.insufficient(t('gr.pp.empty.title'), t('gr.pp.empty.text', d.window.weeks)));
   }
   const rows = ppRows(d);
+  // standard D45 : affichage progressif ; un produit ouvert (lien ou sélection) reste toujours visible
+  const shown = Math.max(ppState.shown, rows.findIndex((r) => r.id === ppState.sel) + 1); const visible = rows.slice(0, shown);
   const cols = ['product', 'sales', 'evolution', 'margin', 'stock', 'cover', 'status'];
   const q = d.dataQuality || {};
   return h('div', { class: 'ex-card gr-pp-list' }, head,
@@ -150,9 +152,10 @@ function ppListCard(d) {
     ppToolbar(d),
     h('div', { class: 'gr-pp-table', role: 'list' },
       h('div', { class: 'gr-pp-thead', 'aria-hidden': 'true' }, cols.map((c) => h('span', { class: ['sales', 'evolution', 'margin', 'stock', 'cover'].includes(c) ? 'num' : null }, t(`gr.pp.col.${c}`))), h('span', null)),
-      rows.length ? rows.map(ppRow) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.noMatch'))),
+      rows.length ? visible.map(ppRow) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.noMatch'))),
+    rows.length > shown ? listMoreBtn(rows.length - shown, () => { ppState.shown = shown + LIST_STEP; render(); }) : null,
     h('div', { class: 'ex-foot' },
-      t('gr.pp.list.foot', rows.length, d.rows.length),
+      t('gr.pp.list.foot', visible.length, d.rows.length),
       q.latestStockSnapshotAt ? ` · ${t('gr.pp.quality.stock', ppDate(q.latestStockSnapshotAt), q.maxStockSnapshotAgeHours)}` : ` · ${t('gr.pp.quality.noStock')}`));
 }
 

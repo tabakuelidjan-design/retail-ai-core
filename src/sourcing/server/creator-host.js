@@ -14,10 +14,11 @@ import { readNordlaShared } from '../../shared/nordla-static.js';
 
 const UI = new URL('../../creative-autonomy/creator/ui/', import.meta.url);
 const PREMIUM_UI = new URL('../../analytics-premium/ui/', import.meta.url);
+const SHARED = new URL('../../shared/', import.meta.url);
 const CSS = 'text/css; charset=utf-8'; const JS = 'text/javascript; charset=utf-8';
 const ASSETS = Object.freeze({
   'creator.js': [UI, 'creator.js', JS], 'creator.css': [UI, 'creator.css', CSS],
-  'nordla-ds.css': [UI, 'ds/nordla-ds.css', CSS], 'nordla-tokens.css': [UI, 'ds/nordla-tokens.css', CSS],
+  'nordla-ds.css': [SHARED, 'nordla-ds.css', CSS], 'nordla-tokens.css': [SHARED, 'nordla-tokens.css', CSS], // le système de design UNIQUE (src/shared), plus la copie (lot C8)
   'style.css': [PREMIUM_UI, 'style.css', CSS],
 });
 const HEADERS = { 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache' };

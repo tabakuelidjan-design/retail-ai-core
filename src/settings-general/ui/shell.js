@@ -20,7 +20,10 @@
     users: ['M9 11a4 4 0 100-8 4 4 0 000 8z', 'M2 21v-1a6 6 0 0112 0v1', 'M16 4a4 4 0 010 7', 'M18 14a6 6 0 013 5v2'], plug: ['M9 2v6', 'M15 2v6', 'M6 8h12v4a6 6 0 01-12 0V8z', 'M12 18v4'],
     bell: ['M6 9a6 6 0 0112 0c0 6 2 7 2 8H4c0-1 2-2 2-8z', 'M10 21h4'], sliders: ['M4 6h10', 'M18 6h2', 'M4 12h4', 'M12 12h8', 'M4 18h12', 'M20 18h0', 'M14 4v4', 'M8 10v4', 'M16 16v4'], shield: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z'], chevron: ['M9 6l6 6-6 6'], back: ['M15 6l-6 6 6 6'], menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
   };
-  const ico = (name) => svg(ICONS[name] ?? ICONS.gear);
+  // Icons = the shared Phosphor duotone sprite of Nordla (src/shared/assets/nordla/icons/sprite.svg, owner choice 30/11/2026); unmapped names keep their stroke drawing.
+  const PH = { home: 'accueil', sourcing: 'web', procurement: 'produit', finance: 'paiement', analytics: 'graphique', growth: 'tendance-hausse', marketing: 'megaphone', settings: 'parametres', gear: 'parametres', users: 'clients', plug: 'branchements', bell: 'notification', sliders: 'reglages', shield: 'securite' };
+  const ph = (id, cls = 'cx-ico') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 256 256'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `/nordla-assets/icons/sprite.svg#${id}`); s.append(u); return s; };
+  const ico = (name) => (PH[name] ? ph(PH[name]) : svg(ICONS[name] ?? ICONS.gear));
   const api = async (path, body) => {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json', 'x-nordla-csrf': csrf() } : {}) }, body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await r.json(); } catch { /* none */ }
@@ -44,7 +47,7 @@
     }));
     return h('div', { class: 'cx-shell' },
       h('div', { class: 'cx-main' },
-        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', text: 'Paramètres' }), h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
+        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', 'aria-label': 'Paramètres' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', { text: 'Nordla' }), h('small', { text: 'Paramètres' })))) /* standard D45 : « Nordla + module » au-dessus du menu */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
         nav,
         h('main', { class: 'cx-page' }, content)));
   }
@@ -52,5 +55,5 @@
   // MFA_REQUIRED_FOR_ROLE: the team requires a second factor for this role; the person is signed in, so say so and lead to Sécurité (the only page still open)
   const mfaNeeded = () => app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Double authentification requise' }), h('p', { class: 'cx-sub', text: 'Votre rôle exige la double authentification. Activez-la pour retrouver l’accès à cette page.' }), h('a', { class: 'cx-btn', href: '/settings/security', text: 'Ouvrir Paramètres › Sécurité' })));
   const guard = (r) => (r.json?.error?.code === 'MFA_REQUIRED_FOR_ROLE' ? (mfaNeeded(), true) : r.status === 401 || (r.status === 403 && r.json?.error?.code !== 'FORBIDDEN_ROLE') ? (signIn(), true) : false);
-  window.NordlaShell = { h, ico, api, csrf, shell, signIn, guard, app };
+  window.NordlaShell = { h, ico, ph, api, csrf, shell, signIn, guard, app };
 })();

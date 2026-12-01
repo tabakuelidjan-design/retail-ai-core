@@ -286,7 +286,7 @@
     // 6. documents ready for WinBooks (category downloads)
     function drawWinbooks() {
       clear(S.winbooks); const m = data.model;
-      put(S.winbooks, head(tt('Documents ready for WinBooks'), tt('Download each category separately, then upload it in WinBooks.')),
+      put(S.winbooks, head(h('span', { class: 'nd-plat-chip' }, h('span', { class: 'nd-plat', 'data-brand': 'winbooks', 'aria-hidden': 'true' }), tt('Documents ready for WinBooks')), tt('Download each category separately, then upload it in WinBooks.')),
         h('div', { class: 'pk-cats' }, m.categories.map((c) => {
           const issues = m.issues.filter((i) => i.category === c.id).length;
           const dl = c.downloadable ? h('a', { class: 'btn primary warm', href: `${FIN_API_BASE}api/pack-comptable/category?${specQuery(spec)}&category=${c.id}` }, tt('Download')) : h('button', { class: 'btn', type: 'button', disabled: true }, tt('Download'));

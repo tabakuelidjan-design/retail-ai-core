@@ -54,6 +54,14 @@ function dotsIcon(size = 14) {
   return s;
 }
 const icon = (name, size) => svg(ICONS[name] || ICONS.spark, size);
+// Section menu icons = the shared Phosphor duotone sprite of Nordla (src/shared/assets/nordla/icons/sprite.svg, owner choice 30/11/2026).
+const AN_NAV_PH = { brief: 'point-du-matin', changed: 'changements', explore: 'exploration', customers: 'clients', products: 'produit' };
+function phSvg(id, size) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 256 256'); s.setAttribute('width', String(size)); s.setAttribute('height', String(size)); s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(s.namespaceURI, 'use'); u.setAttribute('href', `/nordla-assets/icons/sprite.svg#${id}`); s.appendChild(u);
+  return s;
+}
 
 // Amounts use the same formatters as Exploration / Clients / Produits (explorer.js, locale of the chosen language: fr-BE, nl-BE,
 // en-GB): totals in whole euros ("1 234 €"), per-order amounts such as the average basket with cents ("52,37 €").
@@ -106,10 +114,11 @@ function trendChart(values, dates, opts = {}) {
   return NordlaCharts.trendLine(pts.map((p) => ({ label: fmtDay(p.date), value: p.value })), { format: opts.format, height: opts.height || 190, label: opts.label });
 }
 
-function kpiCard(label, value, note, series, detail) {
+function kpiCard(label, value, note, series, detail, icon) {
   const chart = series ? sparkline(series) : null;
   const insufficientData = series && !chart;
   return h('div', { class: 'kpi-card' },
+    icon ? h('span', { class: 'kpi-ico', 'aria-hidden': 'true' }, NordlaIcon.semantic(icon, 'md')) : null, // standard D45 : icône de l'indicateur
     h('div', { class: 'kpi-label' }, label, h('span', { class: 'kpi-info', title: t('kpi.infoTitle') }, 'i')),
     h('div', { class: 'kpi-value' }, value),
     h('div', { class: 'kpi-delta-row' }, h('span', { class: 'kpi-period' }, t('kpi.thisPeriod')), note ? h('span', { class: 'kpi-note' }, note) : null),
@@ -164,9 +173,9 @@ function moduleTabs(activeRoute) {
     customers: '#19946B',
     products: '#E87924',
   };
-  const icons = { brief: 'brief', changed: 'changed', explore: 'explore', customers: 'customers', products: 'products' };
   return h('div', { class: 'module-head' },
     window.NordlaCoreRail ? window.NordlaCoreRail.toggle() : null, // the phone's ☰ opens the Core menu
+    h('div', { class: 'an-mtitle' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // standard D45 mobile : logo du module dans l'en-tête (affiché seulement sous 900 px)
     standalone ? h('a', { class: 'back-core', href: '../' }, t('nav.backCore')) : null,
     h('nav', { class: 'analytics-tabs', 'aria-label': t('brand.name') },
       NAV_ITEMS.map(([route, _semanticIcon, key, href]) => h('a', {
@@ -174,7 +183,7 @@ function moduleTabs(activeRoute) {
         href,
         style: `--tab-color: ${colors[route] || '#46778D'}`,
         ...(activeRoute === route ? { 'aria-current': 'page' } : {}),
-      }, h('span', { class: 'analytics-tab-icon' }, icon(icons[route] || 'spark', 18)), h('span', null, t(key))))),
+      }, h('span', { class: 'analytics-tab-icon' }, phSvg(AN_NAV_PH[route] || 'graphique', 20)), h('span', null, t(key))))),
     h('button', { class: 'cta-primary module-ask', type: 'button', on: { click: () => { if (window.nordlaAskOpen) window.nordlaAskOpen(); } } }, NordlaIcon.parle('onTerracotta', 'md'), t('nav.askNordla')));
 }
 function sidebar(activeRoute) {
@@ -228,10 +237,10 @@ async function loadNordlaHomeLink() {
 function topbar(brief, onLangChange, opts = {}) {
   setTimeout(refreshSyncPill, 0); setTimeout(loadNordlaHomeLink, 0);
   return h('div', { class: 'topbar' },
-    h('div', { class: 'topbar-title' }, t('topbar.title')),
+    h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
     h('div', { class: 'topbar-right' },
       h('a', { class: 'back-nordla', href: '#', hidden: true, 'data-nordla-home': '', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla'),
-      h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, t('topbar.syncUnknown'))),
+      h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'nd-plat is-sm', 'data-brand': 'shopify', 'aria-hidden': 'true' }), h('span', { class: 'sync-label' }, t('topbar.syncUnknown'))),
       h('span', { class: 'sync-pill' }, h('span', { class: 'sync-dot' }), t('topbar.reportGenerated', brief ? fmtAgo(brief.generatedAt) : t('common.dash'))),
       // Explorer / Produits / Clients get the real period selector; Brief and Ce qui a changé stay on the report's fixed 30 days and say so.
       opts.periodPicker
@@ -254,12 +263,12 @@ function kpiRow(brief) {
   if (!k) return h('div', { class: 'kpi-grid' }, h('div', { class: 'kpi-card' }, h('div', { class: 'empty-note' }, t('kpi.noData'))));
   const sr = brief.series;
   return h('div', { class: 'kpi-grid' },
-    kpiCard(t('kpi.netRevenue'), fmtMoney(k.netRevenue.value, brief.currency), null, sr?.netRevenue),
-    kpiCard(t('kpi.orders'), k.orders.value ?? t('common.dash'), null, sr?.orders),
-    kpiCard(t('kpi.aov'), fmtMoneyCents(k.aov.value, brief.currency), null, sr?.aov),
+    kpiCard(t('kpi.netRevenue'), fmtMoney(k.netRevenue.value, brief.currency), null, sr?.netRevenue, null, 'chiffreAffaires'),
+    kpiCard(t('kpi.orders'), k.orders.value ?? t('common.dash'), null, sr?.orders, null, 'commandes'),
+    kpiCard(t('kpi.aov'), fmtMoneyCents(k.aov.value, brief.currency), null, sr?.aov, null, 'panierMoyen'),
     // The margin is only shown as a plain figure when it rests on verified costs; otherwise it is flagged partial with its coverage.
     kpiCard(t('kpi.grossMargin'), fmtPct(k.grossMargin.value), k.grossMargin.costCertain ? null : t('kpi.partialCostCoverage'), sr?.grossMargin,
-      k.grossMargin.costCertain ? null : t('kpi.costCoverageDetail', covPct(k.grossMargin.costCoverage), covPct(k.grossMargin.verifiedCostCoverage))));
+      k.grossMargin.costCertain ? null : t('kpi.costCoverageDetail', covPct(k.grossMargin.costCoverage), covPct(k.grossMargin.verifiedCostCoverage)), 'margeBrute'));
 }
 
 function insightCard(brief) {

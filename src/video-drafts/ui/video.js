@@ -69,7 +69,7 @@
     const field = (net) => {
       const ta = h('textarea', { class: 'vid-text', rows: 7, maxlength: data.limits.captionMax, 'aria-label': `Légende ${NET[net]}` }); ta.value = v.captions[net].text; areas[net] = ta;
       const cnt = h('span', { class: 'vid-count' }); counts[net] = cnt; const upd = () => { cnt.textContent = `${ta.value.length} / ${data.limits.captionMax}`; }; ta.addEventListener('input', upd); upd();
-      return h('div', { class: 'vid-cap' }, h('label', {}, h('strong', { text: `Légende ${NET[net]}` }), ta), cnt, v.captions[net].updatedAt ? h('p', { class: 'vid-meta', text: `Enregistrée le ${when(v.captions[net].updatedAt)}.` }) : h('p', { class: 'vid-meta', text: 'Pas encore enregistrée.' }));
+      return h('div', { class: 'vid-cap' }, h('label', {}, h('strong', { class: 'nd-plat-chip' }, h('span', { class: 'nd-plat', 'data-brand': net, 'aria-hidden': 'true' }), `Légende ${NET[net]}`), ta), cnt, v.captions[net].updatedAt ? h('p', { class: 'vid-meta', text: `Enregistrée le ${when(v.captions[net].updatedAt)}.` }) : h('p', { class: 'vid-meta', text: 'Pas encore enregistrée.' }));
     };
     const save = h('button', { class: 'vid-btn', type: 'button', text: 'Enregistrer le brouillon' });
     save.addEventListener('click', async () => {

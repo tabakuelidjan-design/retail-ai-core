@@ -2,24 +2,26 @@
    cool off-white canvas, pure white cards, navy/charcoal type, restrained terracotta accent,
    subtle borders instead of shadows. No cream/ivory/gold/gradients/glow. */
 :root {
-  --canvas: #f4f5f7;
-  --card: #ffffff;
-  --border: #e7eaef;
-  --border-strong: #d8dde5;
-  --ink: #1c2a3a;
-  --ink-soft: #47586c;
-  --muted: #7c8a9c;
-  --accent: #c1573f;
-  --accent-hover: #ab4a34;
-  --accent-soft: #f7e9e4;
-  --ok: #1f9d6d;
-  --ok-soft: #e6f5ee;
-  --bad: #cf4a3d;
-  --bad-soft: #fbe9e7;
-  --warn: #a8790a;
-  --warn-soft: #faf1de;
-  --radius: 10px;
-  --shadow: 0 1px 2px rgba(20, 30, 45, .05);
+  /* Standard D45 : les noms historiques pointent vers le système de design Nordla (nordla-ds.css) - aucune couleur propre.
+     L'ancien accent terracotta (hors palette Nordla) devient le bronze des actions ; le violet d'Analyses colore les icônes. */
+  --canvas: var(--nd-bg);
+  --card: var(--nd-card);
+  --border: var(--nd-border);
+  --border-strong: var(--nd-border);
+  --ink: var(--nd-text);
+  --ink-soft: var(--nd-text);
+  --muted: var(--nd-text-2);
+  --accent: var(--nd-bronze);
+  --accent-hover: var(--nd-bronze-strong);
+  --accent-soft: color-mix(in srgb, var(--nd-bronze) 10%, var(--nd-card));
+  --ok: var(--nd-success);
+  --ok-soft: var(--nd-success-tint);
+  --bad: var(--nd-error);
+  --bad-soft: var(--nd-error-tint);
+  --warn: var(--nd-warning);
+  --warn-soft: color-mix(in srgb, var(--nd-warning) 10%, var(--nd-card));
+  --radius: var(--nd-r-lg);
+  --shadow: var(--nd-shadow);
   /* Typography comes from the shared Nordla tokens (nordla-tokens.css) - --serif/--sans are kept as
      aliases so every existing var(--serif)/var(--sans) usage below needs no change. */
   --serif: var(--font-display);
@@ -441,7 +443,7 @@ button { font-family: inherit; }
   .ex-kpi-ico { width: 48px; height: 48px; }
   .ex-card { padding: 16px; }
 }
-.ex-cats .nc-lname { overflow-wrap: normal; word-break: normal; }
+.ex-cats .nc-lname { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
 .ex-table { min-width: 440px; }
 .ex-table td .ex-prod > span:last-child { overflow-wrap: break-word; min-width: 120px; }
 .ex-table td:nth-child(2) { min-width: 150px; }
@@ -767,3 +769,115 @@ button { font-family: inherit; }
   .analytics-tabs { min-height: 52px; padding: 0 6px; gap: 0; }
   .analytics-tab { gap: 6px; padding: 0 10px; font-size: 13px; }
 }
+
+/* ===================================================================================================================
+   Standard graphique D45 (lot C3, 30/11/2026) - même finition que la maquette E-commerce, l'Accueil et Croissance.
+   Couche d'APPARENCE uniquement, ajoutée en fin de fichier : aucun calcul, aucun texte, aucune donnée ne change.
+   Valeurs reprises des composants partagés de nordla-ds.css (nd-panel, nd-kpi, nd-pill, nd-action).
+   =================================================================================================================== */
+:root { --radius: var(--nd-r-lg); --shadow: var(--nd-shadow); --border: var(--nd-border); }
+
+/* Cartes : ombre douce et rayon du système de design */
+.kpi-card, .insight-card, .watch-card, .health-card, .ex-card, .ex-kpi, .card.wc-other-changes { border: var(--nd-line); border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow); }
+.insight-right { background: var(--nd-nav); }
+
+/* Titres : police Nordla, graisse affirmée */
+.hero h1, .wc-hero.hero h1, .ex-title { font-weight: 700; letter-spacing: -0.02em; color: var(--nd-text); }
+.insight-title { font-weight: 700; letter-spacing: -0.02em; font-size: 28px; }
+.topbar-title { font-weight: 700; }
+.section-heading { font-weight: 700; }
+
+/* Indicateurs du Point du matin : icône teintée du violet d'Analyses + valeur (nd-kpi) */
+.kpi-card:has(> .kpi-ico) { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-content: start; }
+.kpi-card > .kpi-ico { grid-row: 1 / span 2; align-self: center; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, var(--nd-card)); }
+.kpi-card > .kpi-ico .nordla-icon { width: 30px; height: 30px; }
+.kpi-card:has(> .kpi-ico) > .kpi-label, .kpi-card:has(> .kpi-ico) > .kpi-value { grid-column: 2; }
+.kpi-card:has(> .kpi-ico) > :not(.kpi-ico):not(.kpi-label):not(.kpi-value) { grid-column: 1 / -1; }
+.kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0 0; }
+.kpi-card { min-height: 0; }
+.kpi-label { font-weight: 600; color: var(--nd-text-2); }
+.ex-kpi-ico { background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, var(--nd-card)); width: 46px; height: 46px; }
+.ex-kpi-value { font-size: 26px; letter-spacing: -0.02em; }
+
+/* Boutons (nd-action) : action désactivée en gris neutre, pas en saumon */
+.btn-ghost[disabled] { background: var(--nd-neutral-tint); border-color: var(--nd-border); color: var(--nd-text-2); }
+.cta-primary, .btn-ghost:not([disabled]), .period-apply { border-radius: 10px; }
+
+/* Pastilles d'état (nd-pill) */
+.ex-chip, .cl-chip, .ex-share, .insight-badge { border-radius: 8px; padding: 3px 9px; font-size: 12px; }
+.ex-chip.mute { background: var(--nd-neutral-tint); }
+
+/* Onglets du module et d'Exploration : couleur du module pour l'onglet actif */
+.ex-tab.on { color: var(--nd-text); border-bottom-color: var(--nd-module, var(--nd-bronze)); }
+
+/* Affichage progressif de la liste Produits */
+.pr-more { display: flex; justify-content: center; padding: 14px 0 4px; }
+.pr-more .pr-more-btn { min-width: 240px; justify-content: center; font-weight: 600; color: var(--nd-bronze-strong); border-color: color-mix(in srgb, var(--nd-bronze) 30%, var(--nd-card)); background: var(--nd-card); cursor: pointer; }
+.pr-more .pr-more-btn:hover { background: var(--accent-soft); border-color: var(--nd-bronze); }
+
+/* Panneau « Demander à Nordla » */
+.ask-panel { border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow-lg); }
+.ask-head h2 { font-weight: 700; letter-spacing: -0.01em; }
+
+/* Téléphone : indicateurs sur deux colonnes compactes */
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-card { padding: 14px; min-height: 0; }
+  .kpi-card:has(> .kpi-ico) { grid-template-columns: minmax(0, 1fr); }
+  .kpi-card > .kpi-ico { grid-row: auto; width: 36px; height: 36px; margin-bottom: 6px; }
+  .kpi-card > .kpi-ico .nordla-icon { width: 26px; height: 26px; }
+  .kpi-card:has(> .kpi-ico) > .kpi-label, .kpi-card:has(> .kpi-ico) > .kpi-value { grid-column: 1; }
+  .kpi-value { font-size: 21px; }
+  .kpi-label { font-size: 12px; }
+  .ex-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ex-kpi { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; }
+  .ex-kpi-ico { width: 36px; height: 36px; }
+  .ex-kpi-value { font-size: 21px; }
+  .insight-title { font-size: 22px; }
+  .hero h1, .wc-hero.hero h1 { font-size: 24px; }
+  .pr-more .pr-more-btn { width: 100%; min-width: 0; }
+  .kpi-delta-row { flex-wrap: wrap; row-gap: 2px; }
+  .kpi-note { min-width: 0; overflow-wrap: anywhere; }
+  .insight-left, .insight-right { padding: 22px 18px; }
+  .insight-actions > * { white-space: normal; text-align: left; }
+}
+
+/* Standard D45 mobile commun à tous les modules (<= 900 px) : en-tête ☰ + nom du module (+ « Demander à Nordla » à droite),
+   rubriques dessous, icônes au violet d'Analyses, contexte (état, période, langue, compte) en tête du contenu. */
+.an-mtitle { display: none; }
+@media (max-width: 900px) {
+  .main.mainarea { padding-top: 0; }
+  .module-head { padding: 0; gap: 0; flex-wrap: wrap; align-items: center; border-bottom: 0; margin: 0 -16px 14px; }
+  .module-head > .menu-toggle { margin: 10px 12px 10px 16px; }
+  .module-head > .an-mtitle { display: block; flex: 1; min-width: 0; font: 700 var(--nd-mtitle-fs)/1.2 var(--nd-font); letter-spacing: -0.01em; color: var(--nd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .module-head > .back-core { display: none; }
+  .module-head > .module-ask { order: 2; align-self: center; margin: 0 16px 0 8px; padding: 8px 12px; font-size: 12.5px; min-height: 36px; }
+  .module-head > .analytics-tabs { order: 3; flex: 1 0 100%; min-height: var(--nd-mtab-h); padding: 0 12px; gap: 4px; border-top: var(--nd-line); border-bottom: var(--nd-line); }
+  .module-head .analytics-tab { padding: 12px 6px; margin-right: 10px; gap: 8px; font-size: var(--nd-mtab-fs); font-weight: 600; color: var(--nd-text-2); }
+  .module-head .analytics-tab.active { color: var(--nd-text); font-weight: 700; }
+  .module-head .analytics-tab.active::after { left: 0; right: 0; border-radius: 0; }
+  .module-head .analytics-tab-icon svg { width: var(--nd-mtab-ico); height: var(--nd-mtab-ico); }
+  .topbar > .topbar-title { display: none; }
+}
+/* Demande du propriétaire (30/11) : sur téléphone, le choix de langue n'est pas dans les modules (il reste sur la page principale du Core) */
+@media (max-width: 900px) { .langswitch { display: none; } }
+/* Ordinateur (propriétaire, 30/11) : « Nordla + module » AU-DESSUS du menu du module, menu aligné à gauche. Le logo de l'en-tête
+   (an-mtitle) s'affiche en texte seul sur sa propre ligne, au-dessus des rubriques ; il n'est plus répété dans la barre du dessous. */
+@media (min-width: 901px) {
+  .module-head { flex-wrap: wrap; row-gap: 0; padding: 18px 24px 0; }
+  .module-head > .an-mtitle { display: block; flex: 0 0 100%; order: -1; padding: 0 0 10px; }
+  .module-head > .an-mtitle .nd-lockup-mark { display: none; }
+  .module-head > .analytics-tabs { padding-left: 0; margin-left: 0; }
+  .topbar > .topbar-title { display: none; }
+  .topbar { justify-content: flex-end; }
+}
+@media (min-width: 901px) { .main.mainarea > .module-head { margin: -20px -36px 16px; } } /* en-tête et menu collés au bord : alignés à gauche comme les autres modules (24 px) */
+
+/* Lot icônes/graphiques D45 : graphiques ajoutés aux cartes de comparaison et de période */
+.ex-cp-chart { margin: 4px 0 14px; }
+.ex-per-stacks { display: grid; gap: 10px; margin: 6px 0 12px; }
+/* Lot icônes D45 : vignette d'un produit sans image = picto produit partagé (jamais une autre photo) */
+.rank-thumb, .pr-thumb.empty { display: inline-grid; place-items: center; background: color-mix(in srgb, var(--nd-module-analytics) 8%, var(--nd-card)); }
+.rank-thumb::after, .pr-thumb.empty::after { content: ""; width: 56%; height: 56%; background-color: var(--nd-module-analytics); opacity: .6; -webkit-mask: url('/nordla-assets/icons/produit.svg') center / contain no-repeat; mask: url('/nordla-assets/icons/produit.svg') center / contain no-repeat; }
+.ex-per-stack-cap { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--nd-text-2); margin-bottom: 5px; }
+.ex-per-stack-cap strong { color: var(--nd-text); }

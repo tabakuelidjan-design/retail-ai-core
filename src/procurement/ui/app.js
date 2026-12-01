@@ -71,7 +71,7 @@ function thumb(ref, cls = 'thumb') {
   return img;
 }
 const chip = (t, k = '') => h('span', { class: `chip ${k}` }, t);
-const empty = (t) => h('p', { class: 'empty' }, t);
+const empty = (t, kind) => h('p', { class: kind ? `empty k-${kind}` : 'empty' }, t); // kind = picto of the empty state (app.css, lot icônes D45)
 const stale = (res) => (res.stale ? h('div', { class: 'note' }, `Connexion indisponible : données du ${fmtDate(res.at)} à ${fmtTime(res.at)}.`) : null);
 const fail = (res) => h('div', { class: 'warn' }, res.status === 401 ? ERRORS_FR.UNAUTHORIZED : res.status === 0 ? 'Impossible de joindre le serveur (connexion coupée ou lente) et aucune donnée précédente n’est gardée pour cet écran.' : `Impossible de charger : ${res.error ?? res.status}`, res.status === 401 ? null : h('div', {}, h('button', { class: 'btn sec', onclick: () => render() }, 'Réessayer')));
 function field(label, input, hint) { return h('div', {}, h('label', {}, label), input, hint ? h('div', { class: 'small muted' }, hint) : null); }
@@ -88,7 +88,7 @@ async function screenVisits() {
   if (!res.data) { put(box, fail(res)); return; }
   put(box, stale(res), pendingNote(),
     h('button', { class: 'btn fab', onclick: () => go('newVisit') }, '＋ Nouvelle visite'),
-    res.data.visits.length ? h('ul', { class: 'list' }, res.data.visits.map((v) => h('li', {}, h('button', { class: 'tap', onclick: () => go('visit', { id: v.id }) }, h('div', { class: 'grow' }, h('div', { class: 'nm' }, v.supplier), h('div', { class: 'sub' }, `${fmtDate(v.date)}${v.place ? ` · ${v.place}` : ''} · ${v.products} produit${v.products > 1 ? 's' : ''}`)), chip(v.status === 'OPEN' ? 'ouverte' : 'clôturée', v.status === 'OPEN' ? 'g' : ''))))) : empty('Aucune visite pour l’instant. Appuyez sur « Nouvelle visite » chez un fournisseur.'),
+    res.data.visits.length ? h('ul', { class: 'list' }, res.data.visits.map((v) => h('li', {}, h('button', { class: 'tap', onclick: () => go('visit', { id: v.id }) }, h('div', { class: 'grow' }, h('div', { class: 'nm' }, v.supplier), h('div', { class: 'sub' }, `${fmtDate(v.date)}${v.place ? ` · ${v.place}` : ''} · ${v.products} produit${v.products > 1 ? 's' : ''}`)), chip(v.status === 'OPEN' ? 'ouverte' : 'clôturée', v.status === 'OPEN' ? 'g' : ''))))) : empty('Aucune visite pour l’instant. Appuyez sur « Nouvelle visite » chez un fournisseur.', 'visits'),
     h('button', { class: 'btn sec', onclick: () => go('import') }, 'Importer depuis China Sourcing'));
 }
 function pendingNote() { const n = outbox.pending().length + outbox.rejected().length; return n ? h('button', { class: 'btn sec', onclick: () => go('outbox') }, `Saisies sur ce téléphone, pas encore envoyées : ${n}`) : null; }
@@ -265,7 +265,7 @@ async function screenOrders() {
   const rcv = await getJson('/api/purchase-orders?status=RECEIVED'); // received orders stay reachable (their goods receipt and their Finance file)
   put(box, stale(res), pendingNote(), h('button', { class: 'btn sec', onclick: () => go('suppliers') }, 'Fournisseurs et offres'));
   const all = [...res.data.purchaseOrders, ...(rcv.data?.purchaseOrders ?? [])];
-  if (!all.length) put(box, empty('Aucun bon de commande en cours. Comparez des offres, ajoutez-les à la sélection, puis créez un brouillon.'));
+  if (!all.length) put(box, empty('Aucun bon de commande en cours. Comparez des offres, ajoutez-les à la sélection, puis créez un brouillon.', 'orders'));
   for (const [st, title] of PO_GROUPS) { const rows = all.filter((p) => p.status === st); if (!rows.length) continue; put(box, h('h3', {}, `${title} (${rows.length})`), h('ul', { class: 'list' }, rows.map((p) => h('li', {}, h('button', { class: 'tap', onclick: () => go('po', { id: p.id }) }, h('div', { class: 'grow' }, h('div', { class: 'nm' }, `${p.number} · ${p.supplier.name}`), h('div', { class: 'sub' }, `${p.lines.length} produit(s) · livraison prévue ${fmtDate(p.expectedDate)}`)), h('div', { class: 'nm' }, fmtMoney(p.totalMinor, p.currency)))))));
   }
 }
@@ -341,7 +341,7 @@ async function screenReceipt({ id }) {
 function screenOutbox() {
   setHead('Sur ce téléphone', 'Saisies pas encore envoyées', true);
   const q = outbox.list();
-  swap(main, h('div', {}, q.length ? h('ul', { class: 'list' }, q.map((x) => h('li', { class: 'card' }, h('div', { class: 'nm' }, x.label), h('div', { class: x.state === 'REJECTED' ? 'warn' : 'small muted' }, x.state === 'REJECTED' ? `Refusé par le serveur : ${x.error}` : `En attente${x.error ? ` — ${x.error}` : ''} · ${x.attempts} essai(s)`), h('div', { class: 'row' }, x.state === 'REJECTED' ? h('button', { class: 'btn sec', onclick: () => { outbox.retryRejected(x.id); outbox.flush({ force: true }).then(refreshAfterSend); render(); } }, 'Réessayer') : null, h('button', { class: 'btn danger', onclick: async () => { if (confirm('Supprimer cette saisie du téléphone ? Elle ne sera jamais envoyée.')) { await outbox.remove(x.id); render(); } } }, 'Supprimer'))))) : empty('Tout est envoyé.'), q.length ? h('button', { class: 'btn', onclick: () => outbox.flush({ force: true }).then((n) => { refreshAfterSend(n); render(); }) }, 'Envoyer maintenant') : null));
+  swap(main, h('div', {}, q.length ? h('ul', { class: 'list' }, q.map((x) => h('li', { class: 'card' }, h('div', { class: 'nm' }, x.label), h('div', { class: x.state === 'REJECTED' ? 'warn' : 'small muted' }, x.state === 'REJECTED' ? `Refusé par le serveur : ${x.error}` : `En attente${x.error ? ` — ${x.error}` : ''} · ${x.attempts} essai(s)`), h('div', { class: 'row' }, x.state === 'REJECTED' ? h('button', { class: 'btn sec', onclick: () => { outbox.retryRejected(x.id); outbox.flush({ force: true }).then(refreshAfterSend); render(); } }, 'Réessayer') : null, h('button', { class: 'btn danger', onclick: async () => { if (confirm('Supprimer cette saisie du téléphone ? Elle ne sera jamais envoyée.')) { await outbox.remove(x.id); render(); } } }, 'Supprimer'))))) : empty('Tout est envoyé.', 'done'), q.length ? h('button', { class: 'btn', onclick: () => outbox.flush({ force: true }).then((n) => { refreshAfterSend(n); render(); }) }, 'Envoyer maintenant') : null));
 }
 
 async function screenImport() {
@@ -354,7 +354,7 @@ async function screenImport() {
     (r.issues ?? []).some((i) => i.code === 'NO_SUPPLIER') && lastTry ? supplierForm() : null)); };
   put(box, res.data.cases.length ? h('ul', { class: 'list' }, res.data.cases.map((c) => h('li', { class: 'card' }, h('div', { class: 'nm' }, c.name || c.id), h('div', { class: 'sub' }, `${c.supplier ?? 'fournisseur ?'} · ${c.quotes} devis · ${c.photos} photo(s)${c.recoveredFrom ? ` · copie récupérée de ${c.recoveredFrom}` : ''}`),
     h('button', { class: 'btn', onclick: async () => { lastTry = { caseId: c.id }; const r = await request('POST', '/api/sourcing/import', { key: uid('imp'), body: { caseId: c.id } }); if (r.status === 200) show(r.json); else banner(errText(r), 'err'); } }, 'Importer'),
-    h('button', { class: 'btn sec', onclick: async () => { const qty = parseInteger(prompt('Quantité du bon brouillon :')); if (!qty) return; const exp = prompt('Livraison souhaitée (AAAA-MM-JJ) :', new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10)); if (!exp) return; const fxr = prompt('Taux de change vers EUR si le prix n’est pas en euros (ex. 0,92), sinon laisser vide :'); const body = { caseId: c.id, qty, expectedDate: exp }; lastTry = body; if (fxr && parseDecimal(fxr)) body.fxRate = parseDecimal(fxr); const r = await request('POST', '/api/sourcing/import', { key: uid('impo'), body }); if (r.status === 200) show(r.json); else banner(errText(r), 'err'); } }, 'Importer + brouillon de commande')))) : empty('Aucun dossier China Sourcing trouvé.'), out);
+    h('button', { class: 'btn sec', onclick: async () => { const qty = parseInteger(prompt('Quantité du bon brouillon :')); if (!qty) return; const exp = prompt('Livraison souhaitée (AAAA-MM-JJ) :', new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10)); if (!exp) return; const fxr = prompt('Taux de change vers EUR si le prix n’est pas en euros (ex. 0,92), sinon laisser vide :'); const body = { caseId: c.id, qty, expectedDate: exp }; lastTry = body; if (fxr && parseDecimal(fxr)) body.fxRate = parseDecimal(fxr); const r = await request('POST', '/api/sourcing/import', { key: uid('impo'), body }); if (r.status === 200) show(r.json); else banner(errText(r), 'err'); } }, 'Importer + brouillon de commande')))) : empty('Aucun dossier China Sourcing trouvé.', 'search'), out);
 }
 
 /** Stock state of one product, with the existing reorder rule (queries.js reorderAlerts): no threshold = not classed. */
@@ -379,14 +379,14 @@ async function screenStock() {
   const draw = () => {
     const q = search.value.trim().toLowerCase(); const f = filter.value;
     const shown = rows.filter(({ i, st }) => (f === 'all' || st.key === f) && (!q || `${i.name} ${i.sku}`.toLowerCase().includes(q)));
-    swap(tbody, shown.length ? shown.map(({ i, st }) => h('tr', {}, h('td', {}, h('button', { class: 'linkbtn', onclick: () => go('stockItem', { item: i, locations: d.locations }) }, i.name)), h('td', {}, i.sku), h('td', { class: 'n' }, String(i.available)), h('td', {}, chip(st.label, st.tone)))) : h('tr', {}, h('td', { colspan: 4 }, empty('Aucun produit ne correspond à cette recherche ou à ce filtre.'))));
+    swap(tbody, shown.length ? shown.map(({ i, st }) => h('tr', {}, h('td', {}, h('button', { class: 'linkbtn', onclick: () => go('stockItem', { item: i, locations: d.locations }) }, i.name)), h('td', {}, i.sku), h('td', { class: 'n' }, String(i.available)), h('td', {}, chip(st.label, st.tone)))) : h('tr', {}, h('td', { colspan: 4 }, empty('Aucun produit ne correspond à cette recherche ou à ce filtre.', 'search'))));
   };
   search.oninput = draw; filter.onchange = draw;
   put(box, stale(res),
     h('div', { class: 'rc-grid' },
-      h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'Références'), h('div', { class: 'big' }, String(rows.length))),
-      h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'Unités en stock'), h('div', { class: 'big' }, String(units))),
-      h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'Stock faible'), h('div', { class: 'big' }, String(low)), h('div', { class: 'small muted' }, n('out') ? `dont ${n('out')} en rupture` : 'aucune rupture'))),
+      h('div', { class: 'card', 'data-k': 'refs' }, h('div', { class: 'small muted' }, 'Références'), h('div', { class: 'big' }, String(rows.length))),
+      h('div', { class: 'card', 'data-k': 'units' }, h('div', { class: 'small muted' }, 'Unités en stock'), h('div', { class: 'big' }, String(units))),
+      h('div', { class: 'card', 'data-k': 'low' }, h('div', { class: 'small muted' }, 'Stock faible'), h('div', { class: 'big' }, String(low)), h('div', { class: 'small muted' }, n('out') ? `dont ${n('out')} en rupture` : 'aucune rupture'))),
     n('nothreshold') ? h('div', { class: 'note' }, `${n('nothreshold')} produit(s) sans seuil de réapprovisionnement : ils ne sont pas classés en stock faible tant que le seuil n’est pas défini.`) : null,
     h('div', { class: 'card' }, h('h2', {}, 'Stock disponible'), h('div', { class: 'row' }, search, filter),
       h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Produit'), h('th', {}, 'Référence'), h('th', { class: 'n' }, 'Disponible'), h('th', {}, 'État'))), tbody)),
@@ -447,6 +447,7 @@ async function screenReceive({ id }) {
 const SCREENS = { visits: screenVisits, newVisit: screenNewVisit, visit: screenVisit, capture: screenCapture, items: screenItems, item: screenItem, compare: screenCompare, orders: screenOrders, po: screenPo, receipt: screenReceipt, outbox: screenOutbox, import: screenImport, stock: screenStock, stockItem: screenStockItem, receive: screenReceive, newLocation: V1.newLocation, suppliers: V1.suppliers, newSupplier: V1.newSupplier, supplier: V1.supplier, newOffer: V1.newOffer, adjust: V1.adjust, transfer: V1.transfer, history: V1.history, count: V1.count, requests: V1.requests };
 async function render() {
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === S.tab)));
+  { const strip = document.querySelector('.tabs'); const on = strip?.querySelector('button[aria-current="true"]'); if (on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2; } // standard D45 : la rubrique active reste visible
   netBadge();
   const top = S.stack.at(-1);
   try { await (top ? SCREENS[top.name](top.params) : ({ visits: screenVisits, items: screenItems, compare: screenCompare, orders: screenOrders, stock: screenStock })[S.tab]()); } catch (e) { swap(main, h('div', { class: 'warn' }, `Erreur d’affichage : ${e.message}`)); }

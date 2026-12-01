@@ -222,3 +222,269 @@ a.nd-module:hover { border-color: var(--nd-bronze-light); }
 .nd-modules.is-grid .nd-module .nd-badge { grid-column: 2; justify-self: start; }
 .nd-modules.is-grid .nd-module .nd-chevron { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .nd-modules.is-grid .nd-module-desc { -webkit-line-clamp: 3; }
+
+/* =====================================================================================================================
+   STANDARD GRAPHIQUE D45 (30/11/2026) - composants issus de la maquette E-commerce validée, partagés par tous les modules.
+   Référence : docs/design/nordla-standard-graphique-v2.md. Classes nouvelles uniquement (aucune classe existante modifiée).
+   La couleur du module se donne par --nd-module sur un ancêtre (défaut : bronze Nordla).
+   ===================================================================================================================== */
+.nd-panel { background: var(--nd-card); border: var(--nd-line); border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow); padding: 18px 20px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.nd-panel-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.nd-panel-h h2, .nd-panel-h h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--nd-text); letter-spacing: -0.01em; line-height: 1.3; }
+.nd-panel-h p { margin: 3px 0 0; font-size: 12.5px; color: var(--nd-text-2, #6B7280); }
+.nd-panel-h .nd-ico { flex: 0 0 auto; }
+.nd-titleline { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.nd-link { font: inherit; font-size: 13px; font-weight: 600; color: var(--nd-bronze); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.nd-link::after { content: ' →'; }
+.nd-ico { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); color: var(--nd-module, var(--nd-bronze)); }
+/* KPI */
+.nd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+.nd-kpi { background: var(--nd-card); border: var(--nd-line); border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow); padding: 16px 18px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 14px; align-items: center; min-width: 0; }
+.nd-kpi-ico { grid-row: span 2; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); color: var(--nd-module, var(--nd-bronze)); }
+.nd-kpi-l { font-size: 13px; color: var(--nd-text-2, #4B5563); }
+.nd-kpi-v { font-size: 26px; font-weight: 700; color: var(--nd-text); line-height: 1.15; letter-spacing: -0.02em; }
+.nd-kpi-v.na { font-size: 16px; color: var(--nd-text-2, #6B7280); font-weight: 600; }
+.nd-kpi-f { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; margin-top: 6px; font-size: 12px; color: var(--nd-text-2, #6B7280); }
+.nd-kpi-f > span { min-width: 0; }
+.nd-kpi-f .nc-chart, .nd-kpi-f [data-nc] { width: 104px; flex: 0 0 104px; }
+.nd-delta { font-weight: 700; } .nd-delta.up { color: var(--nd-success); } .nd-delta.down { color: var(--nd-error); }
+/* pastilles, filtres, sélecteur */
+.nd-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; border-radius: 8px; padding: 3px 9px; white-space: nowrap; background: var(--nd-neutral-tint); color: #4B5563; }
+.nd-pill.is-ok { background: var(--nd-success-tint); color: var(--nd-success); } .nd-pill.is-warn { background: #FBF1E4; color: #9A5B12; } .nd-pill.is-bad { background: var(--nd-error-tint); color: var(--nd-error); }
+.nd-pill.is-info { background: color-mix(in srgb, var(--nd-module, #0E7C86) 12%, #fff); color: var(--nd-module, #0E7C86); }
+.nd-pill.has-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.nd-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.nd-filter { font: inherit; font-size: 13px; border: var(--nd-line); background: #fff; color: #374151; border-radius: 999px; padding: 6px 12px; cursor: pointer; min-height: 34px; }
+.nd-filter[aria-pressed="true"] { background: var(--nd-text); border-color: var(--nd-text); color: #fff; }
+.nd-seg { display: inline-flex; background: var(--nd-neutral-tint); border-radius: 10px; padding: 3px; gap: 2px; }
+.nd-seg button { font: inherit; font-size: 12.5px; border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: #4B5563; }
+.nd-seg button[aria-pressed="true"] { background: #fff; color: var(--nd-text); font-weight: 600; box-shadow: var(--nd-shadow); }
+/* boutons d'action (complètent .nd-btn existant) */
+.nd-action { font: inherit; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 8px 14px; min-height: 36px; cursor: pointer; white-space: nowrap; border: 1px solid var(--nd-bronze); background: var(--nd-bronze); color: var(--nd-on-accent); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nd-action-ghost { background: #fff; color: var(--nd-text); border-color: var(--nd-border); }
+/* lignes de liste */
+.nd-rows { display: flex; flex-direction: column; }
+.nd-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: var(--nd-line); min-width: 0; }
+.nd-row:first-child { border-top: 0; }
+.nd-row-m { flex: 1; min-width: 0; } .nd-row-t { font-weight: 600; font-size: 14px; color: var(--nd-text); } .nd-row-s { font-size: 12px; color: #6B7280; margin-top: 2px; }
+/* logos de plateformes */
+.nd-logo { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; background: #fff; border: var(--nd-line); display: grid; place-items: center; overflow: hidden; }
+.nd-logo img { width: 20px; height: 20px; object-fit: contain; }
+.nd-logo.mono { color: #fff; border: 0; background: #6B7280; font-weight: 800; font-size: 13px; }
+/* état vide / indisponible, avec l'action pour le compléter */
+.nd-state { border: 1.5px dashed #D7DBE2; border-radius: 14px; padding: 16px; display: flex; gap: 14px; align-items: center; background: #FBFCFD; flex-wrap: wrap; }
+.nd-state .nd-ico { background: #F1F3F6; color: #6B7280; }
+.nd-state-t { flex: 1; min-width: 160px; } .nd-state-t strong { display: block; font-size: 14px; color: var(--nd-text); } .nd-state-t span { font-size: 12.5px; color: #6B7280; }
+/* mini-statistiques */
+.nd-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.nd-mini { background: #F9FAFB; border: var(--nd-line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.nd-mini span { font-size: 12px; color: #6B7280; display: block; } .nd-mini strong { font-size: 20px; color: var(--nd-text); }
+.nd-mini.na strong { font-size: 14px; color: #6B7280; }
+/* tableau de données compact */
+.nd-scroll { overflow-x: auto; }
+.nd-dtable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.nd-dtable th { text-align: right; font-size: 12px; font-weight: 600; color: #6B7280; padding: 8px 10px; background: #F9FAFB; }
+.nd-dtable td { text-align: right; padding: 11px 10px; border-top: var(--nd-line); color: var(--nd-text); white-space: nowrap; }
+.nd-dtable th:first-child, .nd-dtable td:first-child { text-align: left; }
+/* jauge */
+.nd-gauge { height: 12px; border-radius: 999px; background: var(--nd-neutral-tint); overflow: hidden; } .nd-gauge i { display: block; height: 100%; background: var(--nd-module, var(--nd-bronze)); }
+/* panneau de détail (au clic) */
+.nd-scrim { position: fixed; inset: 0; background: var(--nd-scrim); z-index: 80; }
+.nd-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: #fff; z-index: 81; box-shadow: -12px 0 32px rgba(17, 24, 39, .18); display: flex; flex-direction: column; }
+.nd-drawer-h { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: var(--nd-line); }
+.nd-drawer-b { overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+/* grille de tableau de bord */
+.nd-dash { display: grid; gap: 16px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.nd-c12 { grid-column: span 12; } .nd-c8 { grid-column: span 8; } .nd-c7 { grid-column: span 7; } .nd-c6 { grid-column: span 6; } .nd-c5 { grid-column: span 5; } .nd-c4 { grid-column: span 4; } .nd-c3 { grid-column: span 3; }
+@media (max-width: 1100px) { .nd-c8, .nd-c7, .nd-c6, .nd-c5, .nd-c4, .nd-c3 { grid-column: span 12; } }
+@media (max-width: 760px) {
+  .nd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .nd-kpi { grid-template-columns: 1fr; padding: 12px; } .nd-kpi-ico { grid-row: auto; width: 34px; height: 34px; } .nd-kpi-v { font-size: 21px; }
+  .nd-kpi-f { flex-wrap: wrap; } .nd-kpi-f .nc-chart, .nd-kpi-f [data-nc] { width: 100%; flex-basis: 100%; }
+  .nd-panel { padding: 14px; } .nd-link { white-space: normal; }
+  .nd-action { min-height: 40px; }
+  .nd-drawer { top: auto; height: 86vh; border-radius: 18px 18px 0 0; }
+}
+
+/* Couleur propre à chaque module (standard D45, §1) : définie ICI seulement, posée sur la racine du module.
+   Les composants nd-* la lisent par --nd-module (icônes teintées, pastille d'information, jauge). */
+:root { --nd-module-analytics: #7842B8; --nd-module-finance: #46778D; --nd-module-home: #A87932; --nd-module-procurement: #E87924; --nd-module-sourcing: #B92335; --nd-module-growth: #D1A44F; --nd-module-settings: #6B7280; --nd-module-marketing: #F17821; --nd-module-creation: #C84FA4; }
+[data-module="analytics"] { --nd-module: var(--nd-module-analytics); }
+[data-module="finance"] { --nd-module: var(--nd-module-finance); }
+.nx-home { --nd-module: var(--nd-module-home); } /* Accueil du Core (lot C1, rendu validé) */
+
+/* Standard D45 mobile (propriétaire, 30/11) : TOUS les modules ont la même mise en page sur téléphone et tablette (<= 900 px).
+   En-tête : ☰ du menu Nordla, nom du module ; barre des rubriques dessous : icône au trait dans la couleur du module + libellé,
+   rubrique active soulignée. Les mesures sont ici, une seule fois ; chaque module les applique à ses propres éléments. */
+:root { --nd-mhead-h: 60px; --nd-mtab-h: 48px; --nd-mtab-ico: 20px; --nd-mtitle-fs: 17px; --nd-mtab-fs: 13.5px; }
+
+/* Logo de module (propriétaire, 30/11) : monogramme officiel + « Nordla » + nom du module en petites capitales bronze,
+   à la place du nom du module dans l'en-tête mobile de chaque module (même dessin que la marque de Sourcing). */
+.nd-lockup { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; }
+.nd-lockup-mark { flex: 0 0 32px; width: 32px; height: 32px; background: url('/nordla-assets/brand/nordla-monogram.svg') center / contain no-repeat; }
+.nd-lockup-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1; }
+.nd-lockup-txt b { font: 700 19px/1 var(--nd-font); letter-spacing: -0.02em; color: var(--nd-navy); }
+.nd-lockup-txt small { margin-top: 2px; padding-top: 2px; font: 700 9.5px/1.35 var(--nd-font); /* hauteur de ligne suffisante : les accents des capitales (È, É) ne sont pas coupés */ letter-spacing: 0.16em; text-transform: uppercase; color: var(--nd-bronze); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* En-tête de module des pages statiques (lot C8 : Création, Marketing) : menu Nordla à gauche, « Nordla + MODULE » aligné à gauche à 24 px.
+   Sur téléphone : bouton ☰ + monogramme. */
+.nd-modhead { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 24px 4px; box-sizing: border-box; background: var(--nd-card); }
+.nd-modhead [data-nordla-core-toggle]:empty { display: none; }
+@media (min-width: 901px) { .nd-modhead .nd-lockup-mark, .nd-modhead [data-nordla-core-toggle] { display: none; } }
+@media (max-width: 900px) { .nd-modhead { min-height: var(--nd-mhead-h, 60px); padding: 8px 16px; border-bottom: 1px solid var(--nd-line); } }
+
+/* === Pictos et logos partagés (D45, lot icônes) : généré par docs/design/gen-nordla-icons.py ===
+   .nd-ph[data-ico=nom] = icône Phosphor duotone (assets/nordla/icons, MIT), couleur = currentColor (couleur du module par défaut).
+   .nd-plat[data-brand=cle] = logo de plateforme (assets/nordla/brands : Simple Icons 16.36.0, CC0, glyphe officiel d'une couleur) ;
+   .nd-plat.is-tile = logo sur pastille. Plateforme sans logo officiel disponible = picto neutre, jamais une imitation. */
+.nd-ph { display: inline-block; flex: 0 0 var(--nd-ico-s, 20px); width: var(--nd-ico-s, 20px); height: var(--nd-ico-s, 20px); background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; vertical-align: middle; }
+.nd-ph.is-sm { --nd-ico-s: 16px; } .nd-ph.is-lg { --nd-ico-s: 28px; }
+.nd-ph-bubble { display: inline-grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; color: var(--nd-module, var(--nd-bronze)); background: color-mix(in srgb, currentColor 10%, var(--nd-card)); }
+.nd-ph[data-ico="accueil"] { -webkit-mask-image: url('/nordla-assets/icons/accueil.svg'); mask-image: url('/nordla-assets/icons/accueil.svg'); }
+.nd-ph[data-ico="graphique"] { -webkit-mask-image: url('/nordla-assets/icons/graphique.svg'); mask-image: url('/nordla-assets/icons/graphique.svg'); }
+.nd-ph[data-ico="tendance-hausse"] { -webkit-mask-image: url('/nordla-assets/icons/tendance-hausse.svg'); mask-image: url('/nordla-assets/icons/tendance-hausse.svg'); }
+.nd-ph[data-ico="tendance-baisse"] { -webkit-mask-image: url('/nordla-assets/icons/tendance-baisse.svg'); mask-image: url('/nordla-assets/icons/tendance-baisse.svg'); }
+.nd-ph[data-ico="facture"] { -webkit-mask-image: url('/nordla-assets/icons/facture.svg'); mask-image: url('/nordla-assets/icons/facture.svg'); }
+.nd-ph[data-ico="facture-envoi"] { -webkit-mask-image: url('/nordla-assets/icons/facture-envoi.svg'); mask-image: url('/nordla-assets/icons/facture-envoi.svg'); }
+.nd-ph[data-ico="paiement"] { -webkit-mask-image: url('/nordla-assets/icons/paiement.svg'); mask-image: url('/nordla-assets/icons/paiement.svg'); }
+.nd-ph[data-ico="banque"] { -webkit-mask-image: url('/nordla-assets/icons/banque.svg'); mask-image: url('/nordla-assets/icons/banque.svg'); }
+.nd-ph[data-ico="euro"] { -webkit-mask-image: url('/nordla-assets/icons/euro.svg'); mask-image: url('/nordla-assets/icons/euro.svg'); }
+.nd-ph[data-ico="retard"] { -webkit-mask-image: url('/nordla-assets/icons/retard.svg'); mask-image: url('/nordla-assets/icons/retard.svg'); }
+.nd-ph[data-ico="validation"] { -webkit-mask-image: url('/nordla-assets/icons/validation.svg'); mask-image: url('/nordla-assets/icons/validation.svg'); }
+.nd-ph[data-ico="risque"] { -webkit-mask-image: url('/nordla-assets/icons/risque.svg'); mask-image: url('/nordla-assets/icons/risque.svg'); }
+.nd-ph[data-ico="information"] { -webkit-mask-image: url('/nordla-assets/icons/information.svg'); mask-image: url('/nordla-assets/icons/information.svg'); }
+.nd-ph[data-ico="opportunite"] { -webkit-mask-image: url('/nordla-assets/icons/opportunite.svg'); mask-image: url('/nordla-assets/icons/opportunite.svg'); }
+.nd-ph[data-ico="insight"] { -webkit-mask-image: url('/nordla-assets/icons/insight.svg'); mask-image: url('/nordla-assets/icons/insight.svg'); }
+.nd-ph[data-ico="recommandation"] { -webkit-mask-image: url('/nordla-assets/icons/recommandation.svg'); mask-image: url('/nordla-assets/icons/recommandation.svg'); }
+.nd-ph[data-ico="priorite"] { -webkit-mask-image: url('/nordla-assets/icons/priorite.svg'); mask-image: url('/nordla-assets/icons/priorite.svg'); }
+.nd-ph[data-ico="assistant"] { -webkit-mask-image: url('/nordla-assets/icons/assistant.svg'); mask-image: url('/nordla-assets/icons/assistant.svg'); }
+.nd-ph[data-ico="decision"] { -webkit-mask-image: url('/nordla-assets/icons/decision.svg'); mask-image: url('/nordla-assets/icons/decision.svg'); }
+.nd-ph[data-ico="explication"] { -webkit-mask-image: url('/nordla-assets/icons/explication.svg'); mask-image: url('/nordla-assets/icons/explication.svg'); }
+.nd-ph[data-ico="action"] { -webkit-mask-image: url('/nordla-assets/icons/action.svg'); mask-image: url('/nordla-assets/icons/action.svg'); }
+.nd-ph[data-ico="donnees-a-jour"] { -webkit-mask-image: url('/nordla-assets/icons/donnees-a-jour.svg'); mask-image: url('/nordla-assets/icons/donnees-a-jour.svg'); }
+.nd-ph[data-ico="donnees-partielles"] { -webkit-mask-image: url('/nordla-assets/icons/donnees-partielles.svg'); mask-image: url('/nordla-assets/icons/donnees-partielles.svg'); }
+.nd-ph[data-ico="vide"] { -webkit-mask-image: url('/nordla-assets/icons/vide.svg'); mask-image: url('/nordla-assets/icons/vide.svg'); }
+.nd-ph[data-ico="produit"] { -webkit-mask-image: url('/nordla-assets/icons/produit.svg'); mask-image: url('/nordla-assets/icons/produit.svg'); }
+.nd-ph[data-ico="stock"] { -webkit-mask-image: url('/nordla-assets/icons/stock.svg'); mask-image: url('/nordla-assets/icons/stock.svg'); }
+.nd-ph[data-ico="livraison"] { -webkit-mask-image: url('/nordla-assets/icons/livraison.svg'); mask-image: url('/nordla-assets/icons/livraison.svg'); }
+.nd-ph[data-ico="fournisseur"] { -webkit-mask-image: url('/nordla-assets/icons/fournisseur.svg'); mask-image: url('/nordla-assets/icons/fournisseur.svg'); }
+.nd-ph[data-ico="boutique"] { -webkit-mask-image: url('/nordla-assets/icons/boutique.svg'); mask-image: url('/nordla-assets/icons/boutique.svg'); }
+.nd-ph[data-ico="place-de-marche"] { -webkit-mask-image: url('/nordla-assets/icons/place-de-marche.svg'); mask-image: url('/nordla-assets/icons/place-de-marche.svg'); }
+.nd-ph[data-ico="cadeau"] { -webkit-mask-image: url('/nordla-assets/icons/cadeau.svg'); mask-image: url('/nordla-assets/icons/cadeau.svg'); }
+.nd-ph[data-ico="etiquette"] { -webkit-mask-image: url('/nordla-assets/icons/etiquette.svg'); mask-image: url('/nordla-assets/icons/etiquette.svg'); }
+.nd-ph[data-ico="clients"] { -webkit-mask-image: url('/nordla-assets/icons/clients.svg'); mask-image: url('/nordla-assets/icons/clients.svg'); }
+.nd-ph[data-ico="client"] { -webkit-mask-image: url('/nordla-assets/icons/client.svg'); mask-image: url('/nordla-assets/icons/client.svg'); }
+.nd-ph[data-ico="message"] { -webkit-mask-image: url('/nordla-assets/icons/message.svg'); mask-image: url('/nordla-assets/icons/message.svg'); }
+.nd-ph[data-ico="email"] { -webkit-mask-image: url('/nordla-assets/icons/email.svg'); mask-image: url('/nordla-assets/icons/email.svg'); }
+.nd-ph[data-ico="telephone"] { -webkit-mask-image: url('/nordla-assets/icons/telephone.svg'); mask-image: url('/nordla-assets/icons/telephone.svg'); }
+.nd-ph[data-ico="video"] { -webkit-mask-image: url('/nordla-assets/icons/video.svg'); mask-image: url('/nordla-assets/icons/video.svg'); }
+.nd-ph[data-ico="photo"] { -webkit-mask-image: url('/nordla-assets/icons/photo.svg'); mask-image: url('/nordla-assets/icons/photo.svg'); }
+.nd-ph[data-ico="publication"] { -webkit-mask-image: url('/nordla-assets/icons/publication.svg'); mask-image: url('/nordla-assets/icons/publication.svg'); }
+.nd-ph[data-ico="calendrier"] { -webkit-mask-image: url('/nordla-assets/icons/calendrier.svg'); mask-image: url('/nordla-assets/icons/calendrier.svg'); }
+.nd-ph[data-ico="notification"] { -webkit-mask-image: url('/nordla-assets/icons/notification.svg'); mask-image: url('/nordla-assets/icons/notification.svg'); }
+.nd-ph[data-ico="parametres"] { -webkit-mask-image: url('/nordla-assets/icons/parametres.svg'); mask-image: url('/nordla-assets/icons/parametres.svg'); }
+.nd-ph[data-ico="securite"] { -webkit-mask-image: url('/nordla-assets/icons/securite.svg'); mask-image: url('/nordla-assets/icons/securite.svg'); }
+.nd-ph[data-ico="cadenas"] { -webkit-mask-image: url('/nordla-assets/icons/cadenas.svg'); mask-image: url('/nordla-assets/icons/cadenas.svg'); }
+.nd-ph[data-ico="connexion"] { -webkit-mask-image: url('/nordla-assets/icons/connexion.svg'); mask-image: url('/nordla-assets/icons/connexion.svg'); }
+.nd-ph[data-ico="web"] { -webkit-mask-image: url('/nordla-assets/icons/web.svg'); mask-image: url('/nordla-assets/icons/web.svg'); }
+.nd-ph[data-ico="synchronisation"] { -webkit-mask-image: url('/nordla-assets/icons/synchronisation.svg'); mask-image: url('/nordla-assets/icons/synchronisation.svg'); }
+.nd-ph[data-ico="recherche"] { -webkit-mask-image: url('/nordla-assets/icons/recherche.svg'); mask-image: url('/nordla-assets/icons/recherche.svg'); }
+.nd-ph[data-ico="filtre"] { -webkit-mask-image: url('/nordla-assets/icons/filtre.svg'); mask-image: url('/nordla-assets/icons/filtre.svg'); }
+.nd-ph[data-ico="telecharger"] { -webkit-mask-image: url('/nordla-assets/icons/telecharger.svg'); mask-image: url('/nordla-assets/icons/telecharger.svg'); }
+.nd-ph[data-ico="importer"] { -webkit-mask-image: url('/nordla-assets/icons/importer.svg'); mask-image: url('/nordla-assets/icons/importer.svg'); }
+.nd-ph[data-ico="modifier"] { -webkit-mask-image: url('/nordla-assets/icons/modifier.svg'); mask-image: url('/nordla-assets/icons/modifier.svg'); }
+.nd-ph[data-ico="ajouter"] { -webkit-mask-image: url('/nordla-assets/icons/ajouter.svg'); mask-image: url('/nordla-assets/icons/ajouter.svg'); }
+.nd-ph[data-ico="historique"] { -webkit-mask-image: url('/nordla-assets/icons/historique.svg'); mask-image: url('/nordla-assets/icons/historique.svg'); }
+.nd-ph[data-ico="objectif"] { -webkit-mask-image: url('/nordla-assets/icons/objectif.svg'); mask-image: url('/nordla-assets/icons/objectif.svg'); }
+.nd-ph[data-ico="localisation"] { -webkit-mask-image: url('/nordla-assets/icons/localisation.svg'); mask-image: url('/nordla-assets/icons/localisation.svg'); }
+.nd-ph[data-ico="langue"] { -webkit-mask-image: url('/nordla-assets/icons/langue.svg'); mask-image: url('/nordla-assets/icons/langue.svg'); }
+.nd-ph[data-ico="audience"] { -webkit-mask-image: url('/nordla-assets/icons/audience.svg'); mask-image: url('/nordla-assets/icons/audience.svg'); }
+.nd-ph[data-ico="contenu"] { -webkit-mask-image: url('/nordla-assets/icons/contenu.svg'); mask-image: url('/nordla-assets/icons/contenu.svg'); }
+.nd-ph[data-ico="automatisation"] { -webkit-mask-image: url('/nordla-assets/icons/automatisation.svg'); mask-image: url('/nordla-assets/icons/automatisation.svg'); }
+.nd-ph[data-ico="lecture"] { -webkit-mask-image: url('/nordla-assets/icons/lecture.svg'); mask-image: url('/nordla-assets/icons/lecture.svg'); }
+.nd-ph[data-ico="grille"] { -webkit-mask-image: url('/nordla-assets/icons/grille.svg'); mask-image: url('/nordla-assets/icons/grille.svg'); }
+.nd-ph[data-ico="megaphone"] { -webkit-mask-image: url('/nordla-assets/icons/megaphone.svg'); mask-image: url('/nordla-assets/icons/megaphone.svg'); }
+.nd-ph[data-ico="pinceau"] { -webkit-mask-image: url('/nordla-assets/icons/pinceau.svg'); mask-image: url('/nordla-assets/icons/pinceau.svg'); }
+.nd-ph[data-ico="point-du-matin"] { -webkit-mask-image: url('/nordla-assets/icons/point-du-matin.svg'); mask-image: url('/nordla-assets/icons/point-du-matin.svg'); }
+.nd-ph[data-ico="changements"] { -webkit-mask-image: url('/nordla-assets/icons/changements.svg'); mask-image: url('/nordla-assets/icons/changements.svg'); }
+.nd-ph[data-ico="exploration"] { -webkit-mask-image: url('/nordla-assets/icons/exploration.svg'); mask-image: url('/nordla-assets/icons/exploration.svg'); }
+.nd-ph[data-ico="potentiel"] { -webkit-mask-image: url('/nordla-assets/icons/potentiel.svg'); mask-image: url('/nordla-assets/icons/potentiel.svg'); }
+.nd-ph[data-ico="entonnoir"] { -webkit-mask-image: url('/nordla-assets/icons/entonnoir.svg'); mask-image: url('/nordla-assets/icons/entonnoir.svg'); }
+.nd-ph[data-ico="pipeline"] { -webkit-mask-image: url('/nordla-assets/icons/pipeline.svg'); mask-image: url('/nordla-assets/icons/pipeline.svg'); }
+.nd-ph[data-ico="reception"] { -webkit-mask-image: url('/nordla-assets/icons/reception.svg'); mask-image: url('/nordla-assets/icons/reception.svg'); }
+.nd-ph[data-ico="reseaux"] { -webkit-mask-image: url('/nordla-assets/icons/reseaux.svg'); mask-image: url('/nordla-assets/icons/reseaux.svg'); }
+.nd-ph[data-ico="publicite"] { -webkit-mask-image: url('/nordla-assets/icons/publicite.svg'); mask-image: url('/nordla-assets/icons/publicite.svg'); }
+.nd-ph[data-ico="branchements"] { -webkit-mask-image: url('/nordla-assets/icons/branchements.svg'); mask-image: url('/nordla-assets/icons/branchements.svg'); }
+.nd-ph[data-ico="reglages"] { -webkit-mask-image: url('/nordla-assets/icons/reglages.svg'); mask-image: url('/nordla-assets/icons/reglages.svg'); }
+.nd-ph[data-ico="note"] { -webkit-mask-image: url('/nordla-assets/icons/note.svg'); mask-image: url('/nordla-assets/icons/note.svg'); }
+.nd-ph[data-ico="plus-options"] { -webkit-mask-image: url('/nordla-assets/icons/plus-options.svg'); mask-image: url('/nordla-assets/icons/plus-options.svg'); }
+.nd-ph[data-ico="micro"] { -webkit-mask-image: url('/nordla-assets/icons/micro.svg'); mask-image: url('/nordla-assets/icons/micro.svg'); }
+.nd-ph[data-ico="document"] { -webkit-mask-image: url('/nordla-assets/icons/document.svg'); mask-image: url('/nordla-assets/icons/document.svg'); }
+.nd-ph[data-ico="retour"] { -webkit-mask-image: url('/nordla-assets/icons/retour.svg'); mask-image: url('/nordla-assets/icons/retour.svg'); }
+.nd-ph[data-ico="suivant"] { -webkit-mask-image: url('/nordla-assets/icons/suivant.svg'); mask-image: url('/nordla-assets/icons/suivant.svg'); }
+.nd-ph[data-ico="fermer"] { -webkit-mask-image: url('/nordla-assets/icons/fermer.svg'); mask-image: url('/nordla-assets/icons/fermer.svg'); }
+.nd-ph[data-ico="a-faire"] { -webkit-mask-image: url('/nordla-assets/icons/a-faire.svg'); mask-image: url('/nordla-assets/icons/a-faire.svg'); }
+.nd-ph[data-ico="pieces"] { -webkit-mask-image: url('/nordla-assets/icons/pieces.svg'); mask-image: url('/nordla-assets/icons/pieces.svg'); }
+.nd-ph[data-ico="panier"] { -webkit-mask-image: url('/nordla-assets/icons/panier.svg'); mask-image: url('/nordla-assets/icons/panier.svg'); }
+.nd-ph[data-ico="batiment"] { -webkit-mask-image: url('/nordla-assets/icons/batiment.svg'); mask-image: url('/nordla-assets/icons/batiment.svg'); }
+.nd-ph[data-ico="livre"] { -webkit-mask-image: url('/nordla-assets/icons/livre.svg'); mask-image: url('/nordla-assets/icons/livre.svg'); }
+.nd-ph[data-ico="visites"] { -webkit-mask-image: url('/nordla-assets/icons/visites.svg'); mask-image: url('/nordla-assets/icons/visites.svg'); }
+.nd-ph[data-ico="sauvegarde"] { -webkit-mask-image: url('/nordla-assets/icons/sauvegarde.svg'); mask-image: url('/nordla-assets/icons/sauvegarde.svg'); }
+.nd-plat { --nd-plat-c: var(--nd-text-2); --nd-plat-s: 20px; position: relative; display: inline-block; flex: 0 0 var(--nd-plat-s); width: var(--nd-plat-s); height: var(--nd-plat-s); vertical-align: middle; }
+.nd-plat::before { content: ""; position: absolute; inset: 0; background-color: var(--nd-plat-c); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.nd-plat.is-sm { --nd-plat-s: 16px; }
+.nd-plat.is-tile { --nd-plat-s: 40px; border-radius: 12px; background: color-mix(in srgb, var(--nd-plat-c) 9%, var(--nd-card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nd-plat-c) 18%, transparent); }
+.nd-plat.is-tile::before { inset: 19%; }
+.nd-plat.is-tile.is-sm { --nd-plat-s: 32px; border-radius: 9px; }
+.nd-plat.is-tile:is([data-brand="woocommerce"], [data-brand="odoo"], [data-brand="ebay"])::before { inset: 12%; }
+.nd-plat-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.nd-plat[data-brand="shopify"] { --nd-plat-c: #7AB55C; }
+.nd-plat[data-brand="shopify"]::before { -webkit-mask-image: url('/nordla-assets/brands/shopify.svg'); mask-image: url('/nordla-assets/brands/shopify.svg'); }
+.nd-plat[data-brand="instagram"] { --nd-plat-c: #FF0069; }
+.nd-plat[data-brand="instagram"]::before { -webkit-mask-image: url('/nordla-assets/brands/instagram.svg'); mask-image: url('/nordla-assets/brands/instagram.svg'); }
+.nd-plat[data-brand="tiktok"] { --nd-plat-c: #000000; }
+.nd-plat[data-brand="tiktok"]::before { -webkit-mask-image: url('/nordla-assets/brands/tiktok.svg'); mask-image: url('/nordla-assets/brands/tiktok.svg'); }
+.nd-plat[data-brand="facebook"] { --nd-plat-c: #0866FF; }
+.nd-plat[data-brand="facebook"]::before { -webkit-mask-image: url('/nordla-assets/brands/facebook.svg'); mask-image: url('/nordla-assets/brands/facebook.svg'); }
+.nd-plat[data-brand="meta"], .nd-plat[data-brand="meta_ads"], .nd-plat[data-brand="meta-ads"] { --nd-plat-c: #0467DF; }
+.nd-plat[data-brand="meta"]::before, .nd-plat[data-brand="meta_ads"]::before, .nd-plat[data-brand="meta-ads"]::before { -webkit-mask-image: url('/nordla-assets/brands/meta.svg'); mask-image: url('/nordla-assets/brands/meta.svg'); }
+.nd-plat[data-brand="messenger"] { --nd-plat-c: #0866FF; }
+.nd-plat[data-brand="messenger"]::before { -webkit-mask-image: url('/nordla-assets/brands/messenger.svg'); mask-image: url('/nordla-assets/brands/messenger.svg'); }
+.nd-plat[data-brand="google"], .nd-plat[data-brand="google_business_profile"], .nd-plat[data-brand="google-business-profile"], .nd-plat[data-brand="gbp"], .nd-plat[data-brand="google_shopping"], .nd-plat[data-brand="google-shopping"] { --nd-plat-c: #4285F4; }
+.nd-plat[data-brand="google"]::before, .nd-plat[data-brand="google_business_profile"]::before, .nd-plat[data-brand="google-business-profile"]::before, .nd-plat[data-brand="gbp"]::before, .nd-plat[data-brand="google_shopping"]::before, .nd-plat[data-brand="google-shopping"]::before { -webkit-mask-image: url('/nordla-assets/brands/google.svg'); mask-image: url('/nordla-assets/brands/google.svg'); }
+.nd-plat[data-brand="google-ads"], .nd-plat[data-brand="google_ads"] { --nd-plat-c: #4285F4; }
+.nd-plat[data-brand="google-ads"]::before, .nd-plat[data-brand="google_ads"]::before { -webkit-mask-image: url('/nordla-assets/brands/googleads.svg'); mask-image: url('/nordla-assets/brands/googleads.svg'); }
+.nd-plat[data-brand="google-maps"] { --nd-plat-c: #4285F4; }
+.nd-plat[data-brand="google-maps"]::before { -webkit-mask-image: url('/nordla-assets/brands/googlemaps.svg'); mask-image: url('/nordla-assets/brands/googlemaps.svg'); }
+.nd-plat[data-brand="google-analytics"], .nd-plat[data-brand="ga4"], .nd-plat[data-brand="google_analytics"] { --nd-plat-c: #E37400; }
+.nd-plat[data-brand="google-analytics"]::before, .nd-plat[data-brand="ga4"]::before, .nd-plat[data-brand="google_analytics"]::before { -webkit-mask-image: url('/nordla-assets/brands/googleanalytics.svg'); mask-image: url('/nordla-assets/brands/googleanalytics.svg'); }
+.nd-plat[data-brand="whatsapp"] { --nd-plat-c: #25D366; }
+.nd-plat[data-brand="whatsapp"]::before { -webkit-mask-image: url('/nordla-assets/brands/whatsapp.svg'); mask-image: url('/nordla-assets/brands/whatsapp.svg'); }
+.nd-plat[data-brand="wechat"] { --nd-plat-c: #07C160; }
+.nd-plat[data-brand="wechat"]::before { -webkit-mask-image: url('/nordla-assets/brands/wechat.svg'); mask-image: url('/nordla-assets/brands/wechat.svg'); }
+.nd-plat[data-brand="woocommerce"] { --nd-plat-c: #96588A; }
+.nd-plat[data-brand="woocommerce"]::before { -webkit-mask-image: url('/nordla-assets/brands/woocommerce.svg'); mask-image: url('/nordla-assets/brands/woocommerce.svg'); }
+.nd-plat[data-brand="prestashop"] { --nd-plat-c: #DF0067; }
+.nd-plat[data-brand="prestashop"]::before { -webkit-mask-image: url('/nordla-assets/brands/prestashop.svg'); mask-image: url('/nordla-assets/brands/prestashop.svg'); }
+.nd-plat[data-brand="odoo"] { --nd-plat-c: #714B67; }
+.nd-plat[data-brand="odoo"]::before { -webkit-mask-image: url('/nordla-assets/brands/odoo.svg'); mask-image: url('/nordla-assets/brands/odoo.svg'); }
+.nd-plat[data-brand="pinterest"] { --nd-plat-c: #BD081C; }
+.nd-plat[data-brand="pinterest"]::before { -webkit-mask-image: url('/nordla-assets/brands/pinterest.svg'); mask-image: url('/nordla-assets/brands/pinterest.svg'); }
+.nd-plat[data-brand="youtube"] { --nd-plat-c: #FF0000; }
+.nd-plat[data-brand="youtube"]::before { -webkit-mask-image: url('/nordla-assets/brands/youtube.svg'); mask-image: url('/nordla-assets/brands/youtube.svg'); }
+.nd-plat[data-brand="etsy"] { --nd-plat-c: #F16521; }
+.nd-plat[data-brand="etsy"]::before { -webkit-mask-image: url('/nordla-assets/brands/etsy.svg'); mask-image: url('/nordla-assets/brands/etsy.svg'); }
+.nd-plat[data-brand="ebay"] { --nd-plat-c: #E53238; }
+.nd-plat[data-brand="ebay"]::before { -webkit-mask-image: url('/nordla-assets/brands/ebay.svg'); mask-image: url('/nordla-assets/brands/ebay.svg'); }
+.nd-plat[data-brand="zalando"] { --nd-plat-c: #FF6900; }
+.nd-plat[data-brand="zalando"]::before { -webkit-mask-image: url('/nordla-assets/brands/zalando.svg'); mask-image: url('/nordla-assets/brands/zalando.svg'); }
+.nd-plat[data-brand="amazon"]::before, .nd-plat[data-brand="bol"]::before, .nd-plat[data-brand="bolcom"]::before, .nd-plat[data-brand="marketplace"]::before { -webkit-mask-image: url('/nordla-assets/icons/place-de-marche.svg'); mask-image: url('/nordla-assets/icons/place-de-marche.svg'); }
+.nd-plat[data-brand="capcut"]::before { -webkit-mask-image: url('/nordla-assets/icons/video.svg'); mask-image: url('/nordla-assets/icons/video.svg'); }
+.nd-plat[data-brand="bancontact"]::before { -webkit-mask-image: url('/nordla-assets/icons/paiement.svg'); mask-image: url('/nordla-assets/icons/paiement.svg'); }
+.nd-plat[data-brand="peppol"]::before { -webkit-mask-image: url('/nordla-assets/icons/facture-envoi.svg'); mask-image: url('/nordla-assets/icons/facture-envoi.svg'); }
+.nd-plat[data-brand="bank"]::before, .nd-plat[data-brand="codabox"]::before { -webkit-mask-image: url('/nordla-assets/icons/banque.svg'); mask-image: url('/nordla-assets/icons/banque.svg'); }
+.nd-plat[data-brand="email"]::before { -webkit-mask-image: url('/nordla-assets/icons/email.svg'); mask-image: url('/nordla-assets/icons/email.svg'); }
+.nd-plat[data-brand="site"]::before, .nd-plat[data-brand="own_site"]::before { -webkit-mask-image: url('/nordla-assets/icons/web.svg'); mask-image: url('/nordla-assets/icons/web.svg'); }
+.nd-plat[data-brand="winbooks"]::before { -webkit-mask-image: url('/nordla-assets/icons/facture.svg'); mask-image: url('/nordla-assets/icons/facture.svg'); }
+.nd-plat[data-brand="vies"]::before, .nd-plat[data-brand="bce"]::before { -webkit-mask-image: url('/nordla-assets/icons/securite.svg'); mask-image: url('/nordla-assets/icons/securite.svg'); }
+/* === fin pictos et logos partagés === */

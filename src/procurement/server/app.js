@@ -16,9 +16,11 @@ import { ProcurementError } from '../errors.js';
 import { importSourcingCase, draftOrderFromCase } from '../sourcing-bridge.js';
 import { createFileCaseSource, isCaseId } from './case-source.js';
 import { capabilitiesOf, grantsOf, stockActor } from './permissions.js';
+import { readNordlaShared } from '../../shared/nordla-static.js';
 import { createV1Routes } from './routes-v1.js';
 
 const UI_DIR = fileURLToPath(new URL('../ui/', import.meta.url));
+const SHARED_CSS = new Set(['nordla-ds.css', 'nordla-tokens.css']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -286,6 +288,8 @@ export function createProcurementApp({ procurement, users, sourcingDir = null, s
 
   async function serveAsset(res, name) {
     if (!/^[A-Za-z0-9._-]+$/.test(name) || !MIME[extname(name)]) return send(res, 404, { error: 'NOT_FOUND' });
+    // The ONE Nordla Design System stylesheet and its module bridge (src/shared, read-only, exact names - never a copy in this folder).
+    if (SHARED_CSS.has(name)) { const a = await readNordlaShared(`/${name}`); if (!a) return send(res, 404, { error: 'NOT_FOUND' }); res.writeHead(200, { 'content-type': a.type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); return res.end(a.body); }
     try { const data = await asset(name); res.writeHead(200, { 'content-type': MIME[extname(name)], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); return res.end(data); } catch { return send(res, 404, { error: 'NOT_FOUND' }); }
   }
 

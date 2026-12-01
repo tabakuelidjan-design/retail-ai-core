@@ -6,10 +6,10 @@
   // A host that does not serve the Équipe page (the Connexions shell) must not link to it.
   const teamServed = () => { const sec = document.documentElement.dataset.nordlaSections; return !sec || sec.split(',').includes('team'); };
   const RUBRICS = [
-    { id: 'sign_in', slug: 'connexion', label: 'Connexion et récupération', scope: 'PERSONAL' },
-    { id: 'sessions', slug: 'sessions', label: 'Sessions et appareils', scope: 'PERSONAL' },
-    { id: 'activity', slug: 'activite', label: 'Activité de sécurité', scope: 'PERSONAL' },
-    { id: 'team', slug: 'equipe', label: 'Protection de l’équipe', scope: 'TEAM' },
+    { id: 'sign_in', slug: 'connexion', label: 'Connexion et récupération', scope: 'PERSONAL', ico: 'cadenas' },
+    { id: 'sessions', slug: 'sessions', label: 'Sessions et appareils', scope: 'PERSONAL', ico: 'telephone' },
+    { id: 'activity', slug: 'activite', label: 'Activité de sécurité', scope: 'PERSONAL', ico: 'historique' },
+    { id: 'team', slug: 'equipe', label: 'Protection de l’équipe', scope: 'TEAM', ico: 'securite' },
   ];
   const BY_SLUG = Object.fromEntries(RUBRICS.map((r) => [r.slug, r.id]));
   const wide = () => window.matchMedia('(min-width: 900px)').matches;
@@ -152,7 +152,7 @@
 
   // ---------------------------------------------------------------- page
   const BUILD = { sign_in: async (r) => signIn(r), sessions, activity, team };
-  function renderList() { listBox.replaceChildren(...RUBRICS.map((r) => h('a', { class: 'cx-row', href: `/settings/security/${r.slug}`, 'aria-current': current === r.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(r.id); } } }, h('span', { class: 'cx-row-name', text: r.label }), state(r.scope === 'TEAM' ? 'Équipe' : 'Personnel', r.scope === 'TEAM' ? 'wait' : 'todo')))); }
+  function renderList() { listBox.replaceChildren(...RUBRICS.map((r) => h('a', { class: 'cx-row', href: `/settings/security/${r.slug}`, 'aria-current': current === r.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(r.id); } } }, h('i', { class: 'nd-ph gn-row-ico', 'data-ico': r.ico, 'aria-hidden': 'true' }), h('span', { class: 'cx-row-name', text: r.label }), state(r.scope === 'TEAM' ? 'Équipe' : 'Personnel', r.scope === 'TEAM' ? 'wait' : 'todo')))); }
   async function open(id, replace = false) {
     const r = RUBRICS.find((x) => x.id === id); const nodes = await BUILD[id](r); if (!nodes) return;
     current = id; detail.replaceChildren(...[!wide() ? h('button', { class: 'cx-back', type: 'button', text: '‹ Retour', on: { click: () => go(null) } }) : null, ...nodes].filter(Boolean)); flash = null; renderList(); layout(); document.title = `Nordla AI · Paramètres · Sécurité · ${r.label}`;

@@ -57,6 +57,7 @@ window.NORDLA_DICTS.nl = Object.assign(window.NORDLA_DICTS.nl || {}, {
   'gr.pp.kpi.restockNote': 'Goede vraag, te weinig voorraad',
   'gr.pp.list.title': 'Producten',
   'gr.pp.list.desc': 'Elk product verkocht in de laatste {0} weken, met zijn Growth-status en het signaal dat die verklaart.',
+  'gr.list.more': 'Toon {0} meer ({1} resterend)',
   'gr.pp.list.foot': '{0} van {1} producten getoond',
   'gr.pp.quality.stock': 'Laatste voorraadmeting: {0} (gebruikt als ze jonger is dan {1} u)',
   'gr.pp.quality.noStock': 'Geen gesynchroniseerde voorraadmeting',

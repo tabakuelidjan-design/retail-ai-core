@@ -117,7 +117,7 @@
   // ------------------------------------------------------------------ roles
   async function viewRoles() {
     return [head('roles'),
-      h('div', { class: 'tm-roles' }, rights.roles.map((r) => h('div', { class: 'tm-rolecard' }, h('strong', { text: r.label }), h('p', { text: r.summary })))),
+      h('div', { class: 'tm-roles' }, rights.roles.map((r) => h('div', { class: 'tm-rolecard' }, h('span', { class: 'nd-ph-bubble', 'aria-hidden': 'true' }, h('i', { class: 'nd-ph', 'data-ico': ({ OWNER: 'securite', ADMIN: 'parametres', VIEWER: 'lecture', COLLABORATOR: 'clients', ACCOUNTANT: 'facture' })[r.id] ?? 'client' })), h('strong', { text: r.label }), h('p', { text: r.summary })))),
       h('p', { class: 'tm-note' }, h('strong', { text: 'Employé boutique' }), ' : ', rights.nextRole.note),
       h('p', { class: 'tm-note', text: 'Les appareils et la double authentification relèvent de Paramètres › Sécurité.' }), ...rightsGrid(),
       h('h3', { text: 'Ce que la grille ne montre pas' }), h('ul', { class: 'tm-ul' }, rights.notControlled.map((t) => h('li', { text: t })))];

@@ -4,9 +4,6 @@
 (() => {
   'use strict';
   const { h, api, shell, guard, app } = window.NordlaShell;
-  const NS = 'http://www.w3.org/2000/svg';
-  const icon = (paths) => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'cx-ico nt-row-ico'); s.setAttribute('aria-hidden', 'true'); for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); } return s; };
-  const ICON = { alerts: ['M6 9a6 6 0 0112 0c0 6 2 7 2 8H4c0-1 2-2 2-8z', 'M10 21h4'], inbox: ['M4 13l2-8h12l2 8', 'M4 13v6h16v-6', 'M4 13h5l1 2h4l1-2h5'], channels: ['M4 6h16', 'M4 12h16', 'M4 18h10'], rights: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z'] };
   const RUBRICS = [{ id: 'alerts', slug: 'alertes', label: 'Alertes' }, { id: 'inbox', slug: 'recues', label: 'Alertes reçues' }, { id: 'channels', slug: 'canaux', label: 'Canaux et fréquence' }, { id: 'rights', slug: 'droits', label: 'Mes préférences et droits' }];
   const OF = Object.fromEntries(RUBRICS.map((r) => [r.slug, r.id]));
   const wide = () => window.matchMedia('(min-width: 900px)').matches;
@@ -59,9 +56,9 @@
   // ---- Canaux et fréquence: real state of e-mail and digest
   function channelsView() {
     return [head('Canaux et fréquence', 'Par où et à quelle fréquence vous êtes prévenu.'),
-      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('strong', { text: 'Dans Nordla' }), h('span', { class: 'cx-pill sm', 'data-tone': 'ok', text: 'Disponible' })), h('p', { class: 'nt-trigger', text: 'Les alertes raccordées arrivent dans « Alertes reçues ». Réglez chacune dans « Alertes ».' })),
-      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('strong', { text: 'E-mail' }), h('span', { class: 'cx-pill sm', 'data-tone': 'planned', text: ov.email.label })), h('p', { class: 'nt-reason', text: ov.email.reason }), h('label', { class: 'nt-switch off' }, h('input', { type: 'checkbox', disabled: true, 'aria-label': 'Recevoir les alertes par e-mail' }), h('span', { class: 'nt-ch', text: 'Recevoir par e-mail' }), h('span', { class: 'nt-ch-state', text: 'Inactif' }))),
-      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('strong', { text: 'Récapitulatif quotidien ou hebdomadaire' }), h('span', { class: 'cx-pill sm', 'data-tone': 'planned', text: ov.digest.label })), h('p', { class: 'nt-reason', text: ov.digest.reason }))];
+      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('span', { class: 'nd-ph-bubble', 'aria-hidden': 'true' }, h('i', { class: 'nd-ph', 'data-ico': 'notification' })), h('strong', { text: 'Dans Nordla' }), h('span', { class: 'cx-pill sm', 'data-tone': 'ok', text: 'Disponible' })), h('p', { class: 'nt-trigger', text: 'Les alertes raccordées arrivent dans « Alertes reçues ». Réglez chacune dans « Alertes ».' })),
+      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('span', { class: 'nd-ph-bubble', 'aria-hidden': 'true' }, h('i', { class: 'nd-ph', 'data-ico': 'email' })), h('strong', { text: 'E-mail' }), h('span', { class: 'cx-pill sm', 'data-tone': 'planned', text: ov.email.label })), h('p', { class: 'nt-reason', text: ov.email.reason }), h('label', { class: 'nt-switch off' }, h('input', { type: 'checkbox', disabled: true, 'aria-label': 'Recevoir les alertes par e-mail' }), h('span', { class: 'nt-ch', text: 'Recevoir par e-mail' }), h('span', { class: 'nt-ch-state', text: 'Inactif' }))),
+      h('div', { class: 'nt-channel-card' }, h('div', { class: 'nt-alert-top' }, h('span', { class: 'nd-ph-bubble', 'aria-hidden': 'true' }, h('i', { class: 'nd-ph', 'data-ico': 'calendrier' })), h('strong', { text: 'Récapitulatif quotidien ou hebdomadaire' }), h('span', { class: 'cx-pill sm', 'data-tone': 'planned', text: ov.digest.label })), h('p', { class: 'nt-reason', text: ov.digest.reason }))];
   }
   function rightsView() {
     return [head('Mes préférences et droits', 'Ce que vous réglez ici ne concerne que votre compte.'),
@@ -75,7 +72,7 @@
   const badge = (id) => (id === 'inbox' && ov.unread ? h('span', { class: 'nt-badge', 'aria-label': `${ov.unread} non lues`, text: String(ov.unread) }) : null);
 
   function renderList() {
-    listBox.replaceChildren(...RUBRICS.map((r) => h('a', { class: 'cx-row', href: `/settings/notifications/${r.slug}`, 'aria-current': current === r.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(r.id); } } }, icon(ICON[r.id]), h('span', { class: 'cx-row-name', text: r.label }), badge(r.id))));
+    listBox.replaceChildren(...RUBRICS.map((r) => h('a', { class: 'cx-row', href: `/settings/notifications/${r.slug}`, 'aria-current': current === r.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(r.id); } } }, window.NordlaShell.ph(({ alerts: 'notification', inbox: 'reception', channels: 'reglages', rights: 'securite' })[r.id] ?? 'notification', 'cx-ico gn-row-ico'), h('span', { class: 'cx-row-name', text: r.label }), badge(r.id))));
   }
   function render() {
     if (!current) return;

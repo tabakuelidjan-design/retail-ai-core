@@ -19,6 +19,9 @@ html, body { min-height: 100%; background: #f4f5f7; }
 body.ui-booting .mainarea > header.top, body.ui-booting .mainarea > #statusbar { display: none; }
 body.ui-booting .mainarea > #screen, body.ui-booting .mainarea > #tabs { visibility: hidden; }
 </style>
+<link rel="stylesheet" href="/nordla-ds.css">
+<link rel="stylesheet" href="/nordla-tokens.css">
+<link rel="stylesheet" href="/nordla-charts.css">
 <link rel="stylesheet" href="/nordla-core-rail.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/field.css">
@@ -38,7 +41,7 @@ body.ui-booting .mainarea > #screen, body.ui-booting .mainarea > #tabs { visibil
     <header class="top">
       <span data-nordla-core-toggle-slot></span>
       <button class="ghost" id="btn-cases" aria-label="Dossiers">&#9636;</button>
-      <div class="title"><strong id="case-name">Sourcing</strong><span id="case-sub" class="muted"></span></div>
+      <div class="title"><strong id="case-name">Sourcing</strong><span id="case-sub" class="muted"></span><span class="src-mlock nd-lockup"><span class="nd-lockup-mark" aria-hidden="true"></span><span class="nd-lockup-txt"><b>Nordla</b><small>Sourcing</small></span></span></div>
       <span id="mode" class="badge"></span>
     </header>
     <nav class="tabs" id="tabs" aria-label="Navigation principale"></nav>
@@ -49,6 +52,7 @@ body.ui-booting .mainarea > #screen, body.ui-booting .mainarea > #tabs { visibil
 </div>
 
 <script src="/nordla-core-rail.js"></script>
+<script src="/nordla-charts.js"></script>
 <noscript>This tool needs JavaScript.</noscript>
 <script type="module" src="/app.js"></script>
 </body>

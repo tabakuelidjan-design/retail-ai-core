@@ -641,10 +641,16 @@ function exPerDaysRow(d) {
     exDayCard('baisse', t('ex.per.weakTitle'), dy.weakest, d, [t('ex.weakNote'), dy.days_total ? t('ex.daysNoSale', dy.days_without_sales, dy.days_total) : null, ww].filter(Boolean).join(' ')));
 }
 
+// Lot icônes/graphiques D45: the two splits of the period as stacked bars, from the same counts as the list below.
+function exPerActivityStacks(s) {
+  const bar = (a, b, la) => (a + b > 0 ? h('div', { class: 'ex-per-stack' }, h('span', { class: 'ex-per-stack-cap' }, h('span', null, la), h('strong', null, `${Math.round((a / (a + b)) * 100)} %`)), NordlaCharts.stack([{ value: a, cls: 'k1', label: la }], { total: a + b })) : null);
+  return h('div', { class: 'ex-per-stacks' }, bar(s.active_days, s.days_without_sales, t('ex.per.daysWith', s.active_days), t('ex.per.daysWithout', s.days_without_sales)), bar(s.days_above_mean, s.days_below_mean, t('ex.per.daysAbove', s.days_above_mean), t('ex.per.daysBelow', s.days_below_mean)));
+}
+
 function exPerActivityCard(d) {
   const s = d.period_view.stats;
   const body = !s ? NordlaCharts.insufficient(t('ex.insufficient'), t('ex.per.noData'))
-    : h('div', null, h('ul', { class: 'ex-facts' }, [t('ex.per.daysWith', s.active_days), t('ex.per.daysWithout', s.days_without_sales), t('ex.per.daysAbove', s.days_above_mean), t('ex.per.daysBelow', s.days_below_mean)].map((l) => h('li', null, l))),
+    : h('div', null, exPerActivityStacks(s), h('ul', { class: 'ex-facts' }, [t('ex.per.daysWith', s.active_days), t('ex.per.daysWithout', s.days_without_sales), t('ex.per.daysAbove', s.days_above_mean), t('ex.per.daysBelow', s.days_below_mean)].map((l) => h('li', null, l))),
       h('div', { class: 'ex-foot' }, t('ex.per.activityNote', s.days_total)));
   return h('div', { class: 'ex-card' }, h('div', { class: 'ex-card-head' }, h('h3', null, t('ex.per.activityTitle'))), body);
 }
@@ -799,10 +805,16 @@ function exCpChannelsCard(d) {
   return h('div', { class: 'ex-card' }, h('div', { class: 'ex-card-head' }, h('h3', null, t('ex.cp.channelsTitle'))), body);
 }
 
+// Lot icônes/graphiques D45: the change per category drawn from the SAME figures as the list below (real deltas only, none invented).
+function exCpCatBars(cats, d) {
+  const items = cats.filter((c) => typeof c.delta === 'number' && c.delta !== 0).map((c) => ({ label: exCpCatName(c.name), value: c.delta }));
+  return items.length > 1 ? h('div', { class: 'ex-cp-chart' }, NordlaCharts.contributionBars(items, { format: (v) => fmtCompactMoney(v, d.currency) })) : null;
+}
+
 function exCpCategoriesCard(d) {
   const cats = d.comparison_view.categories; let body;
   if (!cats.length) body = NordlaCharts.insufficient(t('ex.insufficient'), t('ex.cp.noPrevious'));
-  else body = h('div', { class: 'ex-cp-list' }, cats.map((c) => exCpRow({ name: exCpCatName(c.name), prev: c.previous, cur: c.current, delta: c.delta, pctv: c.delta_pct, status: c.status === 'new' ? 'new' : c.status === 'absent' ? 'absent' : null }, d.currency)));
+  else body = h('div', null, exCpCatBars(cats, d), h('div', { class: 'ex-cp-list' }, cats.map((c) => exCpRow({ name: exCpCatName(c.name), prev: c.previous, cur: c.current, delta: c.delta, pctv: c.delta_pct, status: c.status === 'new' ? 'new' : c.status === 'absent' ? 'absent' : null }, d.currency))));
   return h('div', { class: 'ex-card' }, h('div', { class: 'ex-card-head' }, h('h3', null, t('ex.cp.categoriesTitle'))), body);
 }
 
@@ -813,7 +825,8 @@ function exCpVolumeCard(d) {
   else {
     const o = exCpTrend(dl.order_count_pct); const a = exCpTrend(dl.aov_ex_tax_pct);
     const line = (key, v) => h('div', { class: 'ex-cp-vol' }, h('span', null, t(key, v == null ? t('ex.cp.unavailable') : exPct(v))));
-    body = h('div', null, line('ex.cp.ordersLine', dl.order_count_pct), line('ex.cp.aovLine', dl.aov_ex_tax_pct),
+    const bars = [[t('kpi.orders'), dl.order_count_pct], [t('kpi.aov'), dl.aov_ex_tax_pct]].filter(([, v]) => typeof v === 'number').map(([label, value]) => ({ label, value }));
+    body = h('div', null, bars.length ? h('div', { class: 'ex-cp-chart' }, NordlaCharts.contributionBars(bars, { format: (v) => `${Math.round(v * 100)} %` })) : null, line('ex.cp.ordersLine', dl.order_count_pct), line('ex.cp.aovLine', dl.aov_ex_tax_pct),
       o && a ? h('div', { class: 'ex-foot' }, t('ex.cp.volumeSentence', t(`ex.cp.${o}`), t(`ex.cp.${a}`))) : null);
   }
   return h('div', { class: 'ex-card' }, h('div', { class: 'ex-card-head' }, h('h3', null, t('ex.cp.volumeTitle'))), body);

@@ -1,5 +1,7 @@
 # Nordla Design System v1 — écran Core (`/nordla`)
 
+> **Standard graphique v2 (D45, 30/11/2026)** : la maquette E-commerce validée est la référence officielle de qualité visuelle pour tout Nordla. Voir `nordla-standard-graphique-v2.md` et le suivi `d45-harmonisation-suivi.md`.
+
 Branche `claude/nordla-design-system-v1` (depuis `claude/nordla-core-p0` @ `0f83fd2`). Les visuels de référence validés sont des
 **références de style** ; leurs chiffres sont illustratifs et ne sont codés nulle part. L'écran n'affiche que ce que le serveur répond.
 

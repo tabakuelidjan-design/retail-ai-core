@@ -58,6 +58,7 @@ window.NORDLA_DICTS.en = {
   'watch.dormantTitle': 'Dormant customers',
   'watch.dormantText': 'This metric is not computed yet - it needs a dormancy definition and richer customer history than is currently available.',
 
+  'health.viewSources': 'View cost sources',
   'health.title': 'Data health',
   'health.lastGenerated': 'Last generated',
   'health.syncOk': 'Last successful Shopify sync {0}',
@@ -865,6 +866,7 @@ window.NORDLA_DICTS.en = {
   'pr.col.evolution': 'Change',
   'pr.col.lastSale': 'Last sale',
   'pr.col.status': 'Status',
+  'pr.more': 'Show {0} more ({1} remaining)',
   'pr.count': '{0} product(s) shown of {1}',
   'pr.noMatchTitle': 'No matching product',
   'pr.noMatch': 'Change the search or the filters.',

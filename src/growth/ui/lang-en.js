@@ -57,6 +57,7 @@ window.NORDLA_DICTS.en = Object.assign(window.NORDLA_DICTS.en || {}, {
   'gr.pp.kpi.restockNote': 'Good demand, stock too short',
   'gr.pp.list.title': 'Products',
   'gr.pp.list.desc': 'Every product sold in the last {0} weeks, with its Growth status and the signal behind it.',
+  'gr.list.more': 'Show {0} more ({1} remaining)',
   'gr.pp.list.foot': '{0} of {1} products shown',
   'gr.pp.quality.stock': 'Latest stock snapshot: {0} (used when under {1} h old)',
   'gr.pp.quality.noStock': 'No synced stock snapshot',

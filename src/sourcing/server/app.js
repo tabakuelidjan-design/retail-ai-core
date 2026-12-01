@@ -3,6 +3,8 @@
 import { procurementUserFor } from '../../procurement/server/hosted.js';
 import { redirectTarget } from './canonical.js';
 import { readNordlaShared } from '../../shared/nordla-static.js';
+/** Shared static files the Core page loads (src/shared, standard graphique D45). Exact names; /nordla-assets/* is checked by readNordlaShared's own pattern. */
+const CORE_SHARED_FILES = new Set(['/nordla-ds.css', '/nordla-tokens.css', '/nordla-charts.css', '/nordla-charts.js']);
 import { WRITER_ROLES, READ_ONLY_POSTS as READ_ONLY_POSTS_LIST } from '../../identity/permissions.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
@@ -235,7 +237,7 @@ export function createSourcingApp({ market = null, financeGateway = null, redire
       if (videos && await videos.handle(req, res, url)) return; // the video drafts (staging module, only when built): /videos, /video-assets/*, /api/videos*
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (req.method !== 'GET') return json(res, 405, { error: 'METHOD_NOT_ALLOWED' });
-      if (url.pathname === '/nordla-core-rail.js' || url.pathname === '/nordla-core-rail.css') { const shared = await readNordlaShared(url.pathname); if (shared) { res.writeHead(200, { 'content-type': shared.type, 'cache-control': 'no-cache' }); return res.end(shared.body); } } // Core menu of the shared Nordla frame (src/shared/nordla-core-rail.js)
+      if (url.pathname === '/nordla-core-rail.js' || url.pathname === '/nordla-core-rail.css' || CORE_SHARED_FILES.has(url.pathname) || url.pathname.startsWith('/nordla-assets/')) { const shared = await readNordlaShared(url.pathname); if (shared) { res.writeHead(200, { 'content-type': shared.type, 'cache-control': 'no-cache' }); return res.end(shared.body); } } // Core menu of the shared Nordla frame (src/shared/nordla-core-rail.js) and, standard graphique D45, the ONE design system (styles, charts, fonts): read-only static files, exact names only
       if (procurement && (url.pathname === '/procurement' || url.pathname.startsWith('/procurement/'))) return await procurement.handleStatic(req, res, url); // Stock / Achats phone screens (static files only; its data stays behind /api/procurement/*)
       if (voice && await voice.handle(req, res, url.pathname)) return;
       if (STATIC[url.pathname]) return await serveStatic(res, STATIC[url.pathname], uiDir, { embedded: url.pathname === '/sourcing' && url.searchParams.get('embedded') === '1' });

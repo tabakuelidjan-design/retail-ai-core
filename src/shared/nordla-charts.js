@@ -12,6 +12,12 @@
 //   waterfall(steps)      08 Waterfall: navy totals, green/red real contributors, value labels
 //   contributionBars(items) 03 Contribution Bars: signed real contributions around a zero axis (green +, red -)
 //   dataQuality(opts)     09 Data Quality: ring of a REAL measured coverage ratio + caption
+// Standard graphique D45 (30/11/2026, docs/design/nordla-standard-graphique-v2.md) - added from the validated E-commerce mockup:
+//   columns(points)       10 Columns: one real series per period (weeks, months), grid, axis, navy bars, value on hover
+//   hbars(items)          11 Horizontal comparison: label (+ logo), bar, value and note; an absent value is said, never drawn
+//   funnel(steps)         12 Conversion funnel: real counts per step, share of the previous step, last step in bronze
+//   stack(parts)          13 Stacked share bar: real parts of a total (coverage, split), legend given by the caller
+//   hydrate(root)         renders [data-nc] placeholders written by string-rendered pages (JSON in data-nc-data)
 // DATA RULE: these functions only draw the numbers they are handed. They never interpolate, smooth,
 // extrapolate or invent a point; callers decide when data is insufficient (see insufficient()).
 // All text (titles, labels, legends) is passed in by the caller so each module keeps its own translation.
@@ -256,5 +262,74 @@ window.NordlaCharts = (function () {
     return html('div', 'nc-dq', ring, html('span', 'nc-dq-label', label));
   }
 
-  return { head, insufficient, sparkline, trendLine, trendLines, comparison, donut, waterfall, contributionBars, dataQuality };
+  // ---- 10 Columns ----  points: [{label, value}] ; one real series, no smoothing, a null value is drawn as a gap
+  function columns(points, opts = {}) {
+    const H = opts.height || 180; const fmt = opts.format || String;
+    return responsive('nc-cols', (W) => {
+      const vals = points.map((p) => (typeof p.value === 'number' ? p.value : 0)); const hi = Math.max(1, ...vals);
+      const tk = ticks(0, hi, 4); const top = tk[tk.length - 1];
+      const padL = tickWidth(tk.map(fmt)) + 4; const padR = 6; const padT = 8; const padB = 24;
+      const n = points.length; const slot = (W - padL - padR) / Math.max(1, n); const bw = Math.max(6, Math.min(34, slot * 0.56));
+      const y = (v) => padT + (H - padT - padB) * (1 - v / top);
+      const kids = [];
+      for (const t of tk) { kids.push(el('line', { class: 'nc-grid', x1: padL, x2: W - padR, y1: y(t), y2: y(t) })); kids.push(txt({ class: 'nc-axis', x: padL - 8, y: y(t) + 4, 'text-anchor': 'end' }, fmt(t))); }
+      const every = labelEvery(n, slot, Math.max(...points.map((p) => String(p.label).length)));
+      points.forEach((p, i) => {
+        const cx = padL + slot * i + slot / 2;
+        if (typeof p.value === 'number') kids.push(el('rect', { class: 'nc-bar ' + (i === n - 1 && opts.lastAccent ? 'acc' : 'cur'), x: cx - bw / 2, y: y(p.value), width: bw, height: Math.max(0, y(0) - y(p.value)), rx: 3 }, [el('title', {}, [document.createTextNode(`${p.title || p.label} : ${fmt(p.value)}`)])]));
+        if (i % every === 0 || i === n - 1) kids.push(txt({ class: 'nc-axis', x: cx, y: H - 6, 'text-anchor': 'middle' }, String(p.label)));
+      });
+      return el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': opts.label || '' }, kids);
+    });
+  }
+
+  // ---- 11 Horizontal comparison ----  items: [{label, value|null, note?, logo? (img src), missing? (text for an absent value), cls?}]
+  function hbars(items, opts = {}) {
+    const fmt = opts.format || String; const mx = Math.max(1, ...items.map((i) => (typeof i.value === 'number' ? i.value : 0)));
+    return html('div', 'nc-hbars', items.map((it) => {
+      const name = html('span', 'nc-hb-name', it.logo ? (() => { const im = document.createElement('img'); im.src = it.logo; im.alt = ''; im.className = 'nc-hb-logo'; return im; })() : null, html('span', 'nc-hb-text', it.label));
+      const val = html('span', 'nc-hb-val', typeof it.value === 'number' ? fmt(it.value) : html('em', 'nc-hb-na', it.missing || '—'), it.note ? html('small', null, it.note) : null);
+      const bar = html('i', 'nc-hb-bar ' + (it.cls || opts.cls || '')); if (typeof it.value === 'number') bar.style.width = Math.max(2, (it.value / mx) * 100) + '%'; else bar.style.width = '0';
+      return html('div', 'nc-hb-row', name, val, html('div', 'nc-hb-track', bar));
+    }));
+  }
+
+  // ---- 12 Conversion funnel ----  steps: [{label, value, note?}] ; widths on a log scale (stated by the caller), real counts printed
+  function funnel(steps, opts = {}) {
+    const fmt = opts.format || String; const top = Math.max(1, ...steps.map((s) => s.value || 0));
+    const width = (v) => (v > 0 ? 16 + 84 * (Math.log10(v) / Math.log10(Math.max(10, top))) : 4);
+    return html('div', 'nc-funnel', steps.map((s, i) => {
+      const bar = html('div', 'nc-fn-bar' + (i === steps.length - 1 ? ' last' : ''), fmt(s.value)); bar.style.width = width(s.value) + '%';
+      return html('div', 'nc-fn-row', html('span', 'nc-fn-label', s.label), html('div', 'nc-fn-track', bar), html('span', 'nc-fn-note' + (s.alert ? ' alert' : ''), s.note || ''));
+    }));
+  }
+
+  // ---- 13 Stacked share bar ----  parts: [{value, cls('k1'..'k5'), label}] ; total = sum unless given
+  function stack(parts, opts = {}) {
+    const total = opts.total || parts.reduce((a, p) => a + (p.value || 0), 0) || 1;
+    return html('div', 'nc-stack', parts.filter((p) => p.value > 0).map((p) => { const s = html('i', 'nc-stk ' + (p.cls || 'k1')); s.style.width = (p.value / total) * 100 + '%'; s.title = `${p.label || ''} ${p.value}`.trim(); return s; }));
+  }
+
+  // ---- hydrate: string-rendered pages write <div data-nc="columns" data-nc-data='{"points":[...],"format":"eur"}'></div> ----
+  const FORMATS = {
+    eur: (v) => new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v),
+    eur2: (v) => new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v),
+    int: (v) => new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 }).format(v),
+  };
+  function hydrate(root) {
+    const scope = root || document;
+    scope.querySelectorAll('[data-nc]').forEach((node) => {
+      let d; try { d = JSON.parse(node.getAttribute('data-nc-data') || '{}'); } catch { return; }
+      const format = FORMATS[d.format] || String; const kind = node.getAttribute('data-nc');
+      const chart = kind === 'sparkline' ? sparkline(d.values || [], { height: d.height || 34 })
+        : kind === 'columns' ? columns(d.points || [], { format, height: d.height, label: d.label, lastAccent: d.lastAccent })
+          : kind === 'trend' ? trendLine(d.points || [], { format, height: d.height, label: d.label })
+            : kind === 'hbars' ? hbars(d.items || [], { format })
+              : kind === 'funnel' ? funnel(d.steps || [], { format })
+                : null;
+      if (chart) { node.removeAttribute('data-nc'); node.replaceChildren(chart); }
+    });
+  }
+
+  return { head, insufficient, sparkline, trendLine, trendLines, comparison, donut, waterfall, contributionBars, dataQuality, columns, hbars, funnel, stack, hydrate };
 })();

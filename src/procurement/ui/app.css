@@ -1,5 +1,4 @@
 :root{--bg:#f6f7f9;--card:#fff;--ink:#14263f;--muted:#5d6b7e;--line:#dfe3ea;--navy:#14263f;--accent:#14263f;--green:#1f7a4d;--amber:#a86a00;--red:#b3261e;--green-bg:#e6f4ec;--amber-bg:#fdf1dc;--red-bg:#fbe8e6;--grey-bg:#eef0f3}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1622;--card:#16212f;--ink:#e8edf4;--muted:#9aa8ba;--line:#2a384a;--navy:#0b1220;--accent:#7fb0ff;--green:#58c48d;--amber:#e0a43a;--red:#f08a82;--green-bg:#12301f;--amber-bg:#3a2d12;--red-bg:#3b1a18;--grey-bg:#1f2b3b}}
 *{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--navy);color:#fff}
@@ -55,3 +54,101 @@ td .chip{white-space:nowrap}
 /* Retour vers l'accueil Nordla (page servie sous /procurement/ seulement) */
 .homelink{font-size:12px;color:inherit;text-decoration:underline;margin-left:auto;margin-right:8px;white-space:nowrap}
 .linkbtn.mv{font-size:12px;padding:2px 0}
+
+/* ===================================================================================================================
+   Standard graphique D45 (lot C5, 30/11/2026) - même finition que la maquette E-commerce et les modules déjà harmonisés.
+   Couche d'APPARENCE uniquement, ajoutée en fin de fichier : aucun écran, aucun texte, aucune donnée, aucun flux ne change.
+   Les couleurs pointent vers le système de design (nordla-ds.css, servi par le Core qui monte le module). La valeur entre
+   parenthèses est la même que celle du système de design : elle ne sert que si l'app de terrain est ouverte hors ligne, car
+   son cache hors ligne (sw.js) n'est pas modifié par ce lot. Thème clair uniquement, comme tout Nordla.
+   =================================================================================================================== */
+:root {
+  --bg: var(--nd-bg, #F5F6F8); --card: var(--nd-card, #FFFFFF); --ink: var(--nd-text, #111827); --muted: var(--nd-text-2, #5B6678);
+  --line: var(--nd-border, #E5E7EB); --navy: var(--nd-navy, #0F2A52);
+  --accent: var(--nd-bronze, #95652F);
+  --green: var(--nd-success, #137A54); --green-bg: var(--nd-success-tint, #E6F4EE);
+  --amber: var(--nd-warning, #8A5A00); --amber-bg: color-mix(in srgb, var(--nd-warning, #8A5A00) 10%, var(--nd-card, #FFFFFF));
+  --red: var(--nd-error, #B83A2F); --red-bg: var(--nd-error-tint, #FBECEA); --grey-bg: var(--nd-neutral-tint, #EEF0F3);
+  --proc-module: var(--nd-module-procurement, #E87924);
+  color-scheme: light;
+}
+body { font-family: var(--nd-font, 'Montserrat', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif); }
+
+/* En-tête clair, comme les autres modules (le menu du Core porte déjà l'identité) */
+.top { background: var(--card); color: var(--ink); border-bottom: 1px solid var(--line); }
+.top .muted { color: var(--muted); }
+.top strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.homelink { color: var(--accent); text-decoration: none; font-weight: 600; }
+
+/* Rubriques : soulignement de la couleur du module */
+.tabs button[aria-current="true"] { color: var(--ink); font-weight: 700; border-bottom: 3px solid var(--proc-module); } /* trait de la rubrique active, comme dans les autres modules */
+
+/* Largeur : l'app reste pensée pour le téléphone, mais utilise mieux l'écran sur ordinateur */
+@media (min-width: 1024px) { main { max-width: 1040px; padding: 20px 28px; } }
+
+/* Cartes et indicateurs (nd-panel, nd-kpi) */
+.card { border-radius: 16px; box-shadow: var(--nd-shadow, 0 1px 2px rgba(17, 24, 39, 0.04), 0 2px 8px rgba(17, 24, 39, 0.04)); padding: 16px 18px; }
+.card h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.rc-grid { margin-bottom: 12px; }
+.rc-grid > .card { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.rc-grid > .card .big { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.big { font-weight: 700; letter-spacing: -0.02em; }
+.tap { border-radius: 14px; box-shadow: var(--nd-shadow, 0 1px 2px rgba(17, 24, 39, 0.04)); }
+
+/* Boutons (nd-action) : action principale en bronze, secondaire en contour */
+.btn { border-radius: 10px; color: var(--card); }
+.btn.sec { background: var(--card); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+.btn.sec:hover { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.btn.danger { background: var(--card); }
+.fab { box-shadow: var(--nd-shadow-lg, 0 8px 24px -8px rgba(17, 24, 39, 0.16)); }
+
+/* Pastilles d'état (nd-pill) */
+.chip { border-radius: 8px; font-weight: 600; border: 0; background: var(--grey-bg); color: var(--muted); }
+.chip.g { background: var(--green-bg); color: var(--green); }
+.chip.a { background: var(--amber-bg); color: var(--amber); }
+.chip.r { background: var(--red-bg); color: var(--red); }
+.badge { border-radius: 8px; }
+
+/* États vides (nd-state) : encadré clair avec une icône, au lieu d'une ligne de texte seule */
+.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; background: var(--card); border: 1px dashed var(--line); border-radius: 16px; padding: 28px 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.empty::before { content: ''; width: 48px; height: 48px; border-radius: 50%; background-color: color-mix(in srgb, var(--proc-module) 12%, var(--card)); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E87924' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 8 4.5v9L12 21l-8-4.5v-9z'/%3E%3Cpath d='m4 7.5 8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center; background-size: 24px; }
+.card .empty, td .empty { border: 0; padding: 18px 8px; background: transparent; }
+
+/* Champs */
+input, select, textarea { border-radius: 10px; background: var(--card); }
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, var(--card)); outline-offset: 1px; border-color: var(--accent); }
+/* En-tête mobile : nom du module (la rubrique est déjà soulignée dans la barre) */
+.proc-mtitle { display: none; }
+/* Standard D45 mobile commun à tous les modules (<= 900 px) : mêmes mesures d'en-tête et de rubriques ; icônes dans la couleur du module */
+@media (max-width: 900px) {
+  .top { min-height: var(--nd-mhead-h, 60px); padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; }
+  .top strong { font-size: var(--nd-mtitle-fs, 17px); }
+  .tabs { min-height: var(--nd-mtab-h, 48px); padding: 0 12px; }
+  .tabs button { padding: 12px 6px; margin-right: 10px; font-size: var(--nd-mtab-fs, 13.5px); }
+  .top #back[hidden] ~ .title #title, .top #back[hidden] ~ .title #subtitle { display: none; } /* rubrique principale : le nom du module */
+  .top #back[hidden] ~ .title .proc-mtitle { display: inline-flex; } /* écran de détail (‹) : son titre reste */
+  .tabs button .tab-icon { width: var(--nd-mtab-ico, 20px); height: var(--nd-mtab-ico, 20px); flex-basis: var(--nd-mtab-ico, 20px); }
+}
+/* Ordinateur (propriétaire, 30/11) : à la place du nom de la rubrique, « Nordla » + STOCK & ACHATS en texte (sans le N) ; un écran de détail (‹) garde son titre */
+@media (min-width: 901px) {
+  .top #back[hidden] ~ .title #title, .top #back[hidden] ~ .title #subtitle { display: none; }
+  .top #back[hidden] ~ .title .proc-mtitle { display: inline-flex; }
+  .top .proc-mtitle .nd-lockup-mark { display: none; }
+}
+/* Ordinateur : logo « Nordla + module » et menu alignés à gauche au même retrait que les autres modules (24 px) */
+@media (min-width: 901px) { .top { padding-left: 24px; } .tabs { padding-left: 24px; } }
+@media (min-width: 901px) { .top > [data-nordla-core-toggle] { display: none; } } /* emplacement du ☰ (téléphone seulement) : sans espace perdu sur ordinateur */
+
+/* Lot icônes D45 (Phosphor duotone, MIT, choix du propriétaire du 30/11/2026) : un picto par état vide, pictos des tuiles d'indicateurs (data URI : fonctionne hors ligne) */
+.empty::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M128%2C129.09V232a8%2C8%2C0%2C0%2C1-3.84-1l-88-48.18a8%2C8%2C0%2C0%2C1-4.16-7V80.18a8%2C8%2C0%2C0%2C1%2C.7-3.25Z' opacity='0.2'/%3E%3Cpath d='M223.68%2C66.15%2C135.68%2C18a15.88%2C15.88%2C0%2C0%2C0-15.36%2C0l-88%2C48.17a16%2C16%2C0%2C0%2C0-8.32%2C14v95.64a16%2C16%2C0%2C0%2C0%2C8.32%2C14l88%2C48.17a15.88%2C15.88%2C0%2C0%2C0%2C15.36%2C0l88-48.17a16%2C16%2C0%2C0%2C0%2C8.32-14V80.18A16%2C16%2C0%2C0%2C0%2C223.68%2C66.15ZM128%2C32l80.34%2C44-29.77%2C16.3-80.35-44ZM128%2C120%2C47.66%2C76l33.9-18.56%2C80.34%2C44ZM40%2C90l80%2C43.78v85.79L40%2C175.82Zm176%2C85.78h0l-80%2C43.79V133.82l32-17.51V152a8%2C8%2C0%2C0%2C0%2C16%2C0V107.55L216%2C90v85.77Z'/%3E%3C/svg%3E"); }
+.empty.k-visits::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M216%2C48V88H40V48a8%2C8%2C0%2C0%2C1%2C8-8H208A8%2C8%2C0%2C0%2C1%2C216%2C48Z' opacity='0.2'/%3E%3Cpath d='M208%2C32H184V24a8%2C8%2C0%2C0%2C0-16%2C0v8H88V24a8%2C8%2C0%2C0%2C0-16%2C0v8H48A16%2C16%2C0%2C0%2C0%2C32%2C48V208a16%2C16%2C0%2C0%2C0%2C16%2C16H208a16%2C16%2C0%2C0%2C0%2C16-16V48A16%2C16%2C0%2C0%2C0%2C208%2C32ZM72%2C48v8a8%2C8%2C0%2C0%2C0%2C16%2C0V48h80v8a8%2C8%2C0%2C0%2C0%2C16%2C0V48h24V80H48V48ZM208%2C208H48V96H208V208Zm-38.34-85.66a8%2C8%2C0%2C0%2C1%2C0%2C11.32l-48%2C48a8%2C8%2C0%2C0%2C1-11.32%2C0l-24-24a8%2C8%2C0%2C0%2C1%2C11.32-11.32L116%2C164.69l42.34-42.35A8%2C8%2C0%2C0%2C1%2C169.66%2C122.34Z'/%3E%3C/svg%3E"); }
+.empty.k-orders::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M224%2C56V208l-32-16-32%2C16-32-16L96%2C208%2C64%2C192%2C32%2C208V56a8%2C8%2C0%2C0%2C1%2C8-8H216A8%2C8%2C0%2C0%2C1%2C224%2C56Z' opacity='0.2'/%3E%3Cpath d='M72%2C104a8%2C8%2C0%2C0%2C1%2C8-8h96a8%2C8%2C0%2C0%2C1%2C0%2C16H80A8%2C8%2C0%2C0%2C1%2C72%2C104Zm8%2C40h96a8%2C8%2C0%2C0%2C0%2C0-16H80a8%2C8%2C0%2C0%2C0%2C0%2C16ZM232%2C56V208a8%2C8%2C0%2C0%2C1-11.58%2C7.15L192%2C200.94l-28.42%2C14.21a8%2C8%2C0%2C0%2C1-7.16%2C0L128%2C200.94%2C99.58%2C215.15a8%2C8%2C0%2C0%2C1-7.16%2C0L64%2C200.94%2C35.58%2C215.15A8%2C8%2C0%2C0%2C1%2C24%2C208V56A16%2C16%2C0%2C0%2C1%2C40%2C40H216A16%2C16%2C0%2C0%2C1%2C232%2C56Zm-16%2C0H40V195.06l20.42-10.22a8%2C8%2C0%2C0%2C1%2C7.16%2C0L96%2C199.06l28.42-14.22a8%2C8%2C0%2C0%2C1%2C7.16%2C0L160%2C199.06l28.42-14.22a8%2C8%2C0%2C0%2C1%2C7.16%2C0L216%2C195.06Z'/%3E%3C/svg%3E"); }
+.empty.k-done::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M224%2C128a96%2C96%2C0%2C1%2C1-96-96A96%2C96%2C0%2C0%2C1%2C224%2C128Z' opacity='0.2'/%3E%3Cpath d='M173.66%2C98.34a8%2C8%2C0%2C0%2C1%2C0%2C11.32l-56%2C56a8%2C8%2C0%2C0%2C1-11.32%2C0l-24-24a8%2C8%2C0%2C0%2C1%2C11.32-11.32L112%2C148.69l50.34-50.35A8%2C8%2C0%2C0%2C1%2C173.66%2C98.34ZM232%2C128A104%2C104%2C0%2C1%2C1%2C128%2C24%2C104.11%2C104.11%2C0%2C0%2C1%2C232%2C128Zm-16%2C0a88%2C88%2C0%2C1%2C0-88%2C88A88.1%2C88.1%2C0%2C0%2C0%2C216%2C128Z'/%3E%3C/svg%3E"); }
+.empty.k-search::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M192%2C112a80%2C80%2C0%2C1%2C1-80-80A80%2C80%2C0%2C0%2C1%2C192%2C112Z' opacity='0.2'/%3E%3Cpath d='M229.66%2C218.34%2C179.6%2C168.28a88.21%2C88.21%2C0%2C1%2C0-11.32%2C11.31l50.06%2C50.07a8%2C8%2C0%2C0%2C0%2C11.32-11.32ZM40%2C112a72%2C72%2C0%2C1%2C1%2C72%2C72A72.08%2C72.08%2C0%2C0%2C1%2C40%2C112Z'/%3E%3C/svg%3E"); }
+.empty.k-suppliers::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M216%2C136v80H40V88l64%2C48V88l64%2C48Z' opacity='0.2'/%3E%3Cpath d='M116%2C176a8%2C8%2C0%2C0%2C1-8%2C8H80a8%2C8%2C0%2C0%2C1%2C0-16h28A8%2C8%2C0%2C0%2C1%2C116%2C176Zm60-8H148a8%2C8%2C0%2C0%2C0%2C0%2C16h28a8%2C8%2C0%2C0%2C0%2C0-16Zm64%2C48a8%2C8%2C0%2C0%2C1-8%2C8H24a8%2C8%2C0%2C0%2C1%2C0-16h8V88a8%2C8%2C0%2C0%2C1%2C12.8-6.4L96%2C120V88a8%2C8%2C0%2C0%2C1%2C12.8-6.4l38.74%2C29.05L159.1%2C29.74A16.08%2C16.08%2C0%2C0%2C1%2C174.94%2C16h18.12A16.08%2C16.08%2C0%2C0%2C1%2C208.9%2C29.74l15%2C105.13s.08.78.08%2C1.13v72h8A8%2C8%2C0%2C0%2C1%2C240%2C216Zm-77.86-94.4%2C8.53%2C6.4h36.11L193.06%2C32H174.94ZM48%2C208H208V144H168a8%2C8%2C0%2C0%2C1-4.8-1.6l-14.4-10.8%2C0%2C0L112%2C104v32a8%2C8%2C0%2C0%2C1-12.8%2C6.4L48%2C104Z'/%3E%3C/svg%3E"); }
+.empty.k-offers::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M237.66%2C153%2C153%2C237.66a8%2C8%2C0%2C0%2C1-11.31%2C0L42.34%2C138.34A8%2C8%2C0%2C0%2C1%2C40%2C132.69V40h92.69a8%2C8%2C0%2C0%2C1%2C5.65%2C2.34l99.32%2C99.32A8%2C8%2C0%2C0%2C1%2C237.66%2C153Z' opacity='0.2'/%3E%3Cpath d='M243.31%2C136%2C144%2C36.69A15.86%2C15.86%2C0%2C0%2C0%2C132.69%2C32H40a8%2C8%2C0%2C0%2C0-8%2C8v92.69A15.86%2C15.86%2C0%2C0%2C0%2C36.69%2C144L136%2C243.31a16%2C16%2C0%2C0%2C0%2C22.63%2C0l84.68-84.68a16%2C16%2C0%2C0%2C0%2C0-22.63Zm-96%2C96L48%2C132.69V48h84.69L232%2C147.31ZM96%2C84A12%2C12%2C0%2C1%2C1%2C84%2C72%2C12%2C12%2C0%2C0%2C1%2C96%2C84Z'/%3E%3C/svg%3E"); }
+.empty.k-history::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M216%2C128a88%2C88%2C0%2C1%2C1-88-88A88%2C88%2C0%2C0%2C1%2C216%2C128Z' opacity='0.2'/%3E%3Cpath d='M136%2C80v43.47l36.12%2C21.67a8%2C8%2C0%2C0%2C1-8.24%2C13.72l-40-24A8%2C8%2C0%2C0%2C1%2C120%2C128V80a8%2C8%2C0%2C0%2C1%2C16%2C0Zm-8-48A95.44%2C95.44%2C0%2C0%2C0%2C60.08%2C60.15C52.81%2C67.51%2C46.35%2C74.59%2C40%2C82V64a8%2C8%2C0%2C0%2C0-16%2C0v40a8%2C8%2C0%2C0%2C0%2C8%2C8H72a8%2C8%2C0%2C0%2C0%2C0-16H49c7.15-8.42%2C14.27-16.35%2C22.39-24.57a80%2C80%2C0%2C1%2C1%2C1.66%2C114.75%2C8%2C8%2C0%2C1%2C0-11%2C11.64A96%2C96%2C0%2C1%2C0%2C128%2C32Z'/%3E%3C/svg%3E"); }
+.rc-grid .card[data-k]::before { content: ''; display: block; width: 40px; height: 40px; border-radius: 12px; margin-bottom: 8px; background: color-mix(in srgb, var(--proc-module, #E87924) 12%, var(--card, #fff)) center / 22px no-repeat; }
+.rc-grid .card[data-k="refs"]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M128%2C129.09V232a8%2C8%2C0%2C0%2C1-3.84-1l-88-48.18a8%2C8%2C0%2C0%2C1-4.16-7V80.18a8%2C8%2C0%2C0%2C1%2C.7-3.25Z' opacity='0.2'/%3E%3Cpath d='M223.68%2C66.15%2C135.68%2C18a15.88%2C15.88%2C0%2C0%2C0-15.36%2C0l-88%2C48.17a16%2C16%2C0%2C0%2C0-8.32%2C14v95.64a16%2C16%2C0%2C0%2C0%2C8.32%2C14l88%2C48.17a15.88%2C15.88%2C0%2C0%2C0%2C15.36%2C0l88-48.17a16%2C16%2C0%2C0%2C0%2C8.32-14V80.18A16%2C16%2C0%2C0%2C0%2C223.68%2C66.15ZM128%2C32l80.34%2C44-29.77%2C16.3-80.35-44ZM128%2C120%2C47.66%2C76l33.9-18.56%2C80.34%2C44ZM40%2C90l80%2C43.78v85.79L40%2C175.82Zm176%2C85.78h0l-80%2C43.79V133.82l32-17.51V152a8%2C8%2C0%2C0%2C0%2C16%2C0V107.55L216%2C90v85.77Z'/%3E%3C/svg%3E"); }
+.rc-grid .card[data-k="units"]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M184%2C128v64H72V128Z' opacity='0.2'/%3E%3Cpath d='M240%2C184h-8V57.9l9.67-2.08a8%2C8%2C0%2C1%2C0-3.35-15.64l-224%2C48A8%2C8%2C0%2C0%2C0%2C16%2C104a8.16%2C8.16%2C0%2C0%2C0%2C1.69-.18L24%2C102.47V184H16a8%2C8%2C0%2C0%2C0%2C0%2C16H240a8%2C8%2C0%2C0%2C0%2C0-16ZM40%2C99%2C216%2C61.33V184H192V128a8%2C8%2C0%2C0%2C0-8-8H72a8%2C8%2C0%2C0%2C0-8%2C8v56H40Zm136%2C53H80V136h96ZM80%2C168h96v16H80Z'/%3E%3C/svg%3E"); }
+.rc-grid .card[data-k="low"]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E87924'%3E%3Cpath d='M215.46%2C216H40.54C27.92%2C216%2C20%2C202.79%2C26.13%2C192.09L113.59%2C40.22c6.3-11%2C22.52-11%2C28.82%2C0l87.46%2C151.87C236%2C202.79%2C228.08%2C216%2C215.46%2C216Z' opacity='0.2'/%3E%3Cpath d='M236.8%2C188.09%2C149.35%2C36.22h0a24.76%2C24.76%2C0%2C0%2C0-42.7%2C0L19.2%2C188.09a23.51%2C23.51%2C0%2C0%2C0%2C0%2C23.72A24.35%2C24.35%2C0%2C0%2C0%2C40.55%2C224h174.9a24.35%2C24.35%2C0%2C0%2C0%2C21.33-12.19A23.51%2C23.51%2C0%2C0%2C0%2C236.8%2C188.09ZM222.93%2C203.8a8.5%2C8.5%2C0%2C0%2C1-7.48%2C4.2H40.55a8.5%2C8.5%2C0%2C0%2C1-7.48-4.2%2C7.59%2C7.59%2C0%2C0%2C1%2C0-7.72L120.52%2C44.21a8.75%2C8.75%2C0%2C0%2C1%2C15%2C0l87.45%2C151.87A7.59%2C7.59%2C0%2C0%2C1%2C222.93%2C203.8ZM120%2C144V104a8%2C8%2C0%2C0%2C1%2C16%2C0v40a8%2C8%2C0%2C0%2C1-16%2C0Zm20%2C36a12%2C12%2C0%2C1%2C1-12-12A12%2C12%2C0%2C0%2C1%2C140%2C180Z'/%3E%3C/svg%3E"); }

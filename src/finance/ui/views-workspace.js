@@ -518,7 +518,7 @@ async function viewSales(q) {
         && (!fromDate || (r.issueDate || '') >= fromDate) && (!toDate || (r.issueDate || '') <= toDate)
         && (!s || `${r.number || ''} ${r.customer || ''}`.toLowerCase().includes(s)));
       clear(tableWrap);
-      if (!shown.length) { tableWrap.appendChild(h('div', { class: 'empty' }, h('div', null, h('strong', null, tt('No document matches.'))))); return; }
+      if (!shown.length) { tableWrap.appendChild(h('div', { class: 'empty' }, h('span', { class: 'eicon' }, phIcon('recherche', 22)), h('div', null, h('strong', null, tt('No document matches.'))))); return; }
       tableWrap.appendChild(h('table', null, h('tr', null, [tt('Document'), tt('Customer'), tt('Issued'), tt('Due'), tt('Amount'), tt('Status')].map((x, i) => h('th', { class: i === 4 ? 'num' : '' }, x))),
         shown.map((r) => h('tr', { class: 'click', on: { click: () => { selected = r; drawSide(); } } }, h('td', { 'data-label': tr('Document') }, h('strong', null, r.number || tt('(draft)')), h('small', null, tt(TYPE[r.type] || r.type))), h('td', { 'data-label': tr('Customer') }, r.customer || '—'), h('td', { 'data-label': tr('Issued') }, r.issueDate || '—'), h('td', { 'data-label': tr('Due') }, r.dueDate || '—'), h('td', { class: 'num', 'data-label': tr('Amount') }, r.gross || ''), h('td', { 'data-label': tr('Status') }, badge(r.effectiveStatus))))));
     }
@@ -768,7 +768,7 @@ async function workspaceSettingsCards() {
     const connectorBanner = stock.connector && stock.connector !== 'CONFIGURED'
       ? h('div', { class: 'banner small warn' }, tt(CONNECTOR_TEXT[stock.connector] || CONNECTOR_TEXT.UNAVAILABLE))
       : h('div', { class: 'banner small ' + (stock.scope === 'OK' ? 'ok' : 'warn') }, stock.scope === 'OK' ? tt('The Shopify permission to adjust inventory is granted.') : stock.scope === 'MISSING' ? tt('The Shopify permission write_inventory is not granted yet: movements wait as pending.') : tt('The Shopify permission could not be checked.'));
-    wrap.appendChild(cardOf(tt('Stock synchronisation'), tt('The sales connector stays the source of truth'), h('p', { class: 'muted small' }, tt('A standalone B2B invoice takes its catalogue products out of Shopify stock once, when it is issued. Shop and POS invoices never do.')),
+    wrap.appendChild(cardOf(h('span', { class: 'nd-plat-chip' }, h('span', { class: 'nd-plat', 'data-brand': 'shopify', 'aria-hidden': 'true' }), tt('Stock synchronisation')), tt('The sales connector stays the source of truth'), h('p', { class: 'muted small' }, tt('A standalone B2B invoice takes its catalogue products out of Shopify stock once, when it is issued. Shop and POS invoices never do.')),
       connectorBanner,
       h('div', { class: 'row r2' }, sel(cfg, 'mode', tr('Mode'), [['off', 'Off'], ['dry_run', 'Dry run (report only)'], ['live', 'Live']]),
         h('div', { class: 'field' }, h('label', null, tt('Stock location')), h('select', { on: { change: (e) => { cfg.locationId = e.target.value; } } }, h('option', { value: '' }, tt('Automatic if there is a single location')), stock.locations.map((l) => h('option', { value: l.id, selected: l.id === cfg.locationId }, l.name))))),
@@ -816,7 +816,7 @@ function peppolCard(d, reload) {
   const steps = ['QUEUED', 'SUBMITTED', 'DELIVERED']; const at = p.status === 'SUBMITTING' ? 0 : steps.indexOf(p.status); const bad = ['VALIDATION_FAILED', 'SUBMISSION_FAILED', 'DELIVERY_FAILED'].includes(p.status);
   const compliance = h('div', { class: 'compliance', style: 'margin-top:10px' });
   loadCompliance(d, compliance, reload);
-  return h('div', { class: 'card', style: 'margin-top:16px' }, h('div', { class: 'cardhead' }, h('h2', null, 'Peppol'), h('span', { class: `chip ${p.status === 'DELIVERED' ? 'ok' : bad ? 'bad' : 'mute'}` }, tt(STAT[p.status] || p.status))),
+  return h('div', { class: 'card', style: 'margin-top:16px' }, h('div', { class: 'cardhead' }, h('h2', null, h('span', { class: 'nd-plat-chip' }, h('span', { class: 'nd-plat', 'data-brand': 'peppol', 'aria-hidden': 'true' }), 'Peppol')), h('span', { class: `chip ${p.status === 'DELIVERED' ? 'ok' : bad ? 'bad' : 'mute'}` }, tt(STAT[p.status] || p.status))),
     h('ol', { class: 'stepper mini' }, steps.map((k, i) => h('li', { class: i < at || (i === at && p.status === 'DELIVERED') ? 'done' : i === at ? 'current' : '' }, h('span', { class: 'sdot' }, String(i + 1)), h('span', null, tt(STEP[k]))))),
     bad ? h('div', { class: 'banner warn small' }, tt('The Peppol provider reported a problem: {0}', p.detail || p.status)) : null,
     p.note ? h('p', { class: 'muted small' }, tt(p.note)) : null,
@@ -1043,9 +1043,9 @@ async function viewBank() {
     clear(box);
     let st, treasury; try { st = await api('GET', 'api/bank/status'); treasury = await api('GET', 'api/treasury'); } catch (e) { return fail(e, box); }
     box.appendChild(h('div', { class: 'accounts-grid' },
-      h('div', { class: 'account-card' }, h('span', null, tt('Bank')), h('strong', null, treasury.display.bank ?? '—'), h('small', null, tt(st.state === 'ACTIVE' ? 'Connected' : 'Not connected'))),
-      h('div', { class: 'account-card' }, h('span', null, tt('Cash')), h('strong', null, treasury.display.cash ?? '—'), h('small', null, tt('Confirmed count only'))),
-      h('div', { class: 'account-card' }, h('span', null, tt('Total liquidity')), h('strong', null, treasury.display.liquid ?? '—'), h('small', null, tt('Bank + cash')))));
+      h('div', { class: 'account-card' }, h('div', { class: 'metric-icon' }, phIcon('banque', 20)), h('span', null, tt('Bank')), h('strong', null, treasury.display.bank ?? '—'), h('small', null, tt(st.state === 'ACTIVE' ? 'Connected' : 'Not connected'))),
+      h('div', { class: 'account-card' }, h('div', { class: 'metric-icon' }, phIcon('pieces', 20)), h('span', null, tt('Cash')), h('strong', null, treasury.display.cash ?? '—'), h('small', null, tt('Confirmed count only'))),
+      h('div', { class: 'account-card' }, h('div', { class: 'metric-icon' }, phIcon('graphique', 20)), h('span', null, tt('Total liquidity')), h('strong', null, treasury.display.liquid ?? '—'), h('small', null, tt('Bank + cash')))));
     mount(box, foreignNote(foreignCount(treasury.excluded)));
     const connCard = h('div', { class: 'card', style: 'padding:16px 18px' }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Bank connection'), h('span', { class: `chip ${st.state === 'ACTIVE' ? 'ok' : 'mute'}` }, tt(BANK_STATUS_TEXT[st.state] || st.state))));
     connCard.appendChild(h('div', { class: 'banner info small' }, tt('Read-only access only. This connection can never initiate a payment, a transfer or change a beneficiary.')));

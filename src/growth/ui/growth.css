@@ -776,3 +776,161 @@ body.gr-pp-lock { overflow: hidden; }
   .gr-ag-table tr { padding: 8px 0; border-bottom: 1px solid #e6e1d8; }
   .gr-ag-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 4px 0; }
 }
+
+/* ===================================================================================================================
+   Standard graphique D45 (lot C2, 30/11/2026) - même finition que la maquette E-commerce et l'Accueil Nordla.
+   Couche d'APPARENCE uniquement, ajoutée en fin de fichier : aucune règle métier, aucun texte, aucune donnée ne change.
+   Valeurs reprises des composants partagés de nordla-ds.css (nd-panel, nd-kpi, nd-pill, nd-action).
+   =================================================================================================================== */
+.ex-card { border: var(--nd-line); border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow); padding: 18px 20px; }
+.ex-card-head h3, .gr-card-title, .ex-card > h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; color: var(--nd-text); }
+.ex-sub { color: var(--nd-text-2, #6B7280); }
+.ex-title { font-weight: 700; letter-spacing: -0.02em; }
+
+/* Cartes KPI : icône teintée de la couleur du module, valeur affirmée (nd-kpi) */
+.ex-kpi { border: var(--nd-line); box-shadow: var(--nd-shadow); padding: 16px 18px; gap: 14px; }
+.ex-kpi-ico { width: 44px; height: 44px; background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); }
+.ex-kpi-ico .nordla-icon { width: 22px; height: 22px; }
+.ex-kpi-label { font-size: 13px; color: var(--nd-text-2, #4B5563); }
+.ex-kpi-value { font-size: 26px; letter-spacing: -0.02em; }
+.gr-ico { background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); }
+
+/* Pastilles d'état (nd-pill) */
+.ex-chip { border-radius: 8px; padding: 3px 9px; font-size: 12px; line-height: 1.35; }
+.ex-chip.gr-warn { background: #FBF1E4; color: #9A5B12; border: 0; }
+.ex-chip.gr-good { background: var(--nd-success-tint); color: var(--nd-success, var(--chart-positive)); }
+.ex-chip.gr-bad { background: var(--nd-error-tint); color: var(--nd-error, var(--chart-negative)); }
+
+/* Boutons (nd-action) */
+.btn-outline { border-radius: 10px; padding: 8px 14px; min-height: 36px; border-color: var(--nd-bronze-light, #E3CFAE); color: var(--nd-bronze-strong, #7A5520); background: #fff; }
+.btn-outline:hover:not([disabled]) { background: var(--nd-bronze-tint); border-color: var(--nd-bronze); }
+.btn-outline[disabled] { color: #9CA3AF; border-color: #E5E7EB; background: #F9FAFB; cursor: not-allowed; }
+
+/* Liens d'action : bronze, sans soulignement, flèche */
+.gr-op-link { color: var(--nd-bronze-strong, #7A5520); text-decoration: none; gap: 4px; }
+.gr-op-link::after { content: '\2192'; font-weight: 700; transition: transform .15s ease; }
+.gr-op-link:hover { color: var(--nd-bronze); }
+.gr-op-link:hover::after { transform: translateX(2px); }
+
+/* Listes et lignes */
+.ex-mover-name { font-weight: 600; color: var(--nd-text); }
+.gr-pp-empty { color: var(--nd-text-2, #6B7280); background: var(--nd-surface-2, #F9FAFB); border: 1px dashed #E5E7EB; border-radius: 12px; padding: 18px; text-align: center; }
+
+/* Rubriques repliables (Opportunités, suivi) : en-tête lisible, chevron */
+.gv-fold > summary, .gv-watch > summary, .gr-follow > summary, .gv-edit > summary, .gv-follow > summary { list-style: none; position: relative; padding-right: 28px; }
+.gv-fold > summary::-webkit-details-marker, .gv-watch > summary::-webkit-details-marker, .gr-follow > summary::-webkit-details-marker, .gv-edit > summary::-webkit-details-marker, .gv-follow > summary::-webkit-details-marker { display: none; }
+.gv-fold > summary::after, .gv-watch > summary::after, .gr-follow > summary::after, .gv-edit > summary::after, .gv-follow > summary::after { content: ''; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; border-right: 2px solid #9CA3AF; border-bottom: 2px solid #9CA3AF; transform: translateY(-70%) rotate(45deg); transition: transform .15s ease; }
+.gv-fold[open] > summary::after, .gv-watch[open] > summary::after, .gr-follow[open] > summary::after, .gv-edit[open] > summary::after, .gv-follow[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+.gv-fold-signal { font-size: 12px; font-weight: 600; color: var(--nd-text-2, #6B7280); background: var(--nd-neutral-tint); border-radius: 8px; padding: 2px 8px; }
+
+/* Affichage progressif des listes longues */
+.gr-list-more { display: flex; justify-content: center; padding: 14px 0 4px; }
+.gr-list-more .btn-outline { min-width: 240px; justify-content: center; }
+
+/* Agents IA : carte d'agent structurée (apparence seulement ; agents.js n'est pas modifié) */
+.gr-ag-intro { background: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 6%, #fff); border-color: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 22%, #fff); }
+.gr-ag-intro p { font-size: 13.5px; color: var(--nd-text); }
+.gr-ag-card { gap: 12px; }
+.gr-ag-card > .gr-card-title { display: flex; align-items: center; gap: 12px; margin: 0; }
+.gr-ag-card > .gr-card-title::before { content: ''; flex: 0 0 40px; height: 40px; border-radius: 50%; background-color: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A87932' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z'/%3E%3Cpath d='M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center; background-size: 22px; }
+.gr-ag-purpose { font-size: 13.5px; color: var(--nd-text-2, #4B5563); line-height: 1.5; }
+.gr-ag-meta { font-size: 12.5px; gap: 6px; }
+.gr-ag-meta > strong { flex: 0 0 100%; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9CA3AF; }
+.gr-ag-card > p.gr-ag-meta > strong { flex: 0 0 auto; }
+.gr-ag-card > .gr-ag-note:not(.gr-ag-q ~ .gr-ag-note) { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: #9A5B12; background: #FBF1E4; border-radius: 10px; padding: 10px 12px; }
+.gr-ag-card > .gr-ag-note:not(.gr-ag-q ~ .gr-ag-note)::before { content: ''; flex: 0 0 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: currentColor; }
+.gr-ag-q { border: var(--nd-line); border-radius: 10px; padding: 10px 12px; font-size: 13px; background: #fff; }
+.gr-ag-q:focus { outline: 2px solid var(--nd-bronze-light, #E3CFAE); outline-offset: 1px; border-color: var(--nd-bronze); }
+.gr-ag-q ~ .gr-ag-note { font-size: 11.5px; color: #9CA3AF; line-height: 1.45; }
+.gr-ag-actions { margin-top: auto; }
+.gr-ag-result, .gr-ag-draft { border-radius: 12px; }
+
+/* Téléphone : KPI sur deux colonnes compactes, titres et sous-titres resserrés */
+@media (max-width: 640px) {
+  .ex-kpi-row, .ex-kpi-row.gr-kpi-row, .ex-kpi-row.gr-kpi-row.gr-pp-kpis, .ex-kpi-row.gr-pr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ex-kpi { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; }
+  .ex-kpi-ico { width: 36px; height: 36px; }
+  .ex-kpi-ico .nordla-icon { width: 18px; height: 18px; }
+  .ex-kpi-label { font-size: 12px; }
+  .ex-kpi-value { font-size: 21px; margin: 2px 0 4px; }
+  .ex-kpi-note { font-size: 11px; }
+  .ex-title { font-size: 24px; }
+  .ex-sub { font-size: 13px; line-height: 1.5; }
+  .ex-card { padding: 16px; }
+  .gr-list-more .btn-outline { width: 100%; min-width: 0; }
+}
+
+/* Listes produits sur ordinateur : colonnes resserrées pour que le menu de ligne reste dans la carte (il débordait déjà avant D45) */
+@media (min-width: 1024px) {
+  .gr-pp-thead, .gr-pp-row { grid-template-columns: minmax(150px, 2.2fr) minmax(64px, .7fr) minmax(66px, .7fr) minmax(96px, .9fr) minmax(44px, .5fr) minmax(82px, .7fr) minmax(124px, 1.5fr) 24px; column-gap: 10px; }
+  .gr-pp-thead.gr-au-thead, .gr-pp-row.gr-au-row { grid-template-columns: minmax(170px, 2.4fr) minmax(56px, .6fr) minmax(70px, .75fr) minmax(70px, .8fr) minmax(64px, .7fr) minmax(76px, .8fr) minmax(130px, 1.4fr) 24px; column-gap: 10px; }
+  .gr-pp-thead.gr-ct-thead, .gr-pp-row.gr-ct-row { grid-template-columns: minmax(170px, 2fr) minmax(90px, .85fr) minmax(160px, 1.8fr) minmax(100px, .8fr) minmax(60px, .5fr) minmax(170px, 1fr) 24px; column-gap: 10px; }
+}
+/* Pastilles dans les lignes compactes (répartitions, statuts) : taille réduite pour ne pas chevaucher les barres */
+.ex-conc-row .ex-chip, .gr-pp-status-row .ex-chip { padding: 1px 8px; font-size: 11.5px; }
+
+/* Rubriques à cartes empilées (Suivi commercial, Conversations, Calendrier social, Publicités, Expériences, Administration) */
+.gr-main > .ex-card + .ex-card { margin-top: 16px; }
+/* L'état de la source devient une pastille d'état (nd-pill) en tête de carte */
+.gr-xp-card > .gr-state-text { display: inline-flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; font-size: 12.5px; font-weight: 600; color: #4B5563; background: var(--nd-neutral-tint); border-radius: 8px; padding: 5px 11px; }
+.gr-xp-card > .gr-state-text::before { content: ''; flex: 0 0 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .7; }
+.gr-xp-card:has(> .gr-state-text) > .ex-card-head .gr-card-title::before { content: ''; flex: 0 0 40px; height: 40px; border-radius: 50%; background-color: color-mix(in srgb, var(--nd-module, var(--nd-bronze)) 12%, #fff); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A87932' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0z'/%3E%3Cpath d='M12 16v5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center; background-size: 22px; }
+.gr-xp-card:has(> .gr-state-text) > .ex-card-head .gr-card-title { display: flex; align-items: center; gap: 12px; }
+.gr-xp-card > p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--nd-text); max-width: 80ch; }
+.gr-xp-card > .gr-muted { font-size: 12.5px; color: var(--nd-text-2, #6B7280); }
+.gr-ag-list { display: grid; gap: 6px; font-size: 13px; color: var(--nd-text); }
+.gr-ag-list li::marker { color: var(--nd-bronze); }
+
+/* Administration : tableau compact (nd-dtable), état des sources en pastilles colorées */
+.gr-ag-table { border-collapse: collapse; }
+.gr-ag-table th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9CA3AF; padding-bottom: 8px; border-bottom: 1px solid var(--nd-border); }
+.gr-ag-table td { border-bottom: 1px solid #F1F2F4; font-size: 13px; }
+.gr-ag-table tr:last-child td { border-bottom: 0; }
+.gr-ag-table .ex-chip { display: inline-flex; align-items: center; gap: 6px; }
+.gr-ag-table .ex-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.gr-ag-table .ex-chip:not(.warn) { background: var(--nd-success-tint); color: var(--nd-success, var(--chart-positive)); }
+.gr-ag-table .ex-chip.warn { background: #FBF1E4; color: #9A5B12; }
+.gr-goal-form input { font: inherit; font-size: 13px; min-height: 36px; padding: 6px 10px; border: var(--nd-line); border-radius: 10px; background: #fff; }
+.gr-goal-form input:focus { outline: 2px solid var(--nd-bronze-light, #E3CFAE); outline-offset: 1px; border-color: var(--nd-bronze); }
+
+/* Liens de texte dans les cartes : bronze, sans soulignement (comme les liens d'action) */
+.gr-main .ex-card p a:not([class]), .gr-main .gr-muted a:not([class]) { color: var(--nd-bronze-strong, #7A5520); font-weight: 600; text-decoration: none; }
+.gr-main .ex-card p a:not([class]):hover, .gr-main .gr-muted a:not([class]):hover { color: var(--nd-bronze); text-decoration: underline; text-underline-offset: 2px; }
+/* États vides avec liste (segments nécessitant une donnée absente) : les éléments deviennent des pastilles alignées */
+.gr-pp-empty ul { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.gr-pp-empty ul li { background: #fff; border: var(--nd-line); border-radius: 8px; padding: 3px 10px; font-size: 12px; font-weight: 600; color: #4B5563; }
+/* Pastilles dans les lignes de liste : retour à la ligne autorisé, jamais de débordement (320 px) */
+.ex-mover .ex-chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+
+/* Standard D45 mobile commun à tous les modules (<= 900 px) : en-tête ☰ + nom du module, rubriques dessous, contexte dans le contenu */
+.gr-mhead, .gr-mcontext { display: none; }
+@media (max-width: 900px) {
+  .gr-mhead { display: flex; align-items: center; gap: 12px; height: var(--nd-mhead-h); padding: 0 16px; background: var(--nd-card); border-bottom: var(--nd-line); }
+  .gr-mhead .gr-mtitle { flex: 1; min-width: 0; font: 700 var(--nd-mtitle-fs)/1.2 var(--nd-font); letter-spacing: -0.01em; color: var(--nd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-framed .gr-main > .topbar { display: none; }
+  .gr-framed > .gr-tabs { padding: 0 12px; gap: 4px; min-height: var(--nd-mtab-h); align-items: stretch; }
+  .gr-framed > .gr-tabs .nav-item { padding: 12px 6px; margin-right: 10px; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--nd-mtab-fs); font-weight: 600; color: var(--nd-text-2); gap: 8px; }
+  .gr-framed > .gr-tabs .nav-item.active { color: var(--nd-text); font-weight: 700; background: none; box-shadow: inset 0 -3px 0 var(--nd-module-growth); }
+  .gr-framed > .gr-tabs .nav-item .ico, .gr-framed > .gr-tabs .nav-item .gr-core-nav-icon { width: var(--nd-mtab-ico); height: var(--nd-mtab-ico); flex: 0 0 var(--nd-mtab-ico); background: none; border: 0; border-radius: 0; box-shadow: none; }
+  .gr-framed > .gr-tabs .nav-item .ico svg { width: var(--nd-mtab-ico); height: var(--nd-mtab-ico); }
+  .gr-mcontext { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 14px; }
+  .gr-mcontext .period-pill { width: auto; flex: 0 1 auto; min-width: 0; }
+  .gr-mcontext .langswitch { flex: 0 0 auto; }
+}
+/* Demande du propriétaire (30/11) : sur téléphone, le choix de langue n'est pas dans les modules (il reste sur la page principale du Core) */
+@media (max-width: 900px) { .gr-framed .langswitch { display: none; } }
+/* Ordinateur (propriétaire, 30/11) : « Nordla + module » AU-DESSUS du menu du module, menu aligné à gauche. L'en-tête du téléphone
+   (gr-mhead) sert aussi sur ordinateur, en texte seul (sans le N) ; le titre de la barre du haut n'est donc plus répété sous le menu. */
+@media (min-width: 901px) {
+  .gr-mhead { display: flex; align-items: center; gap: 12px; padding: 18px 24px 10px; background: var(--nd-card); }
+  .gr-mhead .menu-toggle, .gr-mhead .nd-lockup-mark { display: none; }
+  .gr-framed > .gr-tabs { padding-left: 24px; }
+  .gr-framed .gr-main > .topbar .topbar-title { display: none; }
+  .gr-framed .gr-main > .topbar { justify-content: flex-end; }
+}
+/* Lot icônes D45 : logos et pictos partagés ; icônes du menu dans la couleur du module, comme sur téléphone */
+.gr-st-src { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.gr-st-src > .nd-plat, .gr-st-src > .nd-ph-bubble { align-self: center; }
+.gr-st-src > .nd-plat.is-tile.is-sm { --nd-plat-s: 36px; border-radius: 10px; }
+.gr-st-src .nd-ph-bubble, .gr-framed .nd-ph-bubble { color: var(--nd-module-growth); }
+

@@ -26,3 +26,10 @@
   .corerail { position: fixed; top: 0; left: 0; bottom: 0; width: 232px; height: auto; z-index: 40; }
   .shell.nordla-frame > .mainarea { margin-left: 232px; min-width: 0; }
 }
+/* Un seul logo pour le menu vertical de Nordla (propriétaire, 30/11) : le monogramme officiel (nordla-monogram.svg, 32 px),
+   à la place de l'ancienne marque provisoire « N » sur carré navy - dans tous les modules. */
+.corerail .cr-mark { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 0; background: url('/nordla-assets/brand/nordla-monogram.svg') center / contain no-repeat; color: transparent; font-size: 0; overflow: hidden; }
+.corerail .cr-brand { font-family: var(--nd-font, 'Montserrat', system-ui, sans-serif); font-size: 17px; letter-spacing: -0.02em; color: var(--nd-navy, #0F2A52); }
+
+/* Police du menu Nordla sur toutes les pages, même sans .nd-body (lot C8 : Marketing) */
+.corerail { font-family: var(--nd-font, "Montserrat", system-ui, sans-serif); }

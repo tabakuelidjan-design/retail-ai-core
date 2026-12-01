@@ -349,3 +349,95 @@ body.nordla-hosted.sl-mode .mainarea>.top #case-sub:empty::before{content:"Fourn
 .sa-banner{background:var(--nx-accent-soft);padding:var(--s2) var(--s3);border-radius:var(--r-ctl)}.sa-props{list-style:none;padding:0;margin:0}.sa-prop{border-top:1px solid var(--nx-line);padding:var(--s2) 0}.sa-src{font-size:14px;color:var(--nx-ink2);margin:2px 0}
 .sa-chip{font-size:12px;padding:2px 8px;border-radius:10px;margin-left:6px}.sa-chip.prop{background:#fff3cd;color:#7a5b00}.sa-chip.ok{background:#d9f2dc;color:#1b5e20}
 .sa-seg{margin:4px 0}.sa-ts{font-variant-numeric:tabular-nums;color:var(--nx-ink2)}.sa-lg{font-size:12px;border:1px solid var(--nx-line);border-radius:6px;padding:0 5px}.sa-who{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}.sa-confirm{background:#fdecea;padding:var(--s3);border-radius:var(--r-ctl);margin-top:var(--s2)}.sa-audio{width:100%;margin-top:var(--s2)}.sa-unc{padding-left:var(--s4)}
+
+/* ===================================================================================================================
+   Standard graphique D45 (lot C6, 30/11/2026) - Sourcing (China Sourcing) : modes Salon et Terrain, même finition que les
+   modules déjà harmonisés. Couche d'APPARENCE uniquement, ajoutée en fin de fichier : aucun écran, texte, donnée ou flux
+   ne change, et le fonctionnement hors ligne (sw.js, liste du cache) n'est pas touché. L'Accueil du Core (validé, C1),
+   qui est aussi une vue du Salon, est exclu (:not(.core-home-active)).
+   La valeur entre parenthèses est celle du système de design : elle ne sert que hors ligne, quand nordla-ds.css n'est pas
+   en cache (la police Montserrat retombe alors sur la police du téléphone).
+   =================================================================================================================== */
+body.sl-mode:not(.core-home-active) .sl, body.fm-mode .sl {
+  --sl-pri: var(--nd-bronze, #95652F);
+  --sl-line: var(--nd-border, #E5E7EB);
+  --sl-mute: var(--nd-text-2, #5B6678);
+}
+body.sl-mode:not(.core-home-active), body.fm-mode {
+  font-family: var(--nd-font, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+}
+/* Titres : police Nordla (Montserrat), plus de titres à empattements */
+body.sl-mode:not(.core-home-active) :is(.sl-hd h1, .sl-head, .nx-bt h1, #screen h1),
+body.sl-mode:not(.core-home-active) .nx-hero2.empty h2,
+body.fm-mode :is(.fm-brand, .fm-sh h2) { font-family: var(--nd-font, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif); font-weight: 700; letter-spacing: -0.02em; }
+body.sl-mode:not(.core-home-active) .sl-head.win { color: var(--nd-success, #137A54); }
+/* Boutons (nd-action) : action principale en bronze, comme « Nouveau fournisseur » */
+body.sl-mode:not(.core-home-active) .sl-btn { border-radius: 10px; }
+body.sl-mode:not(.core-home-active) .sl-btn.pri { color: var(--nd-on-accent, #FFFFFF); }
+body.sl-mode:not(.core-home-active) .sl-btn.big { border-radius: 12px; }
+body.sl-mode:not(.core-home-active) .sl-btn:focus-visible { outline-color: var(--nd-bronze, #95652F); }
+/* Sélecteur segmenté (nd-seg) : choix actif en carte blanche sur fond neutre */
+body.sl-mode:not(.core-home-active) .sl-segs { border: 0; border-radius: 10px; padding: 3px; gap: 3px; background: var(--nd-neutral-tint, #EEF0F3); }
+body.sl-mode:not(.core-home-active) .sl-seg { border-radius: 8px; font-weight: 600; }
+body.sl-mode:not(.core-home-active) .sl-seg[aria-pressed=true] { background: var(--nd-card, #FFFFFF); color: var(--nd-text, #111827); box-shadow: var(--nd-shadow, 0 1px 2px rgba(17, 24, 39, 0.06)); }
+/* Cartes : rayon et ombre douce du système de design */
+body.sl-mode:not(.core-home-active) :is(.sl-card, .sl-saved) { border-radius: 16px; box-shadow: var(--nd-shadow, 0 1px 2px rgba(17, 24, 39, 0.04)); }
+/* Rubrique active de la barre du bas : couleur du module Sourcing */
+body.nordla-hosted.sl-mode:not(.core-home-active) .tabs button[aria-current=true] { color: var(--nd-module-sourcing, #B92335); box-shadow: inset 0 -3px 0 var(--nd-module-sourcing, #B92335); }
+/* Pastille d'état de sauvegarde : la police Nordla, plus large, ne doit pas tronquer « Sur ce téléphone » sur téléphone */
+@media (max-width: 480px) { body.sl-mode:not(.core-home-active) .nx-brand .nx-sync { font-size: 14px; max-width: 52%; } }
+@media (max-width: 360px) { body.sl-mode:not(.core-home-active) .nx-brand { flex-wrap: wrap; } body.sl-mode:not(.core-home-active) .nx-brand .nx-wm { flex: 1 0 auto; } body.sl-mode:not(.core-home-active) .nx-brand .nx-sync { max-width: 100%; } }
+
+/* D45 (lot C6, retour du propriétaire) - le menu de Sourcing comme celui des autres modules Nordla :
+   rubriques EN HAUT avec leur icône (ordinateur et téléphone), bouton du menu Nordla à GAUCHE sur téléphone.
+   Apparence seulement : mêmes boutons, mêmes actions ; l'Accueil du Core reste exclu. */
+body.sl-mode:not(.core-home-active) .shell .mainarea .tabs button .nx-ic { display: inline-block; width: 20px; height: 20px; padding: 0; margin: 0; border-radius: 0; background: none; box-shadow: none; color: var(--nd-module-sourcing, #B92335); stroke: currentColor; flex: 0 0 auto; }
+body.sl-mode:not(.core-home-active) .shell .mainarea .tabs button[aria-current=true] .nx-ic { background: none; }
+body.sl-mode:not(.core-home-active) .shell .mainarea .tabs .nx-navnote .nx-ic { width: 20px; height: 20px; padding: 0; margin: 0; border-radius: 0; background: none; box-shadow: none; color: var(--nd-module-sourcing, #B92335); }
+@media (max-width: 900px) {
+  body.sl-mode:not(.core-home-active) { --nav-h: 0px; }
+  body.sl-mode:not(.core-home-active) .shell .mainarea .tabs { position: static; left: auto; right: auto; bottom: auto; transform: none; width: auto; height: auto; z-index: auto; display: flex; align-items: stretch; justify-content: flex-start; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 0 12px; border-radius: 0; border-top: 0; border-bottom: 1px solid var(--nd-border, #E5E7EB); background: var(--nd-card, #FFFFFF); box-shadow: none; }
+  body.sl-mode:not(.core-home-active) .shell .mainarea .tabs::-webkit-scrollbar { display: none; }
+  body.sl-mode:not(.core-home-active) .shell .mainarea .tabs button { flex: 0 0 auto; flex-direction: row; gap: 8px; min-height: 48px; min-width: 0; padding: 12px 6px; margin-right: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.2; color: var(--nd-text-2, #5B6678); border-radius: 0; }
+  body.sl-mode:not(.core-home-active) .shell .mainarea .tabs button[aria-current=true] { color: var(--nd-text, #111827); font-weight: 700; box-shadow: inset 0 -3px 0 var(--nd-module-sourcing, #B92335); }
+  body.sl-mode .menu-toggle { position: static; top: auto; right: auto; box-shadow: none; }
+  body.sl-mode:not(.core-home-active) .mainarea > header.top { align-items: center; }
+}
+/* Marque Sourcing : monogramme officiel Nordla (nordla-monogram.svg, 40 px) et nom en police Nordla */
+body.sl-mode:not(.core-home-active) .nx-brand .nx-logo { border-radius: 0; background: none; }
+body.sl-mode:not(.core-home-active) .nx-wm b { font-family: var(--nd-font, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif); font-weight: 700; letter-spacing: -0.02em; }
+/* Demande du propriétaire (30/11) : l'en-tête de Sourcing ne montre que le nom du module, sans l'aide « Fournisseur · Produit · Modèle » */
+body.sl-mode:not(.core-home-active) .mainarea > header.top #case-sub { display: none; }
+@media (max-width: 900px) { body.sl-mode:not(.core-home-active) .mainarea > header.top { min-height: var(--nd-mhead-h, 60px); } body.sl-mode:not(.core-home-active) .mainarea > header.top #case-name { font-size: var(--nd-mtitle-fs, 17px); } }
+/* Logo de module dans l'en-tête mobile (propriétaire, 30/11) : monogramme + Nordla + SOURCING à la place du nom ;
+   le bloc de marque de l'accueil Sourcing n'est alors plus répété (sa pastille « Sur ce téléphone » reste). */
+.src-mlock { display: none; }
+@media (max-width: 900px) {
+  body.sl-mode:not(.core-home-active) .mainarea > header.top #case-name { display: none; }
+  body.sl-mode:not(.core-home-active) .mainarea > header.top .src-mlock { display: inline-flex; }
+  body.sl-mode:not(.core-home-active) .nx-brand { justify-content: flex-end; }
+  body.sl-mode:not(.core-home-active) .nx-brand .nx-logo, body.sl-mode:not(.core-home-active) .nx-brand .nx-wm { display: none; }
+}
+/* Menu vertical : même logo et même taille que dans les autres modules (les anciennes règles propres à Sourcing l'agrandissaient) */
+@media (min-width: 901px) { body .corerail .cr-brand { font-size: 17px; font-weight: 700; padding: 2px 8px 14px; border-bottom: 0; margin-bottom: 0; } body .corerail .cr-mark { width: 32px; height: 32px; border-radius: 0; font-size: 0; } }
+/* Ordinateur (propriétaire, 30/11) : à la place du nom du module, « Nordla » + SOURCING en texte (sans le N), et plus de bloc de marque avec le N sur l'accueil */
+@media (min-width: 901px) {
+  body.sl-mode:not(.core-home-active) .mainarea > header.top #case-name { display: none; }
+  body.sl-mode:not(.core-home-active) .mainarea > header.top .src-mlock { display: inline-flex; }
+  body.sl-mode:not(.core-home-active) .mainarea > header.top .src-mlock .nd-lockup-mark { display: none; }
+  body.sl-mode:not(.core-home-active) .nx-brand { justify-content: flex-end; }
+  body.sl-mode:not(.core-home-active) .nx-brand .nx-logo, body.sl-mode:not(.core-home-active) .nx-brand .nx-wm { display: none; }
+}
+/* Menu vertical de base identique dans tous les modules (propriétaire, 30/11) : les anciennes règles propres à Sourcing
+   (libellés 16 px, séparateurs, rubrique active sans fond, notes masquées) reviennent aux valeurs du menu partagé. */
+@media (min-width: 901px) {
+  body .corerail .cr-title { font-size: 13px; margin: 0 8px 8px; }
+  body .corerail .cr-menu li { border-bottom: 0; }
+  body .corerail .cr-menu a, body .corerail .cr-cur, body .corerail .cr-off { padding: 7px 8px; font-size: 14px; }
+  body .corerail .cr-cur { background: #F7F1E8; color: #A4611F; }
+  body .corerail .cr-ico { width: 24px; height: 24px; flex-basis: 24px; }
+  body .corerail .cr-note { display: block; }
+}
+/* Ordinateur : logo « Nordla + module » aligné à gauche sur le menu (24 px), comme les autres modules */
+@media (min-width: 901px) { body.sl-mode:not(.core-home-active) .mainarea > header.top { padding-left: 24px; } body.sl-mode:not(.core-home-active) .mainarea > header.top > .title { margin-left: 0; padding-left: 0; } }
+@media (min-width: 901px) { body.sl-mode:not(.core-home-active) .mainarea > header.top > [data-nordla-core-toggle], body.sl-mode:not(.core-home-active) .mainarea > header.top > [data-nordla-core-toggle-slot] { display: none; } }

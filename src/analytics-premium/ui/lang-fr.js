@@ -58,6 +58,7 @@ window.NORDLA_DICTS.fr = {
   'watch.dormantTitle': 'Clients inactifs',
   'watch.dormantText': 'Cet indicateur n’est pas encore calculé - il nécessite une définition de l’inactivité et un historique client plus riche que celui disponible actuellement.',
 
+  'health.viewSources': 'Voir les sources des coûts',
   'health.title': 'État des données',
   'health.lastGenerated': 'Dernière génération',
   'health.syncOk': 'Dernière synchronisation Shopify réussie {0}',
@@ -865,6 +866,7 @@ window.NORDLA_DICTS.fr = {
   'pr.col.evolution': 'Évolution',
   'pr.col.lastSale': 'Dernière vente',
   'pr.col.status': 'Statut',
+  'pr.more': 'Afficher {0} de plus ({1} restants)',
   'pr.count': '{0} produit(s) affiché(s) sur {1}',
   'pr.noMatchTitle': 'Aucun produit ne correspond',
   'pr.noMatch': 'Modifiez la recherche ou les filtres.',

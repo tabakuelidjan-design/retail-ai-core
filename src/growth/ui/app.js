@@ -71,24 +71,16 @@ function gi(name, size = 'md') {
  
 // Growth navigation uses the same line-icon language and module colour accents as the Nordla Core menu.
 // Growth's own icon pack remains in use inside the module's cards and specialist screens.
-const CORE_GROWTH_NAV_ICONS = {
-  overview: { colour: '#D1A44F', paths: ['M4 20V4M4 20h16', 'M8 16v-4M12 16V8M16 16v-6'] },
-  opportunities: { colour: '#7842B8', paths: ['M4 20V4M4 20h16', 'M8 16v-4M12 16V8M16 16v-6'] },
-  potential: { colour: '#E87924', paths: ['M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'M12 12l8-4.5M12 12v9M12 12L4 7.5'] },
-  content: { colour: '#C84FA4', paths: ['M4 20l4-1 11-11-3-3L5 16z'] },
-  storeGrowth: { colour: '#D1A44F', paths: ['M4 20V4M4 20h16', 'M8 16v-4M12 16V8M16 16v-6'] },
-  audience: { colour: '#168A70', paths: ['M17 20a5 5 0 0 0-10 0', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M22 20a4 4 0 0 0-3-3.87', 'M18 4.13a4 4 0 0 1 0 7.75'] },
-  settings: { colour: '#6B7280', paths: ['M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M12 2v3M12 19v3M2 12h3M19 12h3', 'M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'] },
-};
+// Menu icons = the shared Phosphor duotone sprite of Nordla (src/shared/assets/nordla/icons/sprite.svg, owner choice 30/11/2026), in the module colour.
+// Each entry keeps its own colour (owner 30/11/2026: coloured menu icons on desktop).
+const GROWTH_NAV_PH = { overview: ['grille', '#D1A44F'], opportunities: ['insight', '#7842B8'], potential: ['potentiel', '#E87924'], content: ['contenu', '#C84FA4'], storeGrowth: ['boutique', '#D1A44F'], audience: ['audience', '#168A70'], settings: ['parametres', '#6B7280'], dropoff: ['entonnoir', '#B92335'], pipeline: ['pipeline', '#46778D'], inbox: ['reception', '#2F6FD6'], social: ['reseaux', '#C84FA4'], ads: ['publicite', '#F17821'] };
 function coreNavIcon(key) {
-  const item = CORE_GROWTH_NAV_ICONS[key];
-  if (!item) return gi('growth', 'md');
-  const span = h('span', { class: 'ico gr-core-nav-icon', 'aria-hidden': 'true' });
+  const [id, colour] = GROWTH_NAV_PH[key] || [];
+  if (!id) return gi('growth', 'md');
+  const span = h('span', { class: 'ico gr-core-nav-icon', 'aria-hidden': 'true' }); span.style.color = colour;
   const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svgEl.setAttribute('viewBox', '0 0 24 24'); svgEl.setAttribute('width', '19'); svgEl.setAttribute('height', '19');
-  svgEl.setAttribute('fill', 'none'); svgEl.setAttribute('stroke', item.colour); svgEl.setAttribute('stroke-width', '1.7');
-  svgEl.setAttribute('stroke-linecap', 'round'); svgEl.setAttribute('stroke-linejoin', 'round');
-  item.paths.forEach((d) => { const p = document.createElementNS(svgEl.namespaceURI, 'path'); p.setAttribute('d', d); svgEl.appendChild(p); });
+  svgEl.setAttribute('viewBox', '0 0 256 256'); svgEl.setAttribute('width', '20'); svgEl.setAttribute('height', '20');
+  const use = document.createElementNS(svgEl.namespaceURI, 'use'); use.setAttribute('href', `/nordla-assets/icons/sprite.svg#${id}`); svgEl.appendChild(use);
   span.appendChild(svgEl);
   return span;
 }
@@ -112,6 +104,9 @@ function delta(pct) {
 const chip = (text, tone) => h('span', { class: `ex-chip${tone ? ` ${tone}` : ''}` }, text);
 const cardHead = (iconName, title, right) => h('div', { class: 'ex-card-head' }, h('h3', { class: 'gr-card-title' }, iconName ? gi(iconName) : null, title), right || null);
 const icoBubble = (iconName) => h('span', { class: 'gr-ico' }, gi(iconName));
+// Standard D45 : listes longues affichées progressivement (les filtres, la recherche et le tri portent toujours sur toutes les lignes).
+const LIST_STEP = 15;
+const listMoreBtn = (remaining, onMore) => h('div', { class: 'gr-list-more' }, h('button', { type: 'button', class: 'btn-outline', on: { click: onMore } }, t('gr.list.more', num(Math.min(remaining, LIST_STEP)), num(remaining))));
 
 // ---------- Growth navigation (this module's own menu) ----------
 // Growth is a standalone Nordla module: like Finance and Analytics it has its own navigation and needs no other module
@@ -208,6 +203,20 @@ function langSwitch() {
 
 /** Top bar. The period comes from the PAGE definition (PAGES), so the pill is identical in every state; it is the window the page's engines use. */
 function topbar(page) {
+  return h('div', { class: 'topbar' },
+    h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
+    h('div', { class: 'topbar-right' }, periodPill(page), langSwitch()));
+}
+/** Standard D45 mobile, commun à tous les modules : en-tête ☰ du menu Nordla + nom du module (affiché seulement sous 900 px). */
+function mobileHead() { return h('div', { class: 'gr-mhead' }, coreMenuButton(), h('div', { class: 'gr-mtitle' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title')))))); }
+/** Même bouton que NordlaCoreRail.toggle() (même classe, même effet), créé ici car la page est dessinée avant que le menu du Core soit chargé. */
+function coreMenuButton() {
+  if (window.NordlaCoreRail) return window.NordlaCoreRail.toggle();
+  return h('button', { type: 'button', class: 'menu-toggle', 'aria-label': 'Menu Nordla', 'aria-controls': 'corerail', on: { click: (e) => { const shell = e.currentTarget.closest('.shell.nordla-frame'); if (shell) shell.classList.toggle('menu-open'); } } }, '☰');
+}
+/** Ligne de contexte mobile (période et langue), sous les rubriques : mêmes éléments que la barre du haut sur ordinateur. */
+function mobileContext(page) { return h('div', { class: 'gr-mcontext' }, periodPill(page), langSwitch()); }
+function periodPill(page) {
   const p = page.period;
   const pill = p.perAgent ? h('span', { class: 'period-pill locked', 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.ag.periodPerAgent'))
     : p.none ? h('span', { class: 'period-pill locked', 'aria-disabled': 'true' }, t('gr.adm.periodNone'))
@@ -218,9 +227,7 @@ function topbar(page) {
     : p.days === 30
       ? h('span', { class: 'period-pill locked', title: t('gr.period.fixedNote'), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.period.last30'), h('span', { class: 'period-fixed' }, t('gr.period.fixed')))
       : h('span', { class: 'period-pill locked', title: t('gr.period.daysNote', p.days), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.period.lastDays', p.days), h('span', { class: 'period-fixed' }, t('gr.period.fixed')));
-  return h('div', { class: 'topbar' },
-    h('div', { class: 'topbar-title' }, t('gr.brand')),
-    h('div', { class: 'topbar-right' }, pill, langSwitch()));
+  return pill;
 }
 
 // ---------- KPI row (Analytics' ex-kpi tile) ----------
@@ -237,7 +244,7 @@ function kpiRow(d) {
   return h('div', { class: 'ex-kpi-row gr-kpi-row gr-pr-kpis' },
     pr('fix', 'needsAttention', t('gr.kpi.fix'), k.fix ? t('gr.kpi.fixNote', num(k.fix.corrections)) : '', t('gr.kpi.fixHint')),
     pr('commercial', 'topOpportunities', t('gr.kpi.commercial'), t('gr.kpi.commercialNote')),
-    pr('watch', null, t('gr.kpi.watch'), t('gr.kpi.watchNote')));
+    pr('watch', 'pipelineStatus', t('gr.kpi.watch'), t('gr.kpi.watchNote')));
 }
 
 // The empty "À corriger" message says what was really established: a checked zero, nothing to analyse, or an incomplete check (a source is down).
@@ -349,8 +356,9 @@ function render() {
   const app = document.getElementById('app');
   const main = h('main', { class: 'main gr-main' });
   // Inside Nordla (/growth/...): the Core rail stays on the left and Croissance's rubriques are a horizontal bar on top.
-  app.replaceChildren(FRAMED ? h('div', { class: 'gr-framed' }, tabsBar(key), main, morePanel(key)) : h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
+  app.replaceChildren(FRAMED ? h('div', { class: 'gr-framed' }, mobileHead(), tabsBar(key), main, morePanel(key)) : h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
   main.appendChild(topbar(page));
+  main.appendChild(mobileContext(page));
   main.appendChild(h('div', { class: 'ex-head' }, h('div', null, h('h1', { class: 'ex-title' }, t(page.title)), h('p', { class: 'ex-sub' }, t(page.subtitle)))));
   if (!d) { main.appendChild(loadStateCard(key)); applyDialogFocus(); return; }
   // Each section is built on its own: a failing section is replaced by an empty state, the rest of the page still renders.

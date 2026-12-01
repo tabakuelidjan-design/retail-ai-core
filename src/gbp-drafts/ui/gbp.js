@@ -62,7 +62,7 @@
   }
   function render() {
     app.replaceChildren(h('div', { class: 'gbp-wrap' },
-      h('h1', { text: 'Publications Google Business' }), h('p', { class: 'gbp-sub', text: `${data.network} · ${data.listing}` }),
+      h('h1', { class: 'nd-plat-chip' }, h('span', { class: 'nd-plat is-tile is-sm', 'data-brand': 'google_business_profile', 'aria-hidden': 'true' }), 'Publications Google Business'), h('p', { class: 'gbp-sub', text: `${data.network} · ${data.listing}` }),
       h('div', { class: 'gbp-banner' }, h('strong', { text: 'Rien n’est publié par Nordla. ' }), data.publish.message), contextCard(data.context),
       data.drafts.map(card), h('p', { class: 'gbp-note' }, h('a', { class: 'gbp-link', href: '/', text: '← Retour à Nordla' }))));
   }

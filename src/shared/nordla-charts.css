@@ -84,3 +84,30 @@
 .nc-line.ml.c1 { stroke: var(--chart-navy); } .nc-line.ml.c2 { stroke: var(--chart-terracotta); } .nc-line.ml.c3 { stroke: var(--chart-slate); }
 .nc-line.ml.c4 { stroke: color-mix(in srgb, var(--chart-slate) 45%, #fff); } .nc-line.ml.c5 { stroke: var(--chart-soft-gray); }
 .nc-end.s-c1 { fill: var(--chart-navy); } .nc-end.s-c2 { fill: var(--chart-terracotta); } .nc-end.s-c3 { fill: var(--chart-slate); } .nc-end.s-c4 { fill: color-mix(in srgb, var(--chart-slate) 45%, #fff); } .nc-end.s-c5 { fill: var(--chart-soft-gray); }
+
+/* ---- Standard graphique D45 (30/11/2026) : columns, hbars, funnel, stack ---- */
+.nc-bar.acc { fill: var(--chart-terracotta); }
+.nc-hbars { display: flex; flex-direction: column; gap: 12px; }
+.nc-hb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; font-family: var(--font-ui); font-size: 13.5px; }
+.nc-hb-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; color: var(--chart-navy); }
+.nc-hb-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-hb-logo { width: 22px; height: 22px; object-fit: contain; flex: 0 0 22px; }
+.nc-hb-val { text-align: right; font-weight: 700; color: var(--chart-navy); white-space: nowrap; }
+.nc-hb-val small { font-weight: 500; color: var(--chart-slate); font-size: 11.5px; margin-left: 6px; }
+.nc-hb-na { font-style: normal; font-weight: 600; color: var(--chart-slate); }
+.nc-hb-track { grid-column: 1 / -1; height: 9px; border-radius: 999px; background: color-mix(in srgb, var(--chart-soft-gray) 70%, #fff); overflow: hidden; }
+.nc-hb-bar { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-terracotta) 60%, #fff), var(--chart-terracotta)); }
+.nc-hb-bar.navy { background: var(--chart-navy); } .nc-hb-bar.module { background: var(--nd-module, var(--chart-navy)); }
+.nc-funnel { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-ui); }
+.nc-fn-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) 110px; gap: 12px; align-items: center; font-size: 13px; color: var(--chart-navy); }
+.nc-fn-bar { height: 30px; border-radius: 8px; background: linear-gradient(90deg, var(--chart-navy), color-mix(in srgb, var(--chart-navy) 78%, #fff)); color: #fff; font-weight: 700; display: flex; align-items: center; padding-left: 10px; min-width: 44px; box-sizing: border-box; }
+.nc-fn-bar.last { background: linear-gradient(90deg, var(--chart-terracotta), color-mix(in srgb, var(--chart-terracotta) 65%, #fff)); }
+.nc-fn-note { text-align: right; color: var(--chart-slate); font-size: 12px; }
+.nc-fn-note.alert { color: var(--chart-negative); font-weight: 700; }
+.nc-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--chart-soft-gray) 70%, #fff); }
+.nc-stk { display: block; height: 100%; }
+.nc-stk.k1 { background: var(--chart-positive); } .nc-stk.k2 { background: color-mix(in srgb, var(--nd-module, #0E7C86) 55%, #fff); } .nc-stk.k3 { background: var(--nd-module, #0E7C86); } .nc-stk.k4 { background: var(--chart-navy); } .nc-stk.k5 { background: #D9902B; }
+@media (max-width: 760px) {
+  .nc-fn-row { grid-template-columns: 96px minmax(0, 1fr); } .nc-fn-note { grid-column: 1 / -1; text-align: left; margin-top: -6px; }
+}
+.nc-lpct, .nc-lval { flex: none; white-space: nowrap; }

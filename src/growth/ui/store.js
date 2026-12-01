@@ -155,15 +155,18 @@ function stActionsCard(d) {
 }
 
 // ---------- Pour aller plus loin: what Nordla does not know yet (nothing is connected, nothing simulated) ----------
+// Logo of the platform (Google Business Profile) or shared Nordla picto in front of each future source (src/shared/nordla-ds.css, lot icônes D45).
+const ST_SRC_ICO = { footfall: 'boutique', posEnriched: 'pieces', audience: 'clients' };
+const stSrcMark = (code) => (code === 'googleBusiness' ? h('span', { class: 'nd-plat is-tile is-sm', 'data-brand': 'google_business_profile', 'aria-hidden': 'true' }) : h('span', { class: 'nd-ph-bubble', 'aria-hidden': 'true' }, h('i', { class: 'nd-ph', 'data-ico': ST_SRC_ICO[code] ?? 'donnees-partielles' })));
 function stFutureCard(d) {
   const aud = d.audience ?? { identifiable: false, identifiedShare: null };
   return h('div', { class: 'ex-card gr-st-future' }, cardHead('dataHealth', t('gr.st.future.title')),
     h('div', { class: 'gr-pp-items' },
-      (d.futureSources ?? []).map((s) => h('div', { class: 'gr-pp-item gr-au-static gr-st-src' },
+      (d.futureSources ?? []).map((s) => h('div', { class: 'gr-pp-item gr-au-static gr-st-src' }, stSrcMark(s.code),
         h('span', { class: 'gr-pp-item-main' }, h('span', { class: 'gr-pp-name' }, t(`gr.st.future.${s.code}`)),
           h('span', { class: 'gr-pp-sub' }, t('gr.st.future.unlocks', s.unlocks.map((u) => t(`gr.st.future.u.${u}`)).join(', ')))),
         h('span', { class: 'gr-pp-item-side' }, chip(t('gr.st.future.notConnected'), 'mute')))),
-      h('div', { class: 'gr-pp-item gr-au-static gr-st-src' },
+      h('div', { class: 'gr-pp-item gr-au-static gr-st-src' }, stSrcMark('audience'),
         h('span', { class: 'gr-pp-item-main' }, h('span', { class: 'gr-pp-name' }, t('gr.st.future.audience')),
           h('span', { class: 'gr-pp-sub' }, aud.identifiable ? t('gr.st.future.audienceShare', stPct(aud.identifiedShare)) : t('gr.st.future.audienceNone'))),
         h('span', { class: 'gr-pp-item-side' }, chip(t(aud.identifiable ? 'gr.st.future.partial' : 'gr.st.future.notIdentifiable'), 'mute')))),

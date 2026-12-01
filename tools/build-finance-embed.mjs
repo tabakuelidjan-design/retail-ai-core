@@ -21,7 +21,8 @@ const SCRIPTS = [
   { file: path.join(UI, 'views-pack.js') },
   { file: path.join(UI, 'pdf-preview.js') },
 ];
-const STYLES = [path.join(SHARED, 'nordla-fonts.css'), path.join(UI, 'nordla-tokens.css'), path.join(SHARED, 'nordla-charts.css'), path.join(UI, 'style.css')];
+// Same order as index.html: the ONE Nordla Design System, its module bridge (the former Finance copy of the tokens is retired), charts, Finance.
+const STYLES = [path.join(SHARED, 'nordla-ds.css'), path.join(SHARED, 'nordla-tokens.css'), path.join(SHARED, 'nordla-charts.css'), path.join(UI, 'style.css')];
 
 /** The Finance styles, made to live inside the Shadow DOM: the document-level selectors become the host's. */
 export function embedCss() {

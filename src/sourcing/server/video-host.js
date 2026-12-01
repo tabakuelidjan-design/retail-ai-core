@@ -8,7 +8,7 @@ import { createVideoStore, VideoError, LIMITS, NETWORKS } from '../../video-draf
 import { readNordlaShared } from '../../shared/nordla-static.js';
 
 const UI = new URL('../../video-drafts/ui/', import.meta.url);
-const DS = new URL('../../creative-autonomy/creator/ui/ds/', import.meta.url);
+const DS = new URL('../../shared/', import.meta.url); // le système de design UNIQUE (src/shared), plus la copie de Création (standard D45, lot C8)
 const CSS = 'text/css; charset=utf-8'; const JS = 'text/javascript; charset=utf-8';
 const ASSETS = Object.freeze({ 'video.js': [UI, 'video.js', JS], 'video.css': [UI, 'video.css', CSS], 'nordla-ds.css': [DS, 'nordla-ds.css', CSS], 'nordla-tokens.css': [DS, 'nordla-tokens.css', CSS] });
 const HEADERS = { 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache' };

@@ -139,3 +139,27 @@ html, body { background: var(--cx-bg); }
 .cx-perm { border: 1px solid #c0392b; background: #fbf1ef; color: #8a2d1f; border-radius: 8px; padding: 9px 11px; font-size: .88rem; margin: 6px 0; }
 @media (max-width: 899px) { .cx-read-dl { grid-template-columns: minmax(0, 1fr); } .cx-read-dl dt { border-top: 1px solid var(--cx-line); } .cx-read-dl dt:first-of-type { border-top: 0; } .cx-read-dl dd { border-top: 0; } .cx-fig-table th { width: 38%; } }
 .cx-fig-table th { overflow-wrap: normal; word-break: normal; min-width: 9.5em; }
+
+/* Standard graphique D45 (lot C7) - Paramètres (Général, Équipe et accès, Sécurité, Notifications, Préférences, Connexions).
+   Apparence seulement : « Nordla + PARAMÈTRES » au-dessus du menu, logo et menu alignés à gauche (24 px), rubrique active soulignée
+   de la couleur de Paramètres comme dans les autres modules, actions en bronze, cartes du système de design. */
+.cx-top { padding-left: 24px; }
+.cx-module-title .nd-lockup-mark { display: none; }
+@media (max-width: 900px) { .cx-module-title .nd-lockup-mark { display: block; } }
+.cx-nav { padding-left: 24px; }
+.cx-nav-item[aria-current="page"] { background: none; border-bottom-color: var(--nd-module-settings, #6B7280); color: var(--nd-text, #111827); }
+.cx-nav-item:hover { background: none; color: var(--nd-text, #111827); }
+.cx-btn { background: var(--nd-bronze, #95652F); border-color: var(--nd-bronze, #95652F); color: var(--nd-on-accent, #FFFFFF); border-radius: 10px; }
+.cx-btn:hover { background: var(--nd-bronze-strong, #7C5226); border-color: var(--nd-bronze-strong, #7C5226); }
+.cx-btn.ghost { background: var(--nd-card, #FFFFFF); color: var(--nd-bronze-strong, #7C5226); border-color: color-mix(in srgb, var(--nd-bronze, #95652F) 35%, var(--nd-card, #FFFFFF)); }
+.cx-btn.ghost:hover { background: color-mix(in srgb, var(--nd-bronze, #95652F) 8%, var(--nd-card, #FFFFFF)); }
+.cx-btn.warn { border-radius: 10px; }
+.cx-card { border-radius: var(--nd-r-lg, 16px); box-shadow: var(--nd-shadow, 0 1px 2px rgba(17, 24, 39, 0.04)); }
+.cx-brand-big { --nd-plat-s: 64px; border-radius: 16px; }
+/* Pictos partagés (lot icônes D45) : couleur de Paramètres pour les icônes du menu, des rubriques et des cartes */
+.cx-row > .nd-ph, .nd-ph-bubble { color: var(--nd-module-settings, #6B7280); }
+.cx-row > .nd-ph.gn-row-ico { --nd-ico-s: 22px; width: 22px; height: 22px; }
+.tm-rolecard > .nd-ph-bubble { display: grid; margin-bottom: 8px; }
+.nt-alert-top > .nd-ph-bubble { flex: none; }
+.nt-alert-top > .nd-ph-bubble + strong { flex: 1; }
+

@@ -1545,3 +1545,61 @@ body:has(.modal-back) .contact-support { display: none; }
 .fin-hnav a.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
 /* Owner rule 2026-10-19 (no provisional brand marks): the Finance rail shows the official Nordla monogram, no merchant initial. */
 .rail-mark { background: url('nordla-assets/brand/nordla-monogram.svg') center / contain no-repeat; } /* relative: /finance/ under the Core */
+
+/* ===================================================================================================================
+   Standard graphique D45 (lot C4, 30/11/2026) - même finition que la maquette E-commerce, l'Accueil, Croissance et Analyses.
+   Couche d'APPARENCE uniquement, ajoutée en fin de fichier : aucun calcul, aucun texte, aucune donnée, aucun flux ne change.
+   Les noms historiques des couleurs pointent vers le système de design (nordla-ds.css) - aucune couleur écrite en dur ici.
+   L'ancien accent terracotta (hors palette Nordla) devient le bronze des actions ; le bleu-gris de Finances colore les icônes.
+   =================================================================================================================== */
+:root {
+  --bg: var(--nd-bg); --card: var(--nd-card); --surface: var(--nd-card); --surface-soft: var(--nd-nav);
+  --ink: var(--nd-text); --text: var(--nd-text); --ink-soft: var(--nd-text-2); --muted: var(--nd-text-2);
+  --line: var(--nd-border); --line-2: var(--nd-border); --home-border: var(--nd-border);
+  --accent: var(--nd-navy); --accent-ink: var(--nd-on-accent); --navy: var(--nd-navy); --navy-2: var(--nd-navy);
+  --accent-soft: color-mix(in srgb, var(--nd-navy) 6%, var(--nd-card));
+  --warm: var(--nd-bronze); --warm-soft: color-mix(in srgb, var(--nd-bronze) 10%, var(--nd-card));
+  --terracotta: var(--nd-bronze); --terracotta-soft: color-mix(in srgb, var(--nd-bronze) 10%, var(--nd-card));
+  --ok: var(--nd-success); --green: var(--nd-success); --ok-soft: var(--nd-success-tint); --green-soft: var(--nd-success-tint);
+  --bad: var(--nd-error); --red: var(--nd-error); --bad-soft: var(--nd-error-tint);
+  --warn: var(--nd-warning); --warn-soft: color-mix(in srgb, var(--nd-warning) 10%, var(--nd-card));
+  --info: var(--nd-navy); --info-soft: color-mix(in srgb, var(--nd-navy) 6%, var(--nd-card)); --blue-soft: color-mix(in srgb, var(--nd-navy) 6%, var(--nd-card));
+  --radius: var(--nd-r-lg); --shadow: var(--nd-shadow); --shadow-sm: var(--nd-shadow); --shadow-card: var(--nd-shadow); --shadow-md: var(--nd-shadow-lg);
+  --font-ui: var(--nd-font); --font-display: var(--nd-font); --sans: var(--nd-font); --serif: var(--nd-font);
+}
+html, body { font-family: var(--nd-font); }
+
+/* Cartes : ombre douce et rayon du système de design */
+.card, .metric, :is(.home, .premium) .card, .home .metric { border: var(--nd-line); border-radius: var(--nd-r-lg); box-shadow: var(--nd-shadow); }
+
+/* Indicateurs de l'Accueil : l'icône (déjà présente dans le code, masquée jusqu'ici) dans un cercle teinté de la couleur du module */
+:is(.home, .premium) .metric { grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+:is(.home, .premium) .metric-icon { display: grid; width: 44px; height: 44px; background: color-mix(in srgb, var(--nd-module, var(--nd-module-finance)) 14%, var(--nd-card)); color: var(--nd-module, var(--nd-module-finance)); }
+:is(.home, .premium) .metric-spark { grid-column: 1 / -1; }
+:is(.home, .premium) .metric-value { font-family: var(--nd-font); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--nd-text); }
+.metric-value { font-family: var(--nd-font); font-weight: 700; }
+
+/* Titres : police Nordla, graisse affirmée */
+h1 { font-family: var(--nd-font); font-weight: 700; letter-spacing: -0.02em; }
+h2, h3 { font-family: var(--nd-font); font-weight: 700; }
+
+/* Téléphone : indicateurs compacts sur deux colonnes, icône au-dessus */
+@media (max-width: 560px) {
+  :is(.home, .premium) .metric { grid-template-columns: minmax(0, 1fr); padding: 14px; min-height: 0; }
+  :is(.home, .premium) .metric-icon { width: 36px; height: 36px; margin-bottom: 6px; }
+  :is(.home, .premium) .metric-value { font-size: 21px; }
+}
+
+/* Standard D45 mobile commun à tous les modules (<= 900 px) - barre des rubriques de Finances telle qu'elle s'affiche DANS le Core
+   (fin-hnav, sous l'en-tête du Core : ☰ + nom du module) : icône au trait 20 px dans la couleur de Finances, libellé, rubrique active soulignée. */
+@media (max-width: 900px) {
+  .fin-hnav { min-height: var(--nd-mtab-h); padding: 0 12px; gap: 4px; align-items: stretch; background: var(--nd-card); border-bottom: var(--nd-line); }
+  .fin-hnav a { padding: 12px 6px; margin-right: 10px; gap: 8px; font-size: var(--nd-mtab-fs); font-weight: 600; color: var(--nd-text-2); border-bottom: 3px solid transparent; }
+  .fin-hnav a.active { color: var(--nd-text); font-weight: 700; border-bottom-color: var(--nd-module-finance); }
+  .fin-hnav-icon, .fin-hnav-icon svg { width: var(--nd-mtab-ico); height: var(--nd-mtab-ico); }
+}
+/* Demande du propriétaire (30/11) : sur téléphone, le choix de langue n'est pas dans les modules (il reste sur la page principale du Core) */
+@media (max-width: 900px) { .langswitch { display: none; } }
+/* Lot icônes D45 : icônes des tuiles Banque / Caisse / Liquidités et des créances */
+.account-card > .metric-icon, .card.stat > .metric-icon { margin-bottom: 8px; }
+.conn-row > .nd-plat { flex: none; }

@@ -10,7 +10,7 @@ import { decide, revoke, ProposalError } from '../../shared/proposals.js';
 import { readNordlaShared } from '../../shared/nordla-static.js';
 
 const UI = new URL('../../gbp-drafts/ui/', import.meta.url);
-const DS = new URL('../../creative-autonomy/creator/ui/ds/', import.meta.url);
+const DS = new URL('../../shared/', import.meta.url); // le système de design UNIQUE (src/shared), plus la copie de Création (standard D45, lot C8)
 const DRAFTS_DIR = new URL('../../../config/gbp-drafts/current/', import.meta.url);
 const CSS = 'text/css; charset=utf-8'; const JS = 'text/javascript; charset=utf-8';
 const ASSETS = Object.freeze({ 'gbp.js': [UI, 'gbp.js', JS], 'gbp.css': [UI, 'gbp.css', CSS], 'nordla-ds.css': [DS, 'nordla-ds.css', CSS], 'nordla-tokens.css': [DS, 'nordla-tokens.css', CSS] });

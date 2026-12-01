@@ -4,12 +4,7 @@
 (() => {
   'use strict';
   const { h, api, shell, guard, app } = window.NordlaShell;
-  const NS = 'http://www.w3.org/2000/svg';
-  const icon = (paths) => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'cx-ico gn-row-ico'); s.setAttribute('aria-hidden', 'true'); for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); } return s; };
-  const ICON = {
-    profile: ['M3 9l1.5-5h15L21 9', 'M4 9v11h16V9', 'M9 20v-6h6v6'], activity: ['M3 12l9-9h9v9l-9 9-9-9z', 'M16 8h.01'], establishments: ['M5 5h14v15H5z', 'M5 10h14', 'M9 3v4', 'M15 3v4'],
-    selling_modes: ['M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z', 'M12 12l8-4.5', 'M12 12v9', 'M12 12L4 7.5'], regional: ['M12 3a9 9 0 100 18 9 9 0 000-18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18', 'M12 3c-3 3-3 15 0 18'], objectives: ['M12 21V4', 'M12 4h8l-2 3 2 3h-8'], legal: ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7', 'M9 17h7'],
-  };
+
   const SLUG = { profile: 'profil', activity: 'activite', establishments: 'etablissements', selling_modes: 'modes-de-vente', regional: 'devise-fuseau', legal: 'legal', objectives: 'objectifs' };
   const OF = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k]));
   const wide = () => window.matchMedia('(min-width: 900px)').matches;
@@ -174,7 +169,7 @@
       const mine = r.json.locations.filter((l) => l.establishmentId === p.id); const free = r.json.locations.filter((l) => !l.establishmentId);
       if (!r.json.locations.length) { box.append(h('p', { class: 'gn-note', text: 'Aucun lieu fournisseur n’est connu de Nordla : le fournisseur n’est pas connecté (voir Connexions). L’association réelle reste à vérifier.' }), h('a', { class: 'cx-link', href: '/settings/connections', text: 'Ouvrir Connexions' })); return; }
       const act = async (l, action) => { const x = await api('/api/general/establishments/' + p.id + '/links', { provider: l.provider, external_id: l.externalId, action }); if (!x.ok) { flash = { tone: 'err', text: ERRORS[x.json?.error?.code] ?? x.json?.error?.message ?? 'Action refusée.' }; } else flash = { tone: 'ok', text: action === 'unlink' ? 'Association retirée.' : 'Lieu associé.' }; await openSection('establishments', true); };
-      for (const l of mine) box.append(h('div', { class: 'gn-slot' }, h('span', { text: (SUP[l.provider] ?? l.provider) + ' : ' + (l.name || l.externalId) }), canWrite ? h('button', { class: 'cx-btn ghost', type: 'button', text: 'Retirer', on: { click: () => act(l, 'unlink') } }) : null));
+      for (const l of mine) box.append(h('div', { class: 'gn-slot' }, h('span', { class: 'nd-plat is-sm', 'data-brand': l.provider, 'aria-hidden': 'true' }), h('span', { text: (SUP[l.provider] ?? l.provider) + ' : ' + (l.name || l.externalId) }), canWrite ? h('button', { class: 'cx-btn ghost', type: 'button', text: 'Retirer', on: { click: () => act(l, 'unlink') } }) : null));
       if (canWrite && free.length) { const sel = h('select', { class: 'gn-select gn-add-select', 'aria-label': 'Lieu du fournisseur à associer' }, h('option', { value: '', text: '+ Associer un lieu du fournisseur' }), free.map((l, i) => h('option', { value: String(i), text: (SUP[l.provider] ?? l.provider) + ' : ' + (l.name || l.externalId) }))); sel.addEventListener('change', () => { if (sel.value !== '') act(free[Number(sel.value)], 'link'); }); box.append(sel); }
       if (!mine.length && !free.length) box.append(h('p', { class: 'gn-help', text: 'Tous les lieux connus sont déjà associés.' }));
     };
@@ -202,7 +197,7 @@
   const detail = h('section', { class: 'cx-detail', id: 'gn-detail' }); const listBox = h('div', { class: 'cx-list' }); const side = h('div');
   const stateOf = (s) => (s.locked ? ['Réservé', 'lock'] : s.filled ? ['Renseigné', 'ok'] : ['À renseigner', 'todo']);
   function renderList() {
-    listBox.replaceChildren(...ov.sections.map((s) => { const [t, tone] = stateOf(s); return h('a', { class: 'cx-row', href: `/settings/general/${SLUG[s.id]}`, 'aria-current': current === s.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(s.id); } } }, icon(ICON[s.id]), h('span', { class: 'cx-row-name', text: s.label }), h('span', { class: 'gn-state', 'data-tone': tone, text: t })); }));
+    listBox.replaceChildren(...ov.sections.map((s) => { const [t, tone] = stateOf(s); return h('a', { class: 'cx-row', href: `/settings/general/${SLUG[s.id]}`, 'aria-current': current === s.id ? 'true' : null, on: { click: (e) => { e.preventDefault(); go(s.id); } } }, window.NordlaShell.ph(({ profile: 'boutique', activity: 'etiquette', establishments: 'localisation', selling_modes: 'produit', regional: 'web', objectives: 'objectif', legal: 'document' })[s.id] ?? 'parametres', 'cx-ico gn-row-ico'), h('span', { class: 'cx-row-name', text: s.label }), h('span', { class: 'gn-state', 'data-tone': tone, text: t })); }));
     const GROUPS = [['Lit déjà', ['VERIFIED', 'API_VERIFIED'], 'ok'], ['En attente d’un lieu fournisseur réel', ['WAITING_SUPPLIER'], 'wait'], ['Branché, contrôle restant', ['WIRED'], 'wait'], ['Attend une session pour être vérifié', ['AWAITS_SESSION'], 'wait'], ['À raccorder', ['TO_CONNECT'], 'todo']];
     const LEVEL = { VERIFIED: 'vérifié', API_VERIFIED: 'vérifié sur l’API, contrôle visuel restant' }; const PROOF = { SESSION: 'preuve : session réelle sur le staging', TESTS: 'preuve : tests automatiques seulement', NONE: 'preuve : aucune pour l’instant' };
     side.replaceChildren(h('div', { class: 'gn-consumers' }, h('h3', { text: 'Qui lit Général' }), GROUPS.map(([title, states, tone]) => { const rows = ov.consumers.filter((c) => states.includes(c.state)); return rows.length ? h('div', {}, h('p', { class: 'gn-group' }, h('span', { class: 'gn-state', 'data-tone': tone, text: title })), h('ul', {}, rows.map((c) => h('li', {}, h('strong', { text: c.module + ' : ' }), c.note, ' [' + [LEVEL[c.state], PROOF[c.proof]].filter(Boolean).join(' ; ') + ']')))) : null; })));

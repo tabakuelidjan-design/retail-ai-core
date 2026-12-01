@@ -179,7 +179,7 @@ function render() {
     $('#tabs').innerHTML = salon().nav(); try { paintHeader(); } catch { /* ignore */ }
     const main = $('#screen'); const key = `salon|${salon().state().view.name}|${salon().state().view.caseId ?? ''}|${salon().state().view.offerId ?? ''}`; const keep = !discardDrafts && lastRenderKey === key; discardDrafts = false; lastRenderKey = key;
     const drafts = keep ? captureDrafts(main) : {}; const ae = document.activeElement; const focus = keep && ae?.form && main.contains(ae) && ae.name ? { form: formKey(ae.form), name: ae.name, pos: ae.selectionStart ?? null } : null;
-    main.innerHTML = salon().render(); salon().paint(); if (keep) restoreDrafts(main, drafts, focus); finishBoot(); return;
+    main.innerHTML = salon().render(); salon().paint(); window.NordlaCharts?.hydrate(main); /* standard D45 : graphiques partagés écrits en emplacements par les écrans */ if (keep) restoreDrafts(main, drafts, focus); finishBoot(); return;
   }
   document.body.classList.remove('core-home-active');
   $('#tabs').innerHTML = fm ? fmNav() : TABS.map(([k, l]) => `<button data-act="tab" data-key="${k}" aria-current="${S.tab === k}">${l}</button>`).join('');

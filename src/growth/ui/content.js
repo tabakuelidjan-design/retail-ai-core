@@ -8,7 +8,7 @@
 const CT_TONE = { priority: 'gr-bad', improve: 'gr-warn', insufficient: 'gr-info', correct: 'mute' };
 const CT_PROBLEM_TONE = { noImage: 'gr-bad' };
 const CT_DONUT_CLS = { priority: 'c2', improve: 'c1', insufficient: 'c4', correct: 'c5' };
-let ctState = { q: '', status: 'all', problem: 'all', cat: 'all', sel: null };
+let ctState = { q: '', status: 'all', problem: 'all', cat: 'all', sel: null, shown: 15 };
 
 const ctNorm = (s) => String(s || '').toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const ctStatus = (s) => chip(t(`gr.ct.status.${s}`), CT_TONE[s]);
@@ -30,10 +30,10 @@ function ctKpiRow(d) {
   const note = (v, key) => h('div', { class: 'ex-kpi-note' }, v == null ? t('gr.ct.kpi.unavailable') : t(key));
   return h('div', { class: 'ex-kpi-row gr-kpi-row gr-ct-kpis' },
     kpi('needsAttention', t('gr.ct.kpi.toImprove'), num(k.toImprove), h('div', { class: 'ex-kpi-note' }, t('gr.ct.kpi.toImproveNote', num(d.scope.analysed)))),
-    kpi(null, t('gr.ct.kpi.noImage'), ctKpiValue(k.noImage), note(k.noImage, 'gr.ct.kpi.noImageNote')),
-    kpi(null, t('gr.ct.kpi.noAltText'), ctKpiValue(k.noAltText), note(k.noAltText, 'gr.ct.kpi.noAltTextNote')),
-    kpi(null, t('gr.ct.kpi.noType'), ctKpiValue(k.noType), note(k.noType, 'gr.ct.kpi.noTypeNote')),
-    kpi(null, t('gr.ct.kpi.missingSku'), ctKpiValue(k.missingSku), note(k.missingSku, 'gr.ct.kpi.missingSkuNote')));
+    kpi('pack:content', t('gr.ct.kpi.noImage'), ctKpiValue(k.noImage), note(k.noImage, 'gr.ct.kpi.noImageNote')),
+    kpi('recherche', t('gr.ct.kpi.noAltText'), ctKpiValue(k.noAltText), note(k.noAltText, 'gr.ct.kpi.noAltTextNote')),
+    kpi('produits', t('gr.ct.kpi.noType'), ctKpiValue(k.noType), note(k.noType, 'gr.ct.kpi.noTypeNote')),
+    kpi('dataHealth', t('gr.ct.kpi.missingSku'), ctKpiValue(k.missingSku), note(k.missingSku, 'gr.ct.kpi.missingSkuNote')));
 }
 
 // ---------- Produits par priorité (Analytics' donut) + principaux problèmes (Explorer bars) ----------
@@ -70,7 +70,7 @@ function ctRows(d) {
 function ctSearch() {
   const input = h('input', { class: 'gr-pp-search-input', type: 'search', placeholder: t('gr.ct.search'), 'aria-label': t('gr.ct.search'), value: ctState.q, autocomplete: 'off' });
   input.addEventListener('input', (e) => {
-    ctState.q = e.target.value; const pos = e.target.selectionStart; render();
+    ctState.q = e.target.value; ctState.shown = 15; const pos = e.target.selectionStart; render();
     const again = document.querySelector('.gr-pp-search-input');
     if (again && again.focus) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (err) { /* type=search may refuse */ } }
   });
@@ -84,9 +84,9 @@ function ctToolbar(d) {
   const f = d.filters;
   return h('div', { class: 'gr-ct-toolbar' }, ctSearch(),
     h('div', { class: 'gr-ct-selects' },
-      ctSelect(t('gr.ct.f.status'), ctState.status, [['all', t('gr.ct.f.allStatuses')], ...f.statuses.map((s) => [s, `${t(`gr.ct.status.${s}`)} (${num(d.byStatus.find((x) => x.status === s).count)})`])], (v) => { ctState.status = v; render(); }),
-      ctSelect(t('gr.ct.f.problem'), ctState.problem, [['all', t('gr.ct.f.allProblems')], ...f.problems.map((p) => [p, `${t(`gr.ct.problem.${p}`)} (${num(d.problems.find((x) => x.code === p)?.count ?? 0)})`])], (v) => { ctState.problem = v; render(); }),
-      ctSelect(t('gr.ct.f.category'), ctState.cat, [['all', t('gr.ct.f.allCategories')], ...f.categories.map((c) => [c, c]), ...(f.uncategorised ? [['', t('gr.pp.noCategory')]] : [])], (v) => { ctState.cat = v; render(); })));
+      ctSelect(t('gr.ct.f.status'), ctState.status, [['all', t('gr.ct.f.allStatuses')], ...f.statuses.map((s) => [s, `${t(`gr.ct.status.${s}`)} (${num(d.byStatus.find((x) => x.status === s).count)})`])], (v) => { ctState.status = v; ctState.shown = 15; render(); }),
+      ctSelect(t('gr.ct.f.problem'), ctState.problem, [['all', t('gr.ct.f.allProblems')], ...f.problems.map((p) => [p, `${t(`gr.ct.problem.${p}`)} (${num(d.problems.find((x) => x.code === p)?.count ?? 0)})`])], (v) => { ctState.problem = v; ctState.shown = 15; render(); }),
+      ctSelect(t('gr.ct.f.category'), ctState.cat, [['all', t('gr.ct.f.allCategories')], ...f.categories.map((c) => [c, c]), ...(f.uncategorised ? [['', t('gr.pp.noCategory')]] : [])], (v) => { ctState.cat = v; ctState.shown = 15; render(); })));
 }
 // Detail panel: focus handled by the shell (dialogOpened / dialogClosed + data-focus-id on every trigger).
 function ctOpen(id, trigger) { dialogOpened(trigger); ctState.sel = id; render(); }
@@ -106,12 +106,14 @@ function ctListCard(d) {
   const head = cardHead('produits', t('gr.ct.list.title'));
   if (!d.rows.length) return h('div', { class: 'ex-card gr-ct-list' }, head, h('div', { class: 'gr-pp-empty' }, t('gr.ct.empty.noProducts')));
   const rows = ctRows(d);
+  const shown = Math.max(ctState.shown, rows.findIndex((r) => r.id === ctState.sel) + 1); const visible = rows.slice(0, shown); // standard D45 : affichage progressif
   const cols = ['product', 'category', 'problems', 'status', 'sales', 'action'];
   return h('div', { class: 'ex-card gr-ct-list' }, head, ctToolbar(d),
     h('div', { class: 'gr-pp-table', role: 'list' },
       h('div', { class: 'gr-pp-thead gr-ct-thead', 'aria-hidden': 'true' }, cols.map((c) => h('span', { class: c === 'sales' ? 'num' : null }, t(`gr.ct.col.${c}`, d.window.weeks))), h('span', null)),
-      rows.length ? rows.map((r) => ctRow(r, d.window.weeks)) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.noMatch'))),
-    h('div', { class: 'ex-foot' }, t('gr.ct.list.foot', num(rows.length), num(d.rows.length), num(d.scope.catalog))));
+      rows.length ? visible.map((r) => ctRow(r, d.window.weeks)) : h('div', { class: 'gr-pp-empty' }, t('gr.pp.noMatch'))),
+    rows.length > shown ? listMoreBtn(rows.length - shown, () => { ctState.shown = shown + LIST_STEP; render(); }) : null,
+    h('div', { class: 'ex-foot' }, t('gr.ct.list.foot', num(visible.length), num(d.rows.length), num(d.scope.catalog))));
 }
 
 // ---------- empty / insufficient states (never "all good": Nordla may just lack the data to check) ----------

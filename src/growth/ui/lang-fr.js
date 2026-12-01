@@ -57,6 +57,7 @@ window.NORDLA_DICTS.fr = Object.assign(window.NORDLA_DICTS.fr || {}, {
   'gr.pp.kpi.restockNote': 'Bonne demande, stock trop court',
   'gr.pp.list.title': 'Produits',
   'gr.pp.list.desc': 'Chaque produit vendu sur les {0} dernières semaines, avec son statut et le signal qui le justifie.',
+  'gr.list.more': 'Afficher {0} de plus ({1} restants)',
   'gr.pp.list.foot': '{0} produits affichés sur {1}',
   'gr.pp.quality.stock': 'Dernier relevé de stock : {0} (utilisé s’il date de moins de {1} h)',
   'gr.pp.quality.noStock': 'Aucun relevé de stock synchronisé',

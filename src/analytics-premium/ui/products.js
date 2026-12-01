@@ -14,7 +14,7 @@ async function loadProductsIfNeeded() {
   } catch (e) { /* surfaces as the empty state */ }
 }
 
-const prState = { query: '', filter: 'all', sort: 'revenue', selected: null };
+const prState = { query: '', filter: 'all', sort: 'revenue', selected: null, shown: 15 }; // shown : affichage progressif (standard D45)
 const prDetails = new Map();
 
 // Filters that need a previous window are only offered when that window exists (their state cannot be known otherwise).
@@ -171,17 +171,20 @@ function prListCard(d) {
   const draw = () => {
     body.innerHTML = '';
     const rows = prSorted(d.list.filter(prMatches));
-    body.appendChild(h('div', { class: 'pr-count' }, t('pr.count', rows.length, d.list.length)));
+    const shown = Math.min(rows.length, Math.max(prState.shown, rows.findIndex((r) => r.id === prState.selected) + 1)); // un produit ouvert reste visible
+    body.appendChild(h('div', { class: 'pr-count' }, t('pr.count', shown, d.list.length)));
     if (!d.list.length) { body.appendChild(NordlaCharts.insufficient(t('ex.insufficient'), t('ex.noProducts'))); return; }
     if (!rows.length) { body.appendChild(NordlaCharts.insufficient(t('pr.noMatchTitle'), t('pr.noMatch'))); return; }
     body.appendChild(h('div', { class: 'pr-table', role: 'list' },
       h('div', { class: 'pr-thead', 'aria-hidden': 'true' },
         h('span', null, t('pr.col.product')), h('span', { class: 'num' }, t('pr.col.revenue')), h('span', { class: 'num' }, t('pr.col.units')), h('span', { class: 'num' }, t('pr.col.share')),
         h('span', { class: 'num' }, t('pr.col.evolution')), h('span', null, t('pr.col.lastSale')), h('span', null, t('pr.col.status'))),
-      rows.map((r) => prRow(r, d.currency))));
+      rows.slice(0, shown).map((r) => prRow(r, d.currency))));
+    const rest = rows.length - shown;
+    if (rest > 0) body.appendChild(h('div', { class: 'pr-more' }, h('button', { type: 'button', class: 'cl-link pr-more-btn', on: { click: () => { prState.shown += 15; draw(); } } }, t('pr.more', Math.min(rest, 15), rest))));
   };
   let toolbar = null;
-  const onChange = (full) => { if (full) { const nt = prToolbar(d, onChange); toolbar.replaceWith(nt); toolbar = nt; } draw(); };
+  const onChange = (full) => { prState.shown = 15; if (full) { const nt = prToolbar(d, onChange); toolbar.replaceWith(nt); toolbar = nt; } draw(); };
   toolbar = prToolbar(d, onChange);
   draw();
   return h('div', { class: 'ex-card pr-list' },

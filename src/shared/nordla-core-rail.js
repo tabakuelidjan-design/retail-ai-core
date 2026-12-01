@@ -5,18 +5,8 @@
 (function () {
   'use strict';
 
-  var ICON_PATHS = {
-    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
-    card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',
-    box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
-    chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
-    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
-    megaphone: '<path d="M4 10v4h3l8 4V6L7 10z"/>',
-    paint: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
-    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
-  };
+  // Menu icons: the shared Phosphor duotone sprite of Nordla (src/shared/assets/nordla/icons/sprite.svg, MIT; owner choice 30/11/2026).
+  var ICON_IDS = { grid: 'grille', chat: 'message', card: 'paiement', box: 'produit', chart: 'graphique', trend: 'tendance-hausse', globe: 'web', megaphone: 'megaphone', paint: 'pinceau', tag: 'etiquette', gear: 'parametres' };
 
   // One entry per Nordla module. `path` is relative to the Nordla home address (or to this origin when no base is given).
   // Entries without `path` are shown as not available yet: no link is written for them.
@@ -28,7 +18,7 @@
     { key: 'analytics', label: 'Analyses', path: '/?ouvrir=analytics', icon: 'chart', colour: '#7842B8' },
     { key: 'procurement', label: 'Stock & Achats', path: '/?ouvrir=procurement', icon: 'box', colour: '#E87924' },
     { key: 'sourcing', label: 'Sourcing', path: '/?ouvrir=sourcing', icon: 'globe', colour: '#B92335' },
-    { key: 'growth', label: 'Développement des ventes', path: '/growth/', icon: 'chart', colour: '#D1A44F' },
+    { key: 'growth', label: 'Développement des ventes', path: '/growth/', icon: 'trend', colour: '#D1A44F' },
     { key: 'marketing', label: 'Marketing', path: '/videos', icon: 'megaphone', colour: '#F17821' },
     { key: 'creation', label: 'Création', path: '/creator', icon: 'paint', colour: '#C84FA4' },
     { key: 'branding', label: 'Branding', icon: 'tag', colour: '#9E2F86', note: 'Écran pas encore accessible' },
@@ -45,7 +35,7 @@
   function icon(name, colour) {
     var span = el('span', { 'class': 'cr-ico', 'aria-hidden': 'true' });
     span.style.setProperty('--m', colour);
-    var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (ICON_PATHS[name] || ICON_PATHS.grid) + '</svg>', 'image/svg+xml');
+    var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 256 256"><use href="/nordla-assets/icons/sprite.svg#' + (ICON_IDS[name] || ICON_IDS.grid) + '"/></svg>', 'image/svg+xml');
     span.appendChild(document.importNode(doc.documentElement, true));
     return span;
   }

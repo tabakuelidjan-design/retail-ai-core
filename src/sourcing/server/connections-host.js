@@ -11,7 +11,7 @@ import { WRITER_ROLES } from '../../connections/service.js';
 import { readNordlaShared } from '../../shared/nordla-static.js';
 
 const UI = new URL('../../connections/ui/', import.meta.url);
-const DS = new URL('../../creative-autonomy/creator/ui/ds/', import.meta.url);
+const DS = new URL('../../shared/', import.meta.url); // le système de design UNIQUE (src/shared), plus la copie de Création (standard D45, lot C7)
 const CSS = 'text/css; charset=utf-8'; const JS = 'text/javascript; charset=utf-8';
 const ASSETS = Object.freeze({ 'connections.js': [UI, 'connections.js', JS], 'connections.css': [UI, 'connections.css', CSS], 'nordla-ds.css': [DS, 'nordla-ds.css', CSS], 'nordla-tokens.css': [DS, 'nordla-tokens.css', CSS] });
 const HEADERS = { 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache' };
