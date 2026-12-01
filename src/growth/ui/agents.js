@@ -12,7 +12,10 @@ const agBusy = {};
 async function agentRunRequest(agentId, question, priorityId) {
   const body = JSON.stringify({ agentId, question, ...(priorityId ? { priorityId } : {}) }); // A5: a priority of this merchant, checked by the server
   // HOSTED: the session's api() adds the CSRF header and the /growth prefix; the local preview calls the route directly.
-  if (typeof growthHosted !== 'undefined' && growthHosted && typeof growthHosted.api === 'function') return growthHosted.api('/api/growth/agents/run', { method: 'POST', body });
+  if (typeof growthHosted !== 'undefined' && growthHosted && typeof growthHosted.api === 'function') {
+    if (typeof growthHosted.contextReady === 'function') await growthHosted.contextReady(); // this person's Nordla context first, fresh
+    return growthHosted.api('/api/growth/agents/run', { method: 'POST', body });
+  }
   const r = await fetch('/api/growth/agents/run', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body });
   let json = null; try { json = await r.json(); } catch { json = null; }
   return { ok: r.ok, status: r.status, body: json };

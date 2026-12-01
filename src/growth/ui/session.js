@@ -170,6 +170,17 @@ var growthHosted = (() => {
       await api('/api/growth/nordla-context', { method: 'POST', body: JSON.stringify({ envelope: b.envelope }) });
     } catch { /* optional link: Growth works without it (the agents then say the Nordla context is not connected) */ }
   }
+  // The same relay, awaited where its absence changes the result: before the follow-up is read (Finance drafts are shown only once the
+  // context is there) and before an agent run (a quick click, a restarted server or an expired context sent none). Bounded: never blocking.
+  const CONTEXT_WAIT_MS = 6000;
+  function contextReady() {
+    return new Promise((resolve) => { // it always resolves: the screen and the run never depend on the context link
+      let timer = null;
+      const done = () => { if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer); resolve(); };
+      if (typeof setTimeout === 'function') timer = setTimeout(done, CONTEXT_WAIT_MS);
+      relayContext().then(done, done);
+    });
+  }
   /** Called by app.js instead of route(): sign in if needed, load the merchant's follow-up, then show the screen. */
   async function boot(route, prefetch) {
     state.route = route; applyServerText();
@@ -180,10 +191,10 @@ var growthHosted = (() => {
     state.role = s.role ?? null;
     // The page's own data is requested now, in parallel with the follow-up (it does not depend on it); the screen still opens only after the follow-up loads.
     if (typeof prefetch === 'function') prefetch();
-    relayContext(); if (!contextTimer && typeof setInterval === 'function') contextTimer = setInterval(relayContext, 240000); // the envelope lives 5 minutes
+    const context = contextReady(); if (!contextTimer && typeof setInterval === 'function') contextTimer = setInterval(relayContext, 240000); // the envelope lives 5 minutes
     // The Nordla home link and the follow-up load in parallel. A missing link never blocks the screen.
     const homeLink = (async () => { try { const hm = (await api('/api/growth/home')).body; return hm && typeof hm.url === 'string' && /^https:\/\//.test(hm.url) ? hm.url : null; } catch { return null; } })();
-    const loaded = hydrate().then(() => null, (e) => e);
+    const loaded = context.then(hydrate).then(() => null, (e) => e);
     const [home, failure] = await Promise.all([homeLink, loaded]);
     state.home = home;
     if (failure) { if (failure.status === 401) return showLogin(); return showBlocked(failure.status === 403 ? 'gr.session.denied' : 'gr.session.unavailable', failure.status !== 403); } // never open the screen on a follow-up that failed to load: a later save would hide what the server holds
@@ -192,5 +203,5 @@ var growthHosted = (() => {
   /** A data request answered 401 (the session ended): back to the sign-in, nothing else is lost. */
   function expired() { state.loginError = t('gr.session.expired'); state.role = null; showLogin(); }
 
-  return { boot, expired, state, store, api };
+  return { boot, expired, state, store, api, contextReady };
 })();

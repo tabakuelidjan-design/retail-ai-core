@@ -76,7 +76,11 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       const wasFinance = new Set(storedDrafts.filter(isFinanceDraft).map(draftId));
       value.drafts = value.drafts.filter((d) => !hiddenIds.has(draftId(d))) // a person without the right cannot overwrite a hidden draft
         .map((d) => (wasFinance.has(draftId(d)) ? { ...d, confidentiality: FINANCE_CONFIDENTIALITY } : d)); // the mark of a stored draft cannot be removed
-      toStore = { v: 1, drafts: [...sanitizeAgentDrafts(value.drafts, storedDrafts), ...hidden] };
+      // A Finance draft absent from the write is KEPT: the page may have loaded before this person's context reached the server, so it never
+      // saw it (it was erased at the next run). The page only drops drafts beyond its newest 10: the same limit applies to the merged list.
+      const kept = sanitizeAgentDrafts(value.drafts, storedDrafts); const keptIds = new Set(kept.map(draftId));
+      const unseen = storedDrafts.filter((d) => isFinanceDraft(d) && !keptIds.has(draftId(d)));
+      toStore = { v: 1, drafts: unseen.length ? [...kept, ...unseen].sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? ''))).slice(0, 10) : kept };
     }
     const r = await store.put(access.merchantId, key, toStore, expected, access.userId, now());
     if (!r.ok) return json(res, 409, { error: { code: r.code }, current: r.current ?? null });
