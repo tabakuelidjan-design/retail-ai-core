@@ -1,3 +1,4 @@
+import './auth-return.js'; // first: an Auth e-mail link landing on the root leaves the address bar before anything else reads it
 import { openFromLink } from './core-link.js';
 // Nordla - Sourcing terrain (field mode V0). The decision engines run HERE, in the browser (same files as the server and the tests), so the phone works offline.
 // The server is optional: it keeps cases on disk, holds the Safety Gate cache and reads PDFs. Failure of any optional call never stops the case.
