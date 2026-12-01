@@ -12,6 +12,7 @@ import { redactPersonalFields } from './priority-ref.js';
 import { compareWeeklyTarget } from '../goal/compare.js';
 import { detectPersonalData } from './privacy.js';
 import { BudgetError } from './budget.js';
+import { merchantWording, compareReasonText, compareLimit, sourceLimit } from './merchant-wording.js';
 
 export const MAX_QUESTION = 500;
 export const MAX_CONTEXT_CHARS = 60_000;
@@ -154,7 +155,7 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
         // the comparison is computed here, on the server, from the store weekly rows (no model choice of week or gap)
         const comparison = compareWeeklyTarget({ target: t, store: payloads.store ?? null });
         if (comparison.status !== 'computed') goalNote = comparison.reason;
-        context.goal = { status: 'available', data: redactPersonalFields({ kind: 'target', period: 'weekly', weeklySalesTargetEur: t, basis: 'chiffre d’affaires hebdomadaire boutique + en ligne ; cible définie par le marchand, pas un résultat', note: typeof goal.note === 'string' ? goal.note : null, comparison }) };
+        context.goal = { status: 'available', data: redactPersonalFields({ kind: 'target', period: 'weekly', weeklySalesTargetEur: t, basis: 'chiffre d’affaires hebdomadaire boutique + en ligne ; cible définie par le marchand, pas un résultat', note: typeof goal.note === 'string' ? goal.note : null, comparison: agent.id === 'strategist' && comparison.status !== 'computed' ? { ...comparison, reasonText: compareReasonText(comparison.reason) } : comparison }) };
       } else {
         context.goal = { status: 'unavailable' };
         goalSaid = true;
@@ -185,13 +186,16 @@ export function createAgentGateway({ provider = null, getters = {}, timeoutMs = 
       // the model's answer: a draft that contains a high-confidence personal format is NOT kept (kinds only, no value)
       const leaks = detectPersonalData([out.draft, out.reason, ...out.limits].join('\n'));
       if (leaks.length) throw new AgentError('AI_OUTPUT_BLOCKED', 422, leaks);
+      // the Stratège's text is read by a merchant (merchant-wording.js): internal names are reworded, the server's own lines are plain French
+      const plain = agent.id === 'strategist';
+      if (plain) { out.draft = merchantWording(out.draft); out.reason = merchantWording(out.reason); out.limits = out.limits.map(merchantWording); }
       const unverified = unverifiedFigures([out.draft, out.reason].join('\n'), user);
       log(`growth agent ${agent.id} ok ${Date.now() - started}ms`);
       record(scope, { agent: agent.id, model: choice.model, tier: runTier, outcome: 'OK', costEur, durationMs: Date.now() - started, sources, missionId: mission?.id ?? null, unverifiedFigures: unverified.length });
       return {
         agent: agent.id, generatedAt: now().toISOString(), period: agent.period,
         sources, truncated,
-        limits: [...out.limits, ...(goalSaid ? ["objectif hebdomadaire indisponible : aucun écart ne peut être calculé"] : []), ...(goalNote ? ['comparaison objectif / ventes indisponible : ' + goalNote] : []), ...sources.filter((s) => s.status !== 'available').map((s) => `source ${s.key}: ${s.status === 'not_connected' ? 'non connectée' : 'indisponible'}`), ...(unverified.length ? [`chiffres à vérifier, absents des données transmises : ${unverified.join(' ; ')}`] : [])],
+        limits: [...out.limits, ...(goalSaid ? ["objectif hebdomadaire indisponible : aucun écart ne peut être calculé"] : []), ...(goalNote ? [plain ? compareLimit(goalNote) : 'comparaison objectif / ventes indisponible : ' + goalNote] : []), ...sources.filter((s) => s.status !== 'available').map((s) => (plain ? sourceLimit(s.key, s.status) : `source ${s.key}: ${s.status === 'not_connected' ? 'non connectée' : 'indisponible'}`)), ...(unverified.length ? [`chiffres à vérifier, absents des données transmises : ${unverified.join(' ; ')}`] : [])],
         reason: out.reason, draft: out.draft,
         requiresHumanConfirmation: true, confirmations: agent.confirmations,
         model: choice.model, tier: runTier, ...(usedFinance ? { confidentiality: FINANCE_CONFIDENTIALITY } : {}),

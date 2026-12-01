@@ -7,6 +7,7 @@
 //   5. limits              the model stated at least one limit of its own
 //   6. cost                the real cost of the call was recorded (costEur > 0)
 import { AGENT_IDS } from './registry.js';
+import { sourceLimit, COMPARE_REASON_TEXT, compareLimit } from './merchant-wording.js';
 
 export const ACTIVATION_CHECKS = Object.freeze(['structured_output', 'french', 'figures', 'unavailable_sources', 'limits', 'cost']);
 const FR = new Set(['le', 'la', 'les', 'des', 'du', 'de', 'un', 'une', 'et', 'en', 'pour', 'sur', 'avec', 'dans', 'est', 'sont', 'au', 'aux', 'par', 'ce', 'cette', 'vos', 'votre', 'pas', 'que', 'qui', 'à']);
@@ -29,10 +30,12 @@ export function checkActivationAnswer(answer) {
   c.french = { ok: fr >= 0.8, note: `part de mots français ${Math.round(fr * 100)} % (heuristique)` };
   const unverified = Array.isArray(a.unverifiedFigures) ? a.unverifiedFigures : null;
   c.figures = { ok: Array.isArray(unverified) && unverified.length === 0, note: unverified === null ? 'contrôle des chiffres absent de la réponse' : unverified.length ? `à vérifier : ${unverified.join(' ; ')}` : 'aucun chiffre hors des données transmises' };
-  const missing = (Array.isArray(a.sources) ? a.sources : []).filter((s) => s.status !== 'available').map((s) => s.key);
-  const named = missing.filter((k) => (a.limits ?? []).some((l) => l.includes(`source ${k}`)));
+  const absent = (Array.isArray(a.sources) ? a.sources : []).filter((s) => s.status !== 'available'); const missing = absent.map((s) => s.key);
+  // the Stratège's server lines are worded for the merchant (merchant-wording.js); the other agents keep « source <key> »
+  const named = absent.filter((s) => (a.limits ?? []).some((l) => l.includes(`source ${s.key}`) || (a.agent === 'strategist' && l === sourceLimit(s.key, s.status))));
   c.unavailable_sources = { ok: named.length === missing.length, note: missing.length ? `${named.length}/${missing.length} sources indisponibles nommées` : 'toutes les sources disponibles' };
-  const own = (a.limits ?? []).filter((l) => !/^source |^objectif hebdomadaire indisponible|^comparaison objectif|^chiffres à vérifier/.test(l));
+  const server = new Set(a.agent === 'strategist' ? [...absent.map((s) => sourceLimit(s.key, s.status)), ...Object.keys(COMPARE_REASON_TEXT).map(compareLimit)] : []);
+  const own = (a.limits ?? []).filter((l) => !server.has(l) && !/^source |^objectif hebdomadaire indisponible|^comparaison objectif|^chiffres à vérifier/.test(l));
   c.limits = { ok: own.length >= 1, note: `${own.length} limite(s) énoncée(s) par l’agent` };
   c.cost = { ok: typeof a.costEur === 'number' && a.costEur > 0, note: typeof a.costEur === 'number' ? `${a.costEur.toFixed(4)} €` : 'coût non relevé (plafond non configuré ?)' };
   return { agent: a.agent ?? null, model: a.model ?? null, passed: ACTIVATION_CHECKS.every((k) => c[k].ok), checks: c };
