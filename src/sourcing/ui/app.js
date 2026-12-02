@@ -1,5 +1,6 @@
 import './auth-return.js'; // first: an Auth e-mail link landing on the root leaves the address bar before anything else reads it
 import { openFromLink } from './core-link.js';
+import { firstSettingsPage } from './core-link.js';
 // Nordla - Sourcing terrain (field mode V0). The decision engines run HERE, in the browser (same files as the server and the tests), so the phone works offline.
 // The server is optional: it keeps cases on disk, holds the Safety Gate cache and reads PDFs. Failure of any optional call never stops the case.
 import { newCase, dispatch, assess, whatIf, recordDecision, suggestCategories, safetyFacts, safetyKey } from '/core/case.js';
@@ -676,8 +677,12 @@ function openCoreModule(key, requestedPath) {
       if (!ticket) throw new Error('no ticket');
       return fetch('/growth/sso', { method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(S.authMode === 'session' ? { 'x-nordla-csrf': csrfToken() } : {}) }, body: new URLSearchParams({ t: ticket, to: 'dropoff' }).toString() });
     }).then(() => { frame.src = '/growth/#/dropoff'; }).catch(() => { frame.src = module.url; });
+  } else if (key === 'settings' && moduleUrl === module.url) {
+    // the Paramètres entry (no sub-page asked): /settings is not served everywhere, so open the first settings page the server really has
+    frame.src = 'about:blank';
+    firstSettingsPage().then((url) => { if (frame.isConnected) frame.src = url; });
   } else {
-    frame.src = moduleUrl; // every other Core module (Settings, Analyses, Sourcing, Stock): the frame loads its page
+    frame.src = moduleUrl; // every other Core module (Settings sub-pages, Analyses, Sourcing, Stock): the frame loads its page
   }
   o.scrollTop = 0;
 }
