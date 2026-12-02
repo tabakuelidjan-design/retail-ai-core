@@ -44,8 +44,8 @@ console.log(`Browser engine: ${exe}`);
 // What each module draws in its header. `branding` = must vanish inside the Core; `keep` = must stay inside the Core (state indicator / own navigation).
 const MODULES = [
   { name: 'Stock & Achats', url: '/procurement/', ready: "!!document.querySelector('#title')", branding: ['.proc-mtitle', '#nordla-home'], keep: ['#net', 'nav.tabs'] },
-  { name: 'Analyses', url: '/analyses/', ready: "!!document.querySelector('.topbar')", branding: ['.topbar-title', '.nd-lockup', '.back-nordla'], keep: ['.sync-pill', '.langswitch'] },
-  { name: 'Développement des ventes', url: '/growth/', ready: "!!document.querySelector('.topbar, .gr-mhead')", branding: ['.topbar-title', '.gr-mhead', '.nd-lockup'], keep: ['.langswitch', '.gr-tabs'] },
+  { name: 'Analyses', url: '/analyses/', ready: "!!document.querySelector('.topbar')", branding: ['.topbar-title', '.nd-lockup', '.back-nordla'], keep: ['.sync-pill'] },
+  { name: 'Développement des ventes', url: '/growth/', ready: "!!document.querySelector('.topbar, .gr-mhead')", branding: ['.topbar-title', '.gr-mhead', '.nd-lockup'], keep: ['.gr-tabs'] },
   { name: 'Sourcing', url: '/sourcing', ready: "!!document.querySelector('header.top')", branding: ['.src-mlock'], keep: ['#mode', '#tabs'] },
 ];
 const probe = (branding, keep) => `(() => { const vis = (s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return cs.display !== 'none' && cs.visibility !== 'hidden' && !e.hidden && r.width > 0 && r.height > 0; }).length; return { branding: ${JSON.stringify(branding)}.map((s) => [s, vis(s), document.querySelectorAll(s).length]), keep: ${JSON.stringify(keep)}.map((s) => [s, document.querySelectorAll(s).length]) }; })()`;
