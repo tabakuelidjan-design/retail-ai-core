@@ -92,9 +92,9 @@
   async function start() {
     const r = await api('/api/notifications'); if (guard(r)) return;
     if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Notifications' }), h('p', { class: 'cx-msg err', text: 'Cette page est indisponible pour le moment.' })));
-    ov = r.json; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/settings', icon: 'settings' }], merchant: null, environment: null };
+    ov = r.json; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/?ouvrir=settings', icon: 'settings', top: true }], merchant: null, environment: null };
     await loadInbox();
-    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ', h('strong', { text: 'Notifications' })), h('h1', { text: 'Notifications' }), h('div', { class: 'cx-split', id: 'nt-split' }, listBox, detail)]));
+    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/?ouvrir=settings', target: '_top', text: 'Paramètres' }), ' / ', h('strong', { text: 'Notifications' })), h('h1', { text: 'Notifications' }), h('div', { class: 'cx-split', id: 'nt-split' }, listBox, detail)]));
     current = OF[location.pathname.split('/')[3]] ?? (wide() ? 'alerts' : null);
     renderList(); if (current) render(); else layout();
   }

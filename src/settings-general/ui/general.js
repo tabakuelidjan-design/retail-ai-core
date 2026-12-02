@@ -235,10 +235,10 @@
   async function start() {
     const r = await api('/api/general'); if (guard(r)) return;
     if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Général' }), h('p', { class: 'cx-msg err', text: 'Cette page est indisponible pour le moment.' })));
-    ov = r.json; opts = r.json.options; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/settings', icon: 'settings' }], merchant: null, environment: null };
+    ov = r.json; opts = r.json.options; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/?ouvrir=settings', icon: 'settings', top: true }], merchant: null, environment: null };
     const wanted = OF[location.pathname.split('/')[3]] ?? null;
     const split = h('div', { class: 'cx-split', id: 'gn-split' }, h('div', {}, listBox, side), detail);
-    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ', h('strong', { text: 'Général' })), h('h1', { text: 'Général' }), split]));
+    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/?ouvrir=settings', target: '_top', text: 'Paramètres' }), ' / ', h('strong', { text: 'Général' })), h('h1', { text: 'Général' }), split]));
     // the first block of the split is the list column
     renderList();
     const first = wanted ?? (wide() ? (ov.sections.find((s) => !s.locked)?.id ?? 'profile') : null);

@@ -166,8 +166,8 @@
   async function start() {
     const r = await api('/api/security'); if (guard(r)) return;
     if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Sécurité' }), h('p', { class: 'cx-msg err', text: 'Cette page est indisponible pour le moment.' })));
-    ov = r.json; const sd = ov.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/settings', icon: 'settings' }], merchant: null, environment: null };
-    const crumbHome = document.documentElement.dataset.nordlaSections ? [] : [h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ']; // no Paramètres overview in a host that does not serve it
+    ov = r.json; const sd = ov.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/?ouvrir=settings', icon: 'settings', top: true }], merchant: null, environment: null };
+    const crumbHome = document.documentElement.dataset.nordlaSections ? [] : [h('a', { class: 'cx-link', href: '/?ouvrir=settings', target: '_top', text: 'Paramètres' }), ' / ']; // no Paramètres overview in a host that does not serve it
     app.replaceChildren(shell(sd, 'settings', [h('p', { class: 'cx-crumb' }, ...crumbHome, h('strong', { text: 'Sécurité' })), h('h1', { text: 'Sécurité' }), h('div', { class: 'cx-split', id: 'sc-split' }, h('div', {}, listBox), detail)]));
     renderList(); const wanted = BY_SLUG[location.pathname.split('/')[3]] ?? null;
     const first = wanted ?? (wide() ? 'sign_in' : null); if (first) await open(first, true); else layout();
