@@ -101,7 +101,17 @@
     if (slot && host) slot.appendChild(toggle());
   }
 
-  window.NordlaCoreRail = { MENU: MENU, create: create, toggle: toggle, setCurrent: setCurrent, autoMount: autoMount };
+  /**
+   * True when this page is displayed inside the Nordla Core frame (same-origin iframe, or ?embedded=1). The Core then already shows the menu,
+   * the module title and the way back to the dashboard: a module draws none of its own header branding there. Standalone: false, nothing changes.
+   */
+  function isEmbedded() {
+    try { if (new URLSearchParams(location.search).get('embedded') === '1') return true; } catch (e) { /* no query: fall through */ }
+    try { return window.parent !== window && !!window.parent.document; } catch (e) { return false; } // a cross-origin parent throws: that is not the Core frame
+  }
+  try { if (isEmbedded()) document.documentElement.classList.add('nordla-embedded'); } catch (e) { /* the class is only a styling hook */ }
+
+  window.NordlaCoreRail = { MENU: MENU, create: create, toggle: toggle, setCurrent: setCurrent, autoMount: autoMount, isEmbedded: isEmbedded };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount);
   else autoMount();
 })();

@@ -534,7 +534,7 @@ body:has(#overlay.show.nxa-overlay .nx-module-core) > .shell > .mainarea {
 }
 #overlay.show.nxa-overlay:has(.nx-module-core) .nx-module-frame {
   flex: 1 1 auto;
-  height: calc(100dvh - 88px) !important;
+  height: auto !important; /* plus de titre au-dessus du cadre : il occupe toute la hauteur de la zone */
   min-height: 0 !important;
 }
 

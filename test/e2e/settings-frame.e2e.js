@@ -132,6 +132,20 @@ try {
     const s = await frameState(tab); await shot(tab, '6-vue-densemble');
     ok(s.src === '/settings/security?embedded=1' && !/Le cadre Core n’est pas disponible|404|NOT_FOUND/.test(s.pageText + s.frameText), JSON.stringify(s));
   });
+  await check('7. embedded display: no module title above the frame, no "Nordla + module" header inside it, no "Accueil Nordla", no empty band (phone and computer)', async () => {
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      await tab.resize(w, h); await tab.goto(`${ORIGIN}/settings/security`);
+      await tab.waitFor("(() => { const f = document.querySelector('.nx-module-frame'); try { return !!f?.contentDocument?.querySelector('.cx-top') && (f.contentDocument.body.innerText).includes('Sécurité'); } catch { return false; } })()", 25000);
+      await sleep(500);
+      const r = await tab.eval(`(() => { const view = document.querySelector('.nx-module-view'); const f = document.querySelector('.nx-module-frame'); const d = f.contentDocument; const vr = view.getBoundingClientRect(); const fr = f.getBoundingClientRect(); const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).display !== 'none'; };
+        return { outerTitle: view.querySelectorAll(':scope > h1, :scope > h2').length, lockups: [...d.querySelectorAll('.nd-lockup, .cx-module-title')].filter(vis).length, home: /Accueil Nordla/.test(d.querySelector('.cx-top')?.innerText ?? ''), keepShop: !!d.querySelector('.cx-shop'), keepNav: !!d.querySelector('.cx-nav-item'), gapTop: Math.round(fr.top - vr.top), gapBottom: Math.round(vr.bottom - fr.bottom), frameH: Math.round(fr.height), viewH: Math.round(vr.height) }; })()`);
+      await shot(tab, `7-embedded-${w}`);
+      ok(r.outerTitle === 0, `${w}px: a title is still drawn above the frame ${JSON.stringify(r)}`);
+      ok(r.lockups === 0 && !r.home, `${w}px: the framed page still draws its own title/logo/home link ${JSON.stringify(r)}`);
+      ok(r.keepShop && r.keepNav, `${w}px: the shop indicator and the module's own navigation must stay ${JSON.stringify(r)}`);
+      ok(r.gapTop === 0 && r.gapBottom <= 2, `${w}px: empty band around the frame ${JSON.stringify(r)}`);
+    }
+  });
 } finally {
   await browser.close(); await new Promise((r) => proxy.close(r)); proxy.closeAllConnections?.(); await new Promise((r) => srv.server.close(r)); srv.server.closeAllConnections?.(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* temp folder */ }
 }

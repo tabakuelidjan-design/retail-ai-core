@@ -151,7 +151,7 @@ const SCREENS = { field: fieldScreen, quick: quickScreen, decision: decisionScre
 function paintHeader() {
   const c = cur(); if (!c) return;
   const onSourcing = location.pathname === '/sourcing'; // the page the header is painted on (was an undeclared name: a ReferenceError on every ping)
-  const salonHeader = S.mode === 'salon'; const salonHome = salonHeader && !onSourcing && salon().state().view.name === 'nordla'; $('#case-name').textContent = salonHome ? 'Nordla' : salonHeader ? 'Sourcing' : (c.identity.workingName || 'New case'); $('#case-sub').textContent = salonHome ? '' : salonHeader ? [c.identity.workingName, c.supplier.name, c.identity.identifiers.model].filter(Boolean).join(' · ') : [c.supplier.name, c.identity.identifiers.model].filter(Boolean).join(' - ');
+  const salonHeader = S.mode === 'salon'; const salonHome = salonHeader && !onSourcing && salon().state().view.name === 'nordla'; const inCore = !!window.NordlaCoreRail?.isEmbedded?.(); $('#case-name').textContent = salonHome ? (inCore ? '' : 'Nordla') : salonHeader ? (inCore ? '' : 'Sourcing') : (c.identity.workingName || 'New case'); /* cadre Core : le nom du module est déjà porté par le Core */ if (inCore) document.querySelector('.src-mlock')?.remove(); $('#case-sub').textContent = salonHome ? '' : salonHeader ? [c.identity.workingName, c.supplier.name, c.identity.identifiers.model].filter(Boolean).join(' · ') : [c.supplier.name, c.identity.identifiers.model].filter(Boolean).join(' - ');
   const st = status(); const el = $('#mode');
   el.className = `badge ${st.server.tone === 'ok' ? 'b-live' : st.server.tone === 'warn' ? 'b-cached' : 'b-off'}`; el.textContent = st.server.label;
   el.title = st.server.state === 'VERIFIED' ? 'an authenticated check of your server just succeeded' : st.server.state === 'UNREACHABLE' ? 'your server did not answer: the case works on this phone' : st.server.label;
@@ -628,9 +628,9 @@ function openCoreModule(key, requestedPath) {
   aside.querySelectorAll('.nx-h-cur').forEach((n) => n.classList.remove('nx-h-cur'));
   aside.querySelector(`[data-key="${key.startsWith('settings') ? 'settings' : key}"]`)?.closest('li')?.classList.add('nx-h-cur');
   homeAsLink(aside.querySelector('ul > li'));
-  o.innerHTML = `<div class="nx-home nxp-shell nx-module-core">${top.outerHTML}${aside.outerHTML}<div class="nx-h-main"><section class="nx-module-view"><h1>${module.title}</h1><iframe class="nx-module-frame" title="${module.title}" loading="eager" referrerpolicy="same-origin"></iframe></section></div></div>`;
+  o.innerHTML = `<div class="nx-home nxp-shell nx-module-core">${top.outerHTML}${aside.outerHTML}<div class="nx-h-main"><section class="nx-module-view"><iframe class="nx-module-frame" title="${module.title}" loading="eager" referrerpolicy="same-origin"></iframe></section></div></div>`;
   const frame = o.querySelector('.nx-module-frame');
-  frame.style.cssText = 'display:block;width:100%;height:calc(100vh - 130px);height:calc(100dvh - 130px);min-height:560px;border:1px solid #dfe3ea;border-radius:12px;background:#f6f7f9';
+  frame.style.cssText = 'display:block;width:100%;height:100vh;height:100dvh;min-height:560px;border:1px solid #dfe3ea;border-radius:12px;background:#f6f7f9';
   frame.addEventListener('load', () => {
     try {
       const doc = frame.contentDocument;

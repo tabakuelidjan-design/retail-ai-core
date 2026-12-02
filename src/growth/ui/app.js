@@ -184,6 +184,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 }
 // True when the page is served under Nordla's own address (/growth/...), i.e. inside the Core frame (index.html removes the frame otherwise).
 const FRAMED = /^\/growth(\/|$)/.test(location.pathname);
+// Displayed inside the Core frame (same-origin iframe on /growth/): the Core already shows the menu, the module title and the way back. A direct visit of /growth/ keeps its own header.
+const EMBEDDED = FRAMED && (() => { try { return window.parent !== window && !!window.parent.document; } catch (e) { return false; } })();
 /** The same rubriques as the sidebar, as one horizontal bar (inside Nordla). */
 function tabsBar(active) {
   return h('nav', { class: 'gr-tabs', 'aria-label': t('gr.nav.aria') }, GROWTH_NAV.map((n) => navItem(n, active)), moreButton(active));
@@ -204,7 +206,7 @@ function langSwitch() {
 /** Top bar. The period comes from the PAGE definition (PAGES), so the pill is identical in every state; it is the window the page's engines use. */
 function topbar(page) {
   return h('div', { class: 'topbar' },
-    h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
+    EMBEDDED ? null : h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
     h('div', { class: 'topbar-right' }, periodPill(page), langSwitch()));
 }
 /** Standard D45 mobile, commun à tous les modules : en-tête ☰ du menu Nordla + nom du module (affiché seulement sous 900 px). */
@@ -356,7 +358,7 @@ function render() {
   const app = document.getElementById('app');
   const main = h('main', { class: 'main gr-main' });
   // Inside Nordla (/growth/...): the Core rail stays on the left and Croissance's rubriques are a horizontal bar on top.
-  app.replaceChildren(FRAMED ? h('div', { class: 'gr-framed' }, mobileHead(), tabsBar(key), main, morePanel(key)) : h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
+  app.replaceChildren(FRAMED ? h('div', { class: EMBEDDED ? 'gr-framed gr-embedded' : 'gr-framed' }, EMBEDDED ? null : mobileHead(), tabsBar(key), main, morePanel(key)) : h('div', { class: 'shell' }, sidebar(key), main, morePanel(key)));
   main.appendChild(topbar(page));
   main.appendChild(mobileContext(page));
   main.appendChild(h('div', { class: 'ex-head' }, h('div', null, h('h1', { class: 'ex-title' }, t(page.title)), h('p', { class: 'ex-sub' }, t(page.subtitle)))));

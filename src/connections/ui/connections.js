@@ -60,7 +60,7 @@
     }));
     return h('div', { class: 'cx-shell' },
       h('div', { class: 'cx-main' },
-        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', 'aria-label': 'Paramètres' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', { text: 'Nordla' }), h('small', { text: 'Paramètres' })))) /* standard D45 : « Nordla + module » au-dessus du menu */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
+        h('header', { class: 'cx-top' } /* cadre Core : ni titre ni logo « Nordla + module » (le Core les porte déjà) ; la boutique et l'environnement restent */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
         nav,
         h('main', { class: 'cx-page' }, content)));
   }

@@ -441,3 +441,6 @@ body.sl-mode:not(.core-home-active) .mainarea > header.top #case-sub { display: 
 /* Ordinateur : logo « Nordla + module » aligné à gauche sur le menu (24 px), comme les autres modules */
 @media (min-width: 901px) { body.sl-mode:not(.core-home-active) .mainarea > header.top { padding-left: 24px; } body.sl-mode:not(.core-home-active) .mainarea > header.top > .title { margin-left: 0; padding-left: 0; } }
 @media (min-width: 901px) { body.sl-mode:not(.core-home-active) .mainarea > header.top > [data-nordla-core-toggle], body.sl-mode:not(.core-home-active) .mainarea > header.top > [data-nordla-core-toggle-slot] { display: none; } }
+
+/* Dans le cadre Core : ni « Nordla + Sourcing » ni « ← Accueil Nordla » (le Core porte déjà le menu et le retour au tableau de bord) ; mode autonome inchangé */
+.nordla-embedded .src-mlock, .nordla-embedded .nx-back { display: none !important; }

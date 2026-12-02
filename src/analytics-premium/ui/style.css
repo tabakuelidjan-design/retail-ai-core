@@ -881,3 +881,7 @@ button { font-family: inherit; }
 .rank-thumb::after, .pr-thumb.empty::after { content: ""; width: 56%; height: 56%; background-color: var(--nd-module-analytics); opacity: .6; -webkit-mask: url('/nordla-assets/icons/produit.svg') center / contain no-repeat; mask: url('/nordla-assets/icons/produit.svg') center / contain no-repeat; }
 .ex-per-stack-cap { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--nd-text-2); margin-bottom: 5px; }
 .ex-per-stack-cap strong { color: var(--nd-text); }
+
+/* Dans le cadre Core : plus de titre de module ni de lien d'accueil (le Core les porte déjà) ; les indicateurs restent alignés à droite, sans espace vide */
+.nordla-embedded .topbar { justify-content: flex-end; }
+@media (max-width: 900px) { .nordla-embedded .topbar-right .langswitch { margin-left: auto; } }
