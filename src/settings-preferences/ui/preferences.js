@@ -184,7 +184,7 @@ window.matchMedia('(min-width: 900px)').addEventListener('change', () => { if (!
 async function refreshShell() { const r = await api('/api/preferences'); if (r.ok && r.json.shell) shellData = r.json.shell; }
 function renderPage() {
   const split = h('div', { class: 'cx-split', id: 'pf-split' }, h('div', {}, listBox), detail);
-  app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: L.crumb }), ' / ', h('strong', { text: L.title })), h('h1', { text: L.title }), split]));
+  app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/?ouvrir=settings', target: '_top', text: L.crumb }), ' / ', h('strong', { text: L.title })), h('h1', { text: L.title }), split]));
   renderList(); if (!current && wide()) current = 'language'; if (current) draw(); else layout();
 }
 
@@ -192,7 +192,7 @@ async function start() {
   const r = await api('/api/preferences'); if (guard(r)) return;
   if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: T.fr.title }), h('p', { class: 'cx-msg err', text: T.fr.unavailable })));
   ov = r.json; L = T[ov.language.value] ?? T.fr; document.documentElement.lang = ov.language.value;
-  shellData = r.json.shell ?? { nav: [{ id: 'settings', label: L.crumb, href: '/settings' }], merchant: null, environment: null };
+  shellData = r.json.shell ?? { nav: [{ id: 'settings', label: L.crumb, href: '/?ouvrir=settings', top: true }], merchant: null, environment: null };
   try { formatLib = await import('/preferences-assets/format.js'); } catch { formatLib = null; } // the preview is the one part that needs the shared formatter; the rest works without it
   current = OF[location.pathname.split('/')[3]] ?? null;
   renderPage();

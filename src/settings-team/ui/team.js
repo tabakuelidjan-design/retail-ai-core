@@ -157,11 +157,11 @@
   async function start() {
     const r = await api('/api/team'); if (guard(r)) return;
     if (!r.ok) return app.replaceChildren(h('div', { class: 'cx-wrap' }, h('h1', { text: 'Équipe et accès' }), h('p', { class: 'cx-msg err', text: 'Cette page est indisponible pour le moment.' })));
-    ov = r.json; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/settings', icon: 'settings' }], merchant: null, environment: null };
+    ov = r.json; shellData = r.json.shell ?? { nav: [{ id: 'settings', label: 'Paramètres', href: '/?ouvrir=settings', icon: 'settings', top: true }], merchant: null, environment: null };
     const rr = await api('/api/team/rights'); rights = rr.ok ? rr.json : { roles: [], levelLabel: {}, sensitiveLabel: {}, notControlled: [], nextRole: { note: '' } };
     const wanted = OF[location.pathname.split('/')[3]] ?? null;
     const split = h('div', { class: 'cx-split', id: 'tm-split' }, h('div', {}, listBox, side), detail);
-    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/settings', text: 'Paramètres' }), ' / ', h('strong', { text: 'Équipe et accès' })), h('h1', { text: 'Équipe et accès' }), split]));
+    app.replaceChildren(shell(shellData, 'settings', [h('p', { class: 'cx-crumb' }, h('a', { class: 'cx-link', href: '/?ouvrir=settings', target: '_top', text: 'Paramètres' }), ' / ', h('strong', { text: 'Équipe et accès' })), h('h1', { text: 'Équipe et accès' }), split]));
     renderList();
     const first = wanted ?? (wide() ? (ov.sections.find((s) => !s.locked)?.id ?? 'roles') : null);
     if (first) await openSection(first); else layout();
