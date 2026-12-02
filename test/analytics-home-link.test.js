@@ -27,3 +27,12 @@ test('HL-2 /api/app-config returns the configured home, and null when none is co
   const off = await serve(null);
   try { const r = await get(off, '/api/app-config'); assert.deepEqual(JSON.parse(r.body), { homeUrl: null }); } finally { off.close(); }
 });
+
+// Behind the Core gateway the dashboard is served under <base href="/analyses/">: an absolute '/api/app-config' bypasses the base and hits the Core root (404 in production).
+test('HL-3 every API fetch of the dashboard UI is relative, so it follows <base href> under the gateway', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/analytics-premium/ui/app.js', import.meta.url), 'utf8');
+  const absolute = [...src.matchAll(/fetch\(\s*['"`]\/api\//g)];
+  assert.equal(absolute.length, 0, 'absolute /api/ fetch found');
+  assert.match(src, /fetch\('api\/app-config'\)/);
+});
