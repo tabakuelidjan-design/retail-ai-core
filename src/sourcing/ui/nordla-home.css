@@ -626,3 +626,54 @@ body:has(#overlay.show.nxa-overlay .nx-module-core) > .shell > .mainarea {
 .nxp-shell .nxa-title { font-weight: 700; letter-spacing: -0.02em; }
 /* Parle à Nordla : un picto partagé par suggestion (lot icônes D45), même vert que les anciennes barres */
 .nxa-card-ico .nd-ph { color: #2E8B7A; --nd-ico-s: 22px; }
+
+/* ---- Top bar controls: real search, news bell, account menu (behaviour in home-bar.js). Everything is scoped under .nx-home / .nx-hb-*. */
+.nx-home .nx-h-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nx-home .nx-h-search { position: relative; }
+.nx-home .nx-h-search-ico { display: inline-flex; flex: none; }
+.nx-home .nx-h-search-in { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; color: var(--nx-ink); outline: none; padding: 0; -webkit-appearance: none; appearance: none; }
+.nx-home .nx-h-search-in::placeholder { color: var(--nx-muted); opacity: 1; }
+.nx-home .nx-h-search:focus-within { border-color: var(--nx-ink); box-shadow: 0 0 0 2px rgba(15, 27, 45, .14); }
+.nx-home button.nx-h-iconbtn, .nx-home button.nx-h-avatar { cursor: pointer; position: relative; font: inherit; padding: 0; }
+.nx-home button.nx-h-iconbtn:focus-visible, .nx-home button.nx-h-avatar:focus-visible, .nx-home .nx-hb-item:focus-visible, .nx-home .nx-hb-link:focus-visible { outline: 2px solid var(--nx-ink); outline-offset: 2px; }
+.nx-home .nx-h-pop-wrap { position: relative; display: inline-flex; }
+.nx-home .nx-hb-badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #B42318; color: #FFFFFF; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nx-home .nx-hb-badge[hidden] { display: none; }
+.nx-home .nx-hb-pop, .nx-home .nx-hb-results { background: #FFFFFF; border: 1px solid var(--nx-line); border-radius: 12px; box-shadow: 0 4px 14px rgba(15, 27, 45, .08); color: var(--nx-ink); font-size: 14px; font-weight: 400; text-align: left; z-index: 60; }
+.nx-home .nx-hb-pop { position: absolute; top: calc(100% + 8px); right: 0; width: min(360px, calc(100vw - 32px)); padding: 6px; }
+.nx-home .nx-hb-results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; max-height: min(60vh, 420px); overflow: auto; }
+.nx-home .nx-hb-results[hidden] { display: none; }
+.nx-home .nx-hb-group { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--nx-muted); }
+.nx-home .nx-hb-opt { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.nx-home .nx-hb-opt.is-active, .nx-home .nx-hb-opt:hover { background: #F0F3F8; }
+.nx-home .nx-hb-opt-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-home .nx-hb-opt-h { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nx-muted); }
+.nx-home .nx-hb-none { padding: 12px 10px; color: var(--nx-muted); }
+.nx-home .nx-hb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; }
+.nx-home .nx-hb-state { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 14px 10px 16px; color: var(--nx-muted); }
+.nx-home .nx-hb-state b { color: var(--nx-ink); font-weight: 600; }
+.nx-home .nx-hb-link { border: 0; background: transparent; padding: 4px 6px; font: inherit; font-size: 13px; font-weight: 600; color: #0F4C81; cursor: pointer; border-radius: 6px; }
+.nx-home .nx-hb-link:hover { text-decoration: underline; }
+.nx-home .nx-hb-news { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; }
+.nx-home .nx-hb-news li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px; border-top: 1px solid var(--nx-line); }
+.nx-home .nx-hb-news li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nx-home .nx-hb-news li span, .nx-home .nx-hb-news li small { color: var(--nx-muted); font-size: 12px; overflow-wrap: anywhere; }
+.nx-home .nx-hb-news li.is-unread b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #B42318; vertical-align: middle; }
+.nx-home .nx-hb-who { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-bottom: 1px solid var(--nx-line); }
+.nx-home .nx-hb-who span { font-size: 12px; color: var(--nx-muted); }
+.nx-home .nx-hb-items { display: flex; flex-direction: column; padding-top: 4px; }
+.nx-home .nx-hb-item { display: block; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; color: var(--nx-ink); text-align: left; text-decoration: none; cursor: pointer; }
+.nx-home .nx-hb-item:hover, .nx-home .nx-hb-item:focus-visible { background: #F0F3F8; }
+.nx-home .nx-hb-item:disabled { opacity: .6; cursor: default; }
+.nx-home .nx-hb-err { margin: 6px 10px 8px; font-size: 13px; color: #B42318; }
+.nx-home .nx-hb-err[hidden] { display: none; }
+.nx-home .nx-h-hero h1 { overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .nx-home .nx-h-top .nx-h-top-tools { display: flex; align-items: center; gap: 6px; }
+  .nx-home .nx-h-top .nx-h-top-btn { width: 38px; height: 38px; }
+  .nx-home .nx-h-top .nx-hb-pop { position: fixed; top: 66px; left: 16px; right: 16px; width: auto; }
+  .nx-home.nx-hb-search-open .nx-h-bar { display: flex; padding: 10px 16px 0; margin: 0; }
+  .nx-home.nx-hb-search-open .nx-h-bar-r { display: none; }
+  .nx-home .nx-h-search-in { font-size: 16px; } /* 16 px: the phone does not zoom the page when the field is focused */
+}
+@media (min-width: 900px) { .nx-home .nx-h-top-tools { display: none; } }

@@ -74,7 +74,7 @@ test('production, live sales: the figures shown are the server\'s, formatted in 
 
 test('production: the commercial layout keeps the four Core functions and drops the AI panels', () => {
   const html = nordlaHomeHtml({ modules: SERVER, decisions: [], sales: LIVE_SALES, connections: [] });
-  for (const t of ['À traiter pour vous', 'Parle à Nordla', 'Connexions', 'Activité récente', 'Nordla Core', 'Tableau de bord']) assert.ok(html.includes(t), t);
+  for (const t of ['À traiter pour vous', 'Parle à Nordla', 'Connexions', 'Activité récente', 'Tableau de bord']) assert.ok(html.includes(t), t);
   for (const f of FORBIDDEN) assert.ok(!html.includes(f), f);
   assert.ok(html.includes('data-act="nx-home-ask"'));
   assert.ok(html.includes('Lecture seule'));

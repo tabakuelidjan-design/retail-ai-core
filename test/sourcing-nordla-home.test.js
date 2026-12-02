@@ -97,7 +97,7 @@ test('no duplicate module list: the content has no module cards and no grid, onl
   assert.ok(!html.includes('Mes modules'));
   assert.ok(!html.includes('nx-home-grid'));
   assert.ok(!html.includes('data-module='));
-  assert.ok(html.includes('Activité récente') && html.includes('Nordla Core'));
+  assert.ok(html.includes('Activité récente') && !html.includes('<h1>Nordla Core</h1>'));
   assert.ok(html.includes('Analyses') && !html.includes('>Analytics<'));
 });
 

@@ -4,6 +4,8 @@
 // decisions journal, the connections overview). When a source is missing the panel says « Données indisponibles » and draws nothing: no zero,
 // no invented figure. The example figures live only in the demonstration (?demo=1), with a « DÉMO » tag.
 import { esc } from '../dom.js';
+import { homeTitle } from '../home-bar.js';
+import { barText } from '../home-bar-text.js';
 import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU, DEMO_SPARKS } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
@@ -222,7 +224,7 @@ function ringSvg() {
 
 /** The Core home. `sales`, `connections` and `decisions` are null while loading; `sales` = { status: 'AVAILABLE' | 'RESERVED' | 'NOT_CONNECTED' | 'UNAVAILABLE' } otherwise.
  *  `demo` shows the example figures instead, each with a « DÉMO » tag, and the banner. */
-export function nordlaHomeHtml({ modules = null, decisions = null, sales = null, connections = null, online = true, error = '', role = null, demo = false, linkConnections = false } = {}) {
+export function nordlaHomeHtml({ modules = null, decisions = null, sales = null, connections = null, online = true, error = '', role = null, demo = false, linkConnections = false, merchantName = null, lang = 'fr', query = '', newsUnread = 0 } = {}) {
   const shown = demo ? [] : modules;
   const sh = demo ? DEMO_SALES : sales;
   const conn = demo ? DEMO_CONNECTIONS : connections;
@@ -351,12 +353,20 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       : `<button type="button" class="${cls}" data-act="${h.act}" aria-label="${esc(h.label)}"></button>`;
   };
   const ringPc = `<div class="nx-h-ring-pc"><img src="/assets/core-ring.svg" alt="Nordla et ses quatre piliers" width="460" height="380">${PC_HITS.map(hitOf).join('')}</div>`;
-  const searchBar = `<div class="nx-h-search" aria-hidden="true"><span class="nx-h-search-ico">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><span class="nx-h-search-txt">Rechercher dans Nordla…</span></div>`;
-  return `<section class="nx-home${demo ? ' nx-home-demo' : ''}" aria-label="Nordla Core">
+  // Top bar (real controls): search, news bell and account menu. Behaviour lives in home-bar.js; this is only the markup.
+  const title = homeTitle(demo ? null : merchantName, lang);
+  const bellLabel = barText('bell', lang) + (newsUnread ? ` (${newsUnread} ${barText('bell_unread', lang)})` : '');
+  const badge = `<span class="nx-hb-badge" ${newsUnread ? '' : 'hidden'} aria-hidden="true">${newsUnread > 9 ? '9+' : newsUnread}</span>`;
+  const BELL = '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>';
+  const USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>';
+  const bellBtn = (cls) => `<span class="nx-h-pop-wrap"><button type="button" class="${cls}" data-hb="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(bellLabel)}">${icon(BELL, 18)}${badge}</button></span>`;
+  const userBtn = (cls) => `<span class="nx-h-pop-wrap"><button type="button" class="${cls}" data-hb="account" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(barText('account', lang))}">${icon(USER, 18)}</button></span>`;
+  const searchBar = `<form class="nx-h-search" role="search" data-nx-search autocomplete="off"><span class="nx-h-search-ico" aria-hidden="true">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 16)}</span><label class="nx-h-sr" for="nx-hq">${esc(barText('search_label', lang))}</label><input id="nx-hq" class="nx-h-search-in" type="search" role="combobox" aria-expanded="false" aria-controls="nx-hq-list" aria-autocomplete="list" maxlength="80" placeholder="${esc(barText('search_placeholder', lang))}" value="${esc(query)}"><span class="nx-h-sr nx-hb-live" role="status" aria-live="polite"></span><ul id="nx-hq-list" class="nx-hb-results" role="listbox" aria-label="${esc(barText('search_label', lang))}" hidden></ul></form>`;
+  return `<section class="nx-home${demo ? ' nx-home-demo' : ''}" aria-label="${esc(title)}">
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
       <img class="nx-h-logo-img nx-h-logo-top" src="/assets/nordla-logo.png" alt="Nordla" width="120" height="33">
-      <span class="nx-h-avatar nx-h-top-av" aria-label="Profil">JD</span>
+      <span class="nx-h-top-tools"><button type="button" class="nx-h-iconbtn nx-h-top-btn" data-hb="search-toggle" aria-expanded="false" aria-label="${esc(barText('search_open', lang))}">${icon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>', 18)}</button>${bellBtn('nx-h-iconbtn nx-h-top-btn')}${userBtn('nx-h-avatar nx-h-top-av')}</span>
     </header>
     ${demo ? DEMO_BANNER : ''}
     <aside class="nx-home-side" aria-label="Menu principal">
@@ -375,13 +385,13 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       <div class="nx-h-bar">
         ${searchBar}
         <div class="nx-h-bar-r">
-          <button type="button" class="nx-h-iconbtn" disabled aria-label="Notifications (non disponible)">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>', 18)}</button>
-          <span class="nx-h-avatar" aria-label="Profil">${icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', 18)}</span>
+          ${bellBtn('nx-h-iconbtn')}
+          ${userBtn('nx-h-avatar')}
         </div>
       </div>
       <header class="nx-h-hero">
         <div class="nx-h-hero-txt">
-          <h1>Nordla Core</h1>
+          <h1>${esc(title)}</h1>
           <p>Votre entreprise, augmentée par l’IA</p>
           <span class="nx-h-status ${statusClass}">${esc(status)}</span>${demo ? ` ${DEMO_TAG}` : ''}${role ? ` <span class="nx-h-chip">Rôle : ${esc(role)}</span>` : ''}
         </div>
