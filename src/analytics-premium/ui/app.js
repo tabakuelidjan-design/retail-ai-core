@@ -229,7 +229,7 @@ async function refreshSyncPill() {
 
 // "← Accueil Nordla": hidden until /api/app-config gives the Nordla home (https only); no link when none is configured.
 async function loadNordlaHomeLink() {
-  try { const r = await fetch('/api/app-config'); if (!r.ok) return; const c = await r.json(); const el = document.querySelector('[data-nordla-home]'); if (el && c && c.homeUrl) { el.setAttribute('href', c.homeUrl); el.hidden = false; } } catch { /* no link: the dashboard works without it */ }
+  try { const r = await fetch('api/app-config'); if (!r.ok) return; const c = await r.json(); const el = document.querySelector('[data-nordla-home]'); if (el && c && c.homeUrl) { el.setAttribute('href', c.homeUrl); el.hidden = false; } } catch { /* no link: the dashboard works without it */ }
 }
 
 function topbar(brief, onLangChange, opts = {}) {
