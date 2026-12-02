@@ -257,9 +257,8 @@ function openMoreSheet() {
     h('button', { class: 'sheet-item', type: 'button', on: { click: () => { back.remove(); openContactSupport(); } } }, svgIcon('inbox', 18), tt('Contact us')));
   back.appendChild(sheet); document.body.appendChild(back);
 }
-function langSwitch() {
-  return h('div', { class: 'langswitch', role: 'group', 'aria-label': 'Interface language' }, I18N.LANGS.map((l) => h('button', { type: 'button', class: I18N.getLang() === l ? 'on' : '', title: { fr: 'Français', nl: 'Nederlands', en: 'English' }[l], on: { click: () => { I18N.setLang(l); route(); } } }, l.toUpperCase())));
-}
+// No language selector in Finance: the language is chosen once in the Nordla Core and followed through I18N (i18n.js).
+I18N.onChange(() => { route(); });
 /** Global search: real, not decorative - it reuses the existing invoice-list text filter (no separate search
  * index to build or fake). Enter jumps to the Invoices list pre-filtered; that page's own search box takes
  * over from there. Extending it to clients/suppliers is a follow-up once this shell is approved. */
@@ -328,7 +327,7 @@ function layout(active, ...content) {
   // The merchant's own name, not a hardcoded brand string - this Finance shell is generic/multi-tenant
   // under the hood (see tenant-isolation tests), so the context label must reflect whoever is actually
   // signed in rather than one fixed name.
-  const topbar2 = h('div', { class: 'topbar2' }, globalSearch(), h('div', { class: 'tb-right' }, state.nordlaHome && !embedded ? h('a', { class: 'back-nordla', href: state.nordlaHome, target: '_top', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla') : null, h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, tt('Sales source sync unknown'))), langSwitch(), accountMenu(seller)));
+  const topbar2 = h('div', { class: 'topbar2' }, globalSearch(), h('div', { class: 'tb-right' }, state.nordlaHome && !embedded ? h('a', { class: 'back-nordla', href: state.nordlaHome, target: '_top', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla') : null, h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, tt('Sales source sync unknown'))), accountMenu(seller)));
   setTimeout(refreshSyncPill, 0);
   const main = h('main', { class: 'main premium' }, content);
   const support = h('button', { class: 'contact-support', type: 'button', on: { click: openContactSupport } }, svgIcon('inbox', 16), h('span', null, tt('Contact us')));
@@ -343,14 +342,14 @@ async function loadSettings(pre) { const r = pre ?? await api('GET', 'api/settin
 function renderLogin() {
   // Hosted SSO-only mode: the server refuses the shared token, so no token form is shown; the way in is Nordla Core.
   if (state.ssoOnly) {
-    show(h('div', { class: 'login card' }, h('div', { style: 'display:flex;justify-content:flex-end' }, langSwitch()), h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')), state.nordlaHome ? h('a', { class: 'primary', href: state.nordlaHome }, tt('Back to Nordla')) : null));
+    show(h('div', { class: 'login card' }, h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')), state.nordlaHome ? h('a', { class: 'primary', href: state.nordlaHome }, tt('Back to Nordla')) : null));
     return;
   }
-  const inp = h('input', { type: 'password', placeholder: 'Access token', autocomplete: 'current-password' });
+  const inp = h('input', { type: 'password', placeholder: tt('Access token'), autocomplete: 'current-password' });
   const msg = h('div');
   const go = async () => { try { const r = await api('POST', 'api/login', { token: inp.value }); state.csrf = r.csrf; inp.value = ''; await loadSettings(); route(); } catch (e) { fail(e, msg); } };
   inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); });
-  show(h('div', { class: 'login card' }, h('div', { style: 'display:flex;justify-content:flex-end' }, langSwitch()), h('h1', null, 'Finance'), h('p', { class: 'muted' }, 'Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).'), h('div', { class: 'field' }, inp), msg, h('button', { class: 'primary', on: { click: go } }, 'Log in')));
+  show(h('div', { class: 'login card' }, h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).')), h('div', { class: 'field' }, inp), msg, h('button', { class: 'primary', on: { click: go } }, tt('Log in'))));
   inp.focus();
 }
 

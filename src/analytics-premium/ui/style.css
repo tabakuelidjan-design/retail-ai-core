@@ -730,16 +730,15 @@ button { font-family: inherit; }
 .module-tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 14px 11px; color: var(--ink, #0F1B2D); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; border-bottom: 3px solid transparent; }
 .module-tab:hover { color: #7842B8; }
 .module-tab.active { color: #7842B8; border-bottom-color: #7842B8; }
-.module-ask { white-space: nowrap; }
 .core-rail-missing { width: 232px; }
-@media (max-width: 900px) { .module-head { padding: 10px 16px 0; } .module-ask { display: none; } }
+@media (max-width: 900px) { .module-head { padding: 10px 16px 0; } }
 .shell.nordla-frame > .mainarea { box-sizing: border-box; width: auto; }
 .module-head { flex-wrap: nowrap; }
 .module-tabs { min-width: 0; }
 .module-head { padding: 12px 16px 0; gap: 12px; }
 .module-head .back-core { display: none; } /* the Core menu on the left is the way back to the dashboard */
 .module-tab { padding: 12px 10px 11px; font-size: 13px; gap: 6px; }
-@media (max-width: 900px) { .module-ask { display: inline-flex; padding: 8px 10px; font-size: 12px; } .module-tab { padding: 10px 8px 9px; } }
+@media (max-width: 900px) { .module-tab { padding: 10px 8px 9px; } }
 @media (max-width: 900px) { .module-head { flex-wrap: wrap; } .module-tabs { flex: 1 0 100%; order: 3; } }
 
 
@@ -851,7 +850,6 @@ button { font-family: inherit; }
   .module-head > .menu-toggle { margin: 10px 12px 10px 16px; }
   .module-head > .an-mtitle { display: block; flex: 1; min-width: 0; font: 700 var(--nd-mtitle-fs)/1.2 var(--nd-font); letter-spacing: -0.01em; color: var(--nd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .module-head > .back-core { display: none; }
-  .module-head > .module-ask { order: 2; align-self: center; margin: 0 16px 0 8px; padding: 8px 12px; font-size: 12.5px; min-height: 36px; }
   .module-head > .analytics-tabs { order: 3; flex: 1 0 100%; min-height: var(--nd-mtab-h); padding: 0 12px; gap: 4px; border-top: var(--nd-line); border-bottom: var(--nd-line); }
   .module-head .analytics-tab { padding: 12px 6px; margin-right: 10px; gap: 8px; font-size: var(--nd-mtab-fs); font-weight: 600; color: var(--nd-text-2); }
   .module-head .analytics-tab.active { color: var(--nd-text); font-weight: 700; }

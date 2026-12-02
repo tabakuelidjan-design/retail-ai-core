@@ -25,6 +25,18 @@
     { key: 'settings', label: 'Paramètres', path: '/?ouvrir=settings', icon: 'gear', colour: '#6B7280' }
   ]);
 
+  // The language is the one chosen in the Core (browser key `nordla_lang`, the same one Analyses, Croissance and Finance follow). French is the source text;
+  // NL / EN come from this table and fall back to the French label. The menu is rebuilt when the Core changes the language.
+  var TR = {
+    'Tableau de bord': ['Dashboard', 'Dashboard'], 'Parle à Nordla': ['Praat met Nordla', 'Talk to Nordla'], 'Finance': ['Financiën', 'Finance'], 'Analyses': ['Analyses', 'Analytics'],
+    'Stock & Achats': ['Voorraad & inkoop', 'Stock & Purchasing'], 'Sourcing': ['Sourcing', 'Sourcing'], 'Développement des ventes': ['Verkoopontwikkeling', 'Sales development'],
+    'Marketing': ['Marketing', 'Marketing'], 'Création': ['Creatie', 'Creation'], 'Branding': ['Branding', 'Branding'], 'Paramètres': ['Instellingen', 'Settings'],
+    'Écran pas encore accessible': ['Scherm nog niet beschikbaar', 'Screen not available yet'], 'Menu principal': ['Hoofdmenu', 'Main menu'], 'Menu Nordla': ['Nordla-menu', 'Nordla menu']
+  };
+  function lang() { try { var v = window.localStorage.getItem('nordla_lang'); return v === 'nl' || v === 'en' ? v : 'fr'; } catch (e) { return 'fr'; } }
+  function L(label) { var l = lang(); var r = TR[label]; return l === 'fr' || !r ? label : r[l === 'nl' ? 0 : 1]; }
+  var lastCurrent = '';
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
@@ -48,9 +60,10 @@
   /** The Core menu. `current` is the key of the module showing it; `base` is the Nordla home address (optional). */
   function create(options) {
     var current = (options && options.current) || '';
+    lastCurrent = current;
     var base = (options && options.base) || '';
     var items = MENU.map(function (m) {
-      var body = [icon(m.icon, m.colour), el('span', null, [m.label, m.note ? el('em', { 'class': 'cr-note' }, [m.note]) : null])];
+      var body = [icon(m.icon, m.colour), el('span', null, [L(m.label), m.note ? el('em', { 'class': 'cr-note' }, [L(m.note)]) : null])];
       if (m.key === current) return el('li', null, [el('span', { 'class': 'cr-cur', 'aria-current': 'page' }, body)]);
       var href = m.path ? hrefFor(m.path, base) : null;
       if (!href) return el('li', null, [el('span', { 'class': 'cr-off', 'aria-disabled': 'true' }, body)]);
@@ -60,7 +73,7 @@
     brand.appendChild(el('span', { 'class': 'cr-mark' }, ['N']));
     brand.appendChild(el('span', null, ['Nordla']));
     var list = el('ul', { 'class': 'cr-menu' }, items);
-    var nav = el('nav', { 'class': 'corerail', id: 'corerail', 'aria-label': 'Menu Nordla' }, [brand, el('p', { 'class': 'cr-title' }, ['Menu principal']), list]);
+    var nav = el('nav', { 'class': 'corerail', id: 'corerail', 'aria-label': L('Menu Nordla') }, [brand, el('p', { 'class': 'cr-title' }, [L('Menu principal')]), list]);
     return nav;
   }
 
@@ -73,7 +86,7 @@
 
   /** The ☰ button of a phone: it opens and closes the drawer of the enclosing .shell.nordla-frame. */
   function toggle() {
-    var button = el('button', { 'class': 'menu-toggle', type: 'button', 'aria-label': 'Menu Nordla', 'aria-controls': 'corerail' }, ['☰']);
+    var button = el('button', { 'class': 'menu-toggle', type: 'button', 'aria-label': L('Menu Nordla'), 'aria-controls': 'corerail' }, ['☰']);
     button.addEventListener('click', function () {
       var shell = button.closest('.shell.nordla-frame');
       if (shell) shell.classList.toggle('menu-open');
@@ -101,6 +114,9 @@
     if (slot && host) slot.appendChild(toggle());
   }
 
+  function followLanguage() { var old = document.getElementById('corerail'); if (old && old.parentNode) old.parentNode.replaceChild(create({ current: lastCurrent, base: location.origin }), old); }
+  window.addEventListener('storage', function (e) { if (e.key === 'nordla_lang') followLanguage(); });
+  window.addEventListener('nordla:language', followLanguage);
   window.NordlaCoreRail = { MENU: MENU, create: create, toggle: toggle, setCurrent: setCurrent, autoMount: autoMount };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount);
   else autoMount();

@@ -117,7 +117,7 @@ test('BENCHMARK (internal): declared vs forgotten premises and the detection rat
   const { ask } = await run({ declarePremises: true }); const shown = JSON.stringify(await ask({ question: 'Pourquoi mes ventes ont baissé ce mois-ci ?' }));
   assert.ok(!/detectionRate|PREMISES_DECLARED|PREMISES_MISSING|matchedPremises/.test(shown));
   const server = new URL('../src/analytics-premium/', import.meta.url);
-  const files = ['server/app.js', 'server/assistant.js', 'server/serve.js', 'ui/ask.js'].map((f) => readFileSync(new URL(f, server), 'utf8')).join('\n');
+  const files = ['server/app.js', 'server/assistant.js', 'server/serve.js'].map((f) => readFileSync(new URL(f, server), 'utf8')).join('\n');
   assert.ok(!/diagnostics\.js|createPremiseBenchmark|detectionRate/.test(files), 'the benchmark is imported by no server file and no UI file');
   assert.ok(!readdirSync(new URL('ui/', server)).filter((f) => f.endsWith('.js')).some((f) => readFileSync(new URL(`ui/${f}`, server), 'utf8').includes('detectionRate')));
 });

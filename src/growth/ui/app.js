@@ -195,17 +195,14 @@ function sidebar(active) {
     h('div', { class: 'nav gr-nav-foot' }, GROWTH_NAV_FOOT.map((n) => navItem(n, active))));
 }
 
-function langSwitch() {
-  const NAMES = { fr: 'Français', nl: 'Nederlands', en: 'English' };
-  return h('div', { class: 'langswitch', role: 'group', 'aria-label': 'Interface language' },
-    NORDLA_I18N.SUPPORTED.map((l) => h('button', { type: 'button', class: NORDLA_I18N.getLang() === l ? 'on' : '', title: NAMES[l], on: { click: () => { NORDLA_I18N.setLang(l); render(); } } }, l.toUpperCase())));
-}
+// No language selector here: the language is chosen once in the Nordla Core and followed through NORDLA_I18N (i18n.js).
+NORDLA_I18N.onChange(() => render());
 
 /** Top bar. The period comes from the PAGE definition (PAGES), so the pill is identical in every state; it is the window the page's engines use. */
 function topbar(page) {
   return h('div', { class: 'topbar' },
     h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
-    h('div', { class: 'topbar-right' }, periodPill(page), langSwitch()));
+    h('div', { class: 'topbar-right' }, periodPill(page)));
 }
 /** Standard D45 mobile, commun à tous les modules : en-tête ☰ du menu Nordla + nom du module (affiché seulement sous 900 px). */
 function mobileHead() { return h('div', { class: 'gr-mhead' }, coreMenuButton(), h('div', { class: 'gr-mtitle' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('gr.title')))))); }
@@ -214,8 +211,8 @@ function coreMenuButton() {
   if (window.NordlaCoreRail) return window.NordlaCoreRail.toggle();
   return h('button', { type: 'button', class: 'menu-toggle', 'aria-label': 'Menu Nordla', 'aria-controls': 'corerail', on: { click: (e) => { const shell = e.currentTarget.closest('.shell.nordla-frame'); if (shell) shell.classList.toggle('menu-open'); } } }, '☰');
 }
-/** Ligne de contexte mobile (période et langue), sous les rubriques : mêmes éléments que la barre du haut sur ordinateur. */
-function mobileContext(page) { return h('div', { class: 'gr-mcontext' }, periodPill(page), langSwitch()); }
+/** Ligne de contexte mobile (période), sous les rubriques : même élément que la barre du haut sur ordinateur. La langue se choisit dans le Core. */
+function mobileContext(page) { return h('div', { class: 'gr-mcontext' }, periodPill(page)); }
 function periodPill(page) {
   const p = page.period;
   const pill = p.perAgent ? h('span', { class: 'period-pill locked', 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), t('gr.ag.periodPerAgent'))

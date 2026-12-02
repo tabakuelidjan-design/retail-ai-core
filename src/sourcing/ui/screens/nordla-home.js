@@ -4,6 +4,7 @@
 // decisions journal, the connections overview). When a source is missing the panel says « Données indisponibles » and draws nothing: no zero,
 // no invented figure. The example figures live only in the demonstration (?demo=1), with a « DÉMO » tag.
 import { esc } from '../dom.js';
+import { langSwitchHtml } from '../core-language.js';
 import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU, DEMO_SPARKS } from './nordla-demo.js';
 
 // One colour per module (menu dot), taken from the module colours of the reference.
@@ -356,6 +357,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
     <header class="nx-h-top">
       <button type="button" class="nx-h-burger" data-act="nx-menu" aria-label="Menu des modules">☰</button>
       <img class="nx-h-logo-img nx-h-logo-top" src="/assets/nordla-logo.png" alt="Nordla" width="120" height="33">
+      ${langSwitchHtml('nx-langswitch-top')}
       <span class="nx-h-avatar nx-h-top-av" aria-label="Profil">JD</span>
     </header>
     ${demo ? DEMO_BANNER : ''}
@@ -375,6 +377,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       <div class="nx-h-bar">
         ${searchBar}
         <div class="nx-h-bar-r">
+          ${langSwitchHtml()}
           <button type="button" class="nx-h-iconbtn" disabled aria-label="Notifications (non disponible)">${icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>', 18)}</button>
           <span class="nx-h-avatar" aria-label="Profil">${icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', 18)}</span>
         </div>

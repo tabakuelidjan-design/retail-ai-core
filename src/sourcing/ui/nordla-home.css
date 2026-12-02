@@ -39,6 +39,11 @@ body.sl-mode main:has(.nx-home) { max-width: none; width: 100%; margin: 0; paddi
 .nx-h-bar-r { display: flex; align-items: center; gap: 10px; }
 .nx-h-iconbtn, .nx-h-avatar { width: 42px; height: 42px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #FFFFFF; border: 1px solid var(--nx-line); color: var(--nx-ink); font-size: 13px; font-weight: 700; }
 .nx-h-avatar { background: #E5E7EB; border-color: transparent; }
+.nx-langswitch { display: inline-flex; border: 1px solid var(--nx-line); border-radius: 999px; background: #FFFFFF; padding: 2px; }
+.nx-langswitch button { min-width: 36px; height: 34px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--nx-muted); font: 700 12px/1 inherit; letter-spacing: .02em; cursor: pointer; }
+.nx-langswitch button.on { background: #0F1B2D; color: #FFFFFF; }
+.nx-langswitch button:focus-visible { outline: 2px solid #0F1B2D; outline-offset: 1px; }
+.nx-langswitch-top button { min-width: 32px; height: 30px; padding: 0 6px; }
 .nx-h-iconbtn:disabled { opacity: .7; }
 .nx-h-ico { display: block; }
 

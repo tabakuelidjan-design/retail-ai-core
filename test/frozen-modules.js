@@ -15,10 +15,9 @@ export const LABEL_FILES = ['src/analytics-premium/ui/index.html', 'src/analytic
 export const APPEND_ONLY_FILES = ['src/analytics-premium/ui/products.css'];
 // Analyses amounts in fr-BE (owner decision 2026-09-28): in app.js only the money-formatter lines (and their comment) may differ.
 // Analyses percentages / numbers / dates in the chosen locale (same decision): the percent, number and date formatter lines, and the
-// Parle à Nordla share line in ask.js.
+// Parle à Nordla share line (ask.js, since deleted: questions go through Parle à Nordla in the Core).
 export const LINE_SCOPED_FILES = {
   'src/analytics-premium/ui/app.js': /fmtMoney|fmtPct|fmtNum|fmtDate|fmtSignedPct|rank-share|wc\.bodyText|^\s*\/\/ (Amounts use the same formatters|en-GB\): totals in whole euros|Percentages, numbers and dates follow)/,
-  'src/analytics-premium/ui/ask.js': /identified_share/,
 };
 // Keys the fr-BE pass may ADD to the Analyses dictionaries (NL / EN: same output as before, e.g. "{0}pp"); every other key and every
 // NL / EN value stays exactly as on the baseline.

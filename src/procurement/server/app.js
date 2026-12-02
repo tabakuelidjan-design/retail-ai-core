@@ -21,6 +21,8 @@ import { createV1Routes } from './routes-v1.js';
 
 const UI_DIR = fileURLToPath(new URL('../ui/', import.meta.url));
 const SHARED_CSS = new Set(['nordla-ds.css', 'nordla-tokens.css']);
+// The Core's language engine (the FR/NL/EN choice made in the Core), read from the Core UI folder: Stock & Achats follows the Core's language, it has no selector of its own.
+const CORE_LANGUAGE_JS = new Map([['core-i18n.js', new URL('../../sourcing/ui/core-i18n.js', import.meta.url)], ['core-language.js', new URL('../../sourcing/ui/core-language.js', import.meta.url)]]);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -290,6 +292,7 @@ export function createProcurementApp({ procurement, users, sourcingDir = null, s
     if (!/^[A-Za-z0-9._-]+$/.test(name) || !MIME[extname(name)]) return send(res, 404, { error: 'NOT_FOUND' });
     // The ONE Nordla Design System stylesheet and its module bridge (src/shared, read-only, exact names - never a copy in this folder).
     if (SHARED_CSS.has(name)) { const a = await readNordlaShared(`/${name}`); if (!a) return send(res, 404, { error: 'NOT_FOUND' }); res.writeHead(200, { 'content-type': a.type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); return res.end(a.body); }
+    if (CORE_LANGUAGE_JS.has(name)) { try { const data = await readFile(CORE_LANGUAGE_JS.get(name)); res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); return res.end(data); } catch { return send(res, 404, { error: 'NOT_FOUND' }); } }
     try { const data = await asset(name); res.writeHead(200, { 'content-type': MIME[extname(name)], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); return res.end(data); } catch { return send(res, 404, { error: 'NOT_FOUND' }); }
   }
 

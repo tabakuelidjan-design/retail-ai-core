@@ -4,8 +4,11 @@ import { initToken, getToken, forgetToken, request, getJson, photoUrl, setStatus
 import * as outbox from './outbox.js';
 import { createV1Screens } from './screens-v1.js';
 import * as prefs from './prefs.js';
+import { registerRows, installCoreTranslation } from './core-i18n.js'; // the language chosen in the Core (FR / NL / EN): no selector here
+import { ROWS as I18N_ROWS, PATTERNS as I18N_PATTERNS } from './i18n-rows.js';
 import { buildQuotePayload, parseDecimal, parseInteger, microToString, fmtMoney, fmtDate, fmtTime, setRegional, PO_STATUS_FR, PO_GROUPS, poActions, describeOffer, addToCart, CURRENCIES, fxPlausibility, receiptLinesFrom, precisionWarning, currenciesOf, errText, ERRORS_FR } from './logic.js';
 
+registerRows(I18N_ROWS, I18N_PATTERNS); installCoreTranslation();
 const $ = (id) => document.getElementById(id);
 const main = $('main');
 const FX_KEY = 'nordla.proc.fx'; const CART_KEY = 'nordla.proc.cart';

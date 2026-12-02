@@ -163,7 +163,7 @@ function coreMenu() {
   return window.NordlaCoreRail.create({ current: 'analytics', base: location.origin });
 }
 /** The module's sections in a horizontal bar above the central area (coloured tabs with icons, Analytics line), with the
- *  phone's Core menu button, the standalone way back and the Ask Nordla action (Shopify line). N0 consolidation keeps both. */
+ *  phone's Core menu button and the standalone way back. Questions go through Parle à Nordla (Core menu): no ask button here. */
 function moduleTabs(activeRoute) {
   const standalone = location.pathname.split('/')[1] !== 'analyses';
   const colors = {
@@ -183,8 +183,7 @@ function moduleTabs(activeRoute) {
         href,
         style: `--tab-color: ${colors[route] || '#46778D'}`,
         ...(activeRoute === route ? { 'aria-current': 'page' } : {}),
-      }, h('span', { class: 'analytics-tab-icon' }, phSvg(AN_NAV_PH[route] || 'graphique', 20)), h('span', null, t(key))))),
-    h('button', { class: 'cta-primary module-ask', type: 'button', on: { click: () => { if (window.nordlaAskOpen) window.nordlaAskOpen(); } } }, NordlaIcon.parle('onTerracotta', 'md'), t('nav.askNordla')));
+      }, h('span', { class: 'analytics-tab-icon' }, phSvg(AN_NAV_PH[route] || 'graphique', 20)), h('span', null, t(key))))));
 }
 function sidebar(activeRoute) {
   return h('div', { class: 'sidebar' },
@@ -198,14 +197,10 @@ function sidebar(activeRoute) {
       h('div', null, h('strong', null, t('nav.askNordla')), h('span', null, t('sidebar.askSubtitle')))));
 }
 
-// Same pattern as the Finance module's langSwitch(): a small FR/NL/EN segmented control that calls
-// I18N.setLang() then re-renders the current view. Nordla has one page today, so "re-render" means
-// rebuilding the Brief page from the already-fetched brief data - no re-fetch, no full reload.
-function langSwitch(onChange) {
-  const NAMES = { fr: 'Français', nl: 'Nederlands', en: 'English' };
-  return h('div', { class: 'langswitch', role: 'group', 'aria-label': 'Interface language' },
-    NORDLA_I18N.SUPPORTED.map((l) => h('button', { type: 'button', class: NORDLA_I18N.getLang() === l ? 'on' : '', title: NAMES[l], on: { click: () => { NORDLA_I18N.setLang(l); onChange(); } } }, l.toUpperCase())));
-}
+// No language selector here: the language is chosen once in the Nordla Core and followed through NORDLA_I18N (i18n.js).
+// The page being shown registers its own re-render in topbar(); a change made in the Core re-renders it from the data already fetched.
+let rerenderForLanguage = null;
+NORDLA_I18N.onChange(() => { document.documentElement.lang = NORDLA_I18N.getLang(); if (rerenderForLanguage) rerenderForLanguage(); });
 
 /** Shopify synchronisation health (NOT the report generation shown next to it): last successful sync, or a factual failed/stale state. */
 let cachedSync = null;
@@ -235,6 +230,7 @@ async function loadNordlaHomeLink() {
 }
 
 function topbar(brief, onLangChange, opts = {}) {
+  rerenderForLanguage = onLangChange;
   setTimeout(refreshSyncPill, 0); setTimeout(loadNordlaHomeLink, 0);
   return h('div', { class: 'topbar' },
     h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
@@ -246,15 +242,13 @@ function topbar(brief, onLangChange, opts = {}) {
       opts.periodPicker
         ? periodPicker(opts.periodPicker)
         : h('span', { class: 'period-pill locked', title: t('period.fixedNote'), 'aria-disabled': 'true' }, NordlaIcon.semantic('calendrier', 'sm'), brief?.period ? t('period.last30Days') : t('common.dash'), h('span', { class: 'period-fixed' }, t('period.fixed'))),
-      langSwitch(onLangChange),
       // Account control (profile icon + chevron): opens a compact menu - see account-menu.js.
       NordlaAccountMenu.accountControl({ h, t, svg, icon })));
 }
 
 function hero() {
   return h('div', { class: 'hero' },
-    h('h1', null, `${greeting()}.`, h('br'), t('hero.subtitle')),
-    askButton());
+    h('h1', null, `${greeting()}.`, h('br'), t('hero.subtitle')));
 }
 
 const covPct = (v) => (v == null ? t('common.dash') : `${Math.round(v * 100)} %`);
@@ -332,8 +326,7 @@ const dirSuffix = (d) => (d === 'up' ? 'Up' : d === 'down' ? 'Down' : 'Flat');
 
 function wcHero() {
   return h('div', { class: 'hero wc-hero' },
-    h('div', null, h('h1', null, t('wc.title')), h('p', { class: 'hero-subtitle' }, t('wc.subtitle'))),
-    askButton());
+    h('div', null, h('h1', null, t('wc.title')), h('p', { class: 'hero-subtitle' }, t('wc.subtitle'))));
 }
 
 /** The main "what changed" insight: real period-over-period comparison (last 30 days vs the

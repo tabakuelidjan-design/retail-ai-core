@@ -1,6 +1,6 @@
 // Analyses - percentages, numbers and dates follow the chosen language's Belgian locale (owner decision 2026-09-28):
 // fr-BE "12,3 %", nl-BE "12,3%", en-GB "12.3%"; never the English "12.3%" in the French interface, no ISO date shown to the reader.
-// The formatters are the real ones from src/analytics-premium/ui/app.js (+ Parle à Nordla in ask.js), run in a sandbox.
+// The formatters are the real ones from src/analytics-premium/ui/app.js, run in a sandbox.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -19,8 +19,7 @@ function sandbox(lang) {
   ctx.NORDLA_I18N = { getLang: () => lang };
   const pick = (f, re) => src(f).split('\n').filter((l) => re.test(l)).join('\n');
   vm.runInContext(`${pick('app.js', /^const (LANG_TAG|chartTag|fmtPct|fmtNum|fmtDate|fmtSignedPct) =/)}
-${pick('ask.js', /^function askFigureValue|^\s+if \(f\.id === 'identified_share'\)/)} }
-this.out = { fmtPct, fmtNum, fmtDate, fmtSignedPct, askFigureValue };`, ctx);
+this.out = { fmtPct, fmtNum, fmtDate, fmtSignedPct };`, ctx);
   return ctx.out;
 }
 
@@ -32,7 +31,6 @@ test('French interface: "12,3 %", "+12 %", "72,2", "29 juil. 2026" and "+1,2 pts
   assert.equal(plain(f.fmtSignedPct(-0.05)), '-5 %');
   assert.equal(plain(f.fmtNum(72.2, 1)), '72,2');
   assert.equal(plain(f.fmtDate('2026-07-29')), '29 juil. 2026');
-  assert.equal(plain(f.askFigureValue({ id: 'identified_share', value: 0.123 })), '12,3 %', 'Parle à Nordla');
   assert.equal(f.fmtPct(null), '—');
   const dict = (() => { const c = { window: {} }; vm.createContext(c); vm.runInContext(src('lang-fr.js'), c); return c.window.NORDLA_DICTS.fr; })();
   assert.equal(dict['common.pp'].replace('{0}', `+${plain(f.fmtNum(1.2, 1))}`), '+1,2 pts');
@@ -48,7 +46,7 @@ test('NL and EN keep their own conventions (nl-BE decimal comma, en-GB decimal p
 });
 
 test('no hardcoded English percentage / decimal format left in the Analyses page code', () => {
-  for (const f of ['app.js', 'ask.js']) {
+  for (const f of ['app.js']) {
     const s = src(f);
     assert.doesNotMatch(s, /\.toFixed\(1\)\}\s?%|\$\{shareOfTop\}%|\$\{pp\}pp|Math\.round\(v \* 100\)\}%/, f);
   }

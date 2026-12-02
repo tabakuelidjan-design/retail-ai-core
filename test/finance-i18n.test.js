@@ -10,7 +10,7 @@ function loadLang() {
   return win.FINANCE_LANG;
 }
 function loadI18n(stored) {
-  const store = new Map(stored ? [['finance.lang', stored]] : []);
+  const store = new Map(stored ? [['nordla_lang', stored]] : []);
   const win = { FINANCE_LANG: loadLang(), localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
   const attrs = {};
   const doc = { documentElement: { setAttribute: (k, v) => { attrs[k] = v; } } };
@@ -59,7 +59,7 @@ test('runtime: French is the default, NL/EN can be chosen and the choice persist
   assert.match(a.I18N.tr('Filled in from the Belgian company register. No active VAT registration was found in VIES, so the VAT number was left empty.'), /^Renseigné depuis le registre belge des sociétés\. Aucun assujettissement actif/);
   assert.equal(a.I18N.tr('A customer called Something Unknown'), 'A customer called Something Unknown');
   assert.equal(a.I18N.tr(42), 42);
-  a.I18N.setLang('nl'); assert.equal(a.I18N.tr('Invoices'), 'Facturen'); assert.equal(a.store.get('finance.lang'), 'nl'); assert.equal(a.attrs.lang, 'nl');
+  a.I18N.setLang('nl'); assert.equal(a.I18N.tr('Invoices'), 'Facturen'); assert.equal(a.store.get('nordla_lang'), 'nl'); assert.equal(a.attrs.lang, 'nl');
   a.I18N.setLang('en'); assert.equal(a.I18N.tr('Invoices'), 'Invoices'); assert.equal(a.I18N.tt('Due in {0} days', 5), 'Due in 5 days');
   a.I18N.setLang('xx'); assert.equal(a.I18N.getLang(), 'en', 'an unknown language is ignored');
   assert.equal(loadI18n('nl').I18N.getLang(), 'nl', 'the stored choice is used on the next load');

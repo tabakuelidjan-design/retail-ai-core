@@ -24,5 +24,20 @@ window.NORDLA_I18N = (function () {
     current = lang;
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* non-fatal */ }
   }
-  return { t, getLang, setLang, SUPPORTED, DEFAULT_LANG };
+  // The language is chosen ONCE, in the Nordla Core (its FR/NL/EN selector); modules have no selector of their own. They follow it:
+  // at load (the key above), when the Core changes it while this page is open - `storage` event (Core and module are different
+  // documents of the same origin) or `nordla:language` (same document) - and when the page comes back from the back/forward cache.
+  const listeners = [];
+  function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
+  function follow(lang) {
+    if (!SUPPORTED.includes(lang) || lang === current) return;
+    current = lang;
+    listeners.forEach(function (fn) { try { fn(lang); } catch (e) { /* one listener failing must not stop the others */ } });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('storage', function (e) { if (e.key === STORAGE_KEY) follow(e.newValue); });
+    window.addEventListener('nordla:language', function (e) { follow(e && e.detail && e.detail.lang); });
+    window.addEventListener('pageshow', function () { try { follow(localStorage.getItem(STORAGE_KEY)); } catch (e) { /* storage blocked */ } });
+  }
+  return { t, getLang, setLang, onChange, SUPPORTED, DEFAULT_LANG };
 })();

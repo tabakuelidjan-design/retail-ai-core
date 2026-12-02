@@ -155,47 +155,18 @@ test('hosted: the assistant is behind the same access barrier as every other rou
   try { assert.equal((await post(s.port, { question: 'Combien de commandes ?' }, { Host: 'a.example.test' })).status, 401); } finally { await s.close(); }
 });
 
-// ---------- UI (real source, evaluated with a minimal DOM stub; the browser flow was also verified manually) ----------
+// ---------- UI: the question panel is gone from Analyses (questions go through "Parle à Nordla" in the Core) ----------
+import { existsSync } from 'node:fs';
 const ui = (f) => readFileSync(new URL(`../src/analytics-premium/ui/${f}`, import.meta.url), 'utf8');
-const askSrcFull = ui('ask.js'); const askSrc = askSrcFull.replace(/^\s*\/\/.*$/gm, ''); const appSrc = ui('app.js'); const html = ui('index.html');
+const uiDir = new URL('../src/analytics-premium/ui/', import.meta.url);
 
-test('both "Parle à Nordla" buttons now have a handler (the bug: they were plain buttons with no click handler and no route behind them)', () => {
-  assert.doesNotMatch(appSrc, /h\('button', \{ class: 'cta-primary', type: 'button' \}, NordlaIcon\.parle/);
-  assert.equal((appSrc.match(/askButton\(\)/g) ?? []).length, 2);
-  assert.match(askSrc, /class: 'cta-primary', type: 'button', on: \{ click: openAsk \}/);
-  assert.match(askSrc, /metaKey \|\| e\.ctrlKey\) && String\(e\.key\)\.toLowerCase\(\) === 'k'/, '⌘K / Ctrl+K opens it');
-  assert.ok(html.indexOf('"ask.js"') > 0 && html.indexOf('"ask.js"') < html.indexOf('"app.js"'));
-});
-
-test('the question is POSTed to /api/ask as JSON, every failure is shown, and nothing is rendered with innerHTML', () => {
-  assert.match(askSrc, /fetch\('api\/ask', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json', \.\.\.\(coreCsrf \? \{ 'x-nordla-csrf': coreCsrf \} : \{\}\) \}, body: JSON\.stringify\(\{ question, lang:/, 'relative request; the Core CSRF token is added when under Core');
-  assert.match(askSrc, /AbortController/); assert.match(askSrc, /ask\.err\.TIMEOUT/); assert.match(askSrc, /ask\.err\.GENERIC/);
-  assert.match(askSrc, /askErrorKey\(data && data\.error && data\.error\.code\)/);
-  assert.doesNotMatch(askSrc, /innerHTML|html:/);
-  assert.match(askSrc, /'ask\.err\.EMPTY_QUESTION'/, 'an empty question is answered with a message, not silence');
-  assert.match(askSrc, /Array\.isArray\(data\.figures\) && data\.figures\.length/, 'an answer is only rendered when real figures came back');
-});
-
-function loadAsk() {
-  const el = () => ({ children: [], appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.children = []; this._t = v; }, get textContent() { return this._t ?? ''; }, remove() {}, addEventListener() {}, querySelector() { return null; }, focus() {}, setAttribute() {} });
-  const ctx = { document: { addEventListener() {}, removeEventListener() {}, body: el() }, h: (tag, attrs, ...ch) => ({ tag, attrs, ch: ch.flat(3).filter((x) => x != null) }), t: (k, ...a) => [k, ...a].join('|'), NordlaIcon: { parle: () => 'icon' }, NORDLA_I18N: { getLang: () => 'fr' }, AbortController, setTimeout, clearTimeout, console };
-  vm.runInNewContext(`${askSrc}\nthis.__api = { askErrorKey, askExplanation, askFigureValue, askRenderAnswer, askRenderError };`, ctx);
-  return { ...ctx.__api, ctx };
-}
-
-test('UI error mapping: every server error code has a fixed message; unknown ones fall back to a generic error, never blank', () => {
-  const { askErrorKey } = loadAsk();
-  for (const c of ['EMPTY_QUESTION', 'QUESTION_TOO_LONG', 'UNSUPPORTED_QUESTION', 'UNSUPPORTED_PERIOD', 'ONLY_LAST_30_DAYS', 'NO_REPORT_AVAILABLE', 'NO_DATA_FOR_QUESTION', 'PERIOD_NOT_IN_REPORT', 'ASSISTANT_NOT_AVAILABLE']) assert.equal(askErrorKey(c), `ask.err.${c}`);
-  assert.equal(askErrorKey('SOMETHING_ELSE'), 'ask.err.GENERIC'); assert.equal(askErrorKey(undefined), 'ask.err.GENERIC');
-  for (const lang of ['fr', 'nl', 'en']) { const src = ui(`lang-${lang}.js`); for (const c of ['NO_REPORT_AVAILABLE', 'UNSUPPORTED_QUESTION', 'GENERIC', 'TIMEOUT']) assert.match(src, new RegExp(`'ask\\.err\\.${c}'`), `${lang} ${c}`); for (const k of ['notConfigured', 'unavailable', 'timeout', 'misconfigured']) assert.match(src, new RegExp(`'ask\\.ai\\.${k}'`)); }
-});
-
-test('UI shows the AI explanation status honestly: not configured / unavailable / timeout are labelled, an explanation only appears with a real text', () => {
-  const { askExplanation } = loadAsk();
-  const txt = (n) => JSON.stringify(n);
-  assert.match(txt(askExplanation({ status: 'NOT_CONFIGURED' })), /ask\.ai\.notConfigured/);
-  assert.match(txt(askExplanation({ status: 'PROVIDER_UNAVAILABLE' })), /ask\.ai\.unavailable/);
-  assert.match(txt(askExplanation({ status: 'TIMEOUT' })), /ask\.ai\.timeout/);
-  assert.match(txt(askExplanation({ status: 'OK', provider: 'p', text: 'Explication.' })), /Explication\./);
-  assert.equal(askExplanation(null), null);
+test('Analyses has no ask button, no keyboard shortcut and no question panel any more', () => {
+  assert.equal(existsSync(new URL('ask.js', uiDir)), false, 'ask.js (the old panel) is deleted');
+  assert.equal(existsSync(new URL('speech.js', uiDir)), false, 'speech.js only served that panel');
+  assert.doesNotMatch(ui('index.html'), /ask\.js|speech\.js/, 'the page loads neither');
+  for (const f of ['app.js', 'customers.js', 'products.js', 'explorer.js', 'period.js', 'account-menu.js']) {
+    const code = ui(f).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    assert.doesNotMatch(code, /askButton|nordlaAskOpen|openAsk|module-ask|metaKey\s*\|\|\s*e\.ctrlKey/, `${f}: nothing opens a question panel`);
+  }
+  assert.doesNotMatch(readFileSync(new URL('../src/analytics-premium/server/app.js', import.meta.url), 'utf8'), /'\/ask\.js'|'\/speech\.js'/, 'the server no longer serves them');
 });

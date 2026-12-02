@@ -2175,7 +2175,7 @@ window.NordlaCharts = (function () {
   const TAGS = { fr: 'fr-BE', nl: 'nl-BE', en: 'en-GB' };
   const dict = () => (window.FINANCE_LANG || {});
   let lang = 'fr';
-  try { const s = window.localStorage.getItem('finance.lang'); if (LANGS.includes(s)) lang = s; } catch (e) { /* storage may be blocked: French stays the default */ }
+  try { const s = window.localStorage.getItem('nordla_lang'); if (LANGS.includes(s)) lang = s; } catch (e) { /* storage may be blocked: French stays the default */ }
   const missing = new Set();
 
   const fmt = (s, args) => s.replace(/\{(\d+)\}/g, (m, i) => (args[i] === undefined || args[i] === null ? '' : String(args[i])));
@@ -2215,9 +2215,24 @@ window.NordlaCharts = (function () {
     if (looksTranslatable(core) && !isTranslation(core)) missing.add(core);
     return text;
   }
-  function setLang(l) { if (!LANGS.includes(l)) return; lang = l; try { window.localStorage.setItem('finance.lang', l); } catch (e) { /* ignore */ } document.documentElement.setAttribute('lang', l); }
+  function setLang(l) { if (!LANGS.includes(l)) return; lang = l; try { window.localStorage.setItem('nordla_lang', l); } catch (e) { /* ignore */ } document.documentElement.setAttribute('lang', l); }
   document.documentElement.setAttribute('lang', lang);
-  window.I18N = { LANGS, tt, tr, setLang, getLang: () => lang, tag: () => TAGS[lang], missing, reset: () => missing.clear() };
+  // The UI language is chosen ONCE, in the Nordla Core (key `nordla_lang`, the same one as Analyses and Développement des ventes); Finance has no selector.
+  // It follows the Core: at load (above), through the `storage` event (Core and Finance frame = two documents of one origin), through `nordla:language`
+  // (Finance mounted in the Core page = one document) and when the page returns from the back/forward cache.
+  const listeners = [];
+  function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
+  function follow(l) {
+    if (!LANGS.includes(l) || l === lang) return;
+    lang = l; document.documentElement.setAttribute('lang', l);
+    listeners.forEach(function (fn) { try { fn(l); } catch (e) { /* one listener failing must not stop the others */ } });
+  }
+  if (window.addEventListener) {
+    window.addEventListener('storage', function (e) { if (e.key === 'nordla_lang') follow(e.newValue); });
+    window.addEventListener('nordla:language', function (e) { follow(e && e.detail && e.detail.lang); });
+    window.addEventListener('pageshow', function () { try { follow(window.localStorage.getItem('nordla_lang')); } catch (e) { /* storage blocked */ } });
+  }
+  window.I18N = { LANGS, tt, tr, setLang, onChange, getLang: () => lang, tag: () => TAGS[lang], missing, reset: () => missing.clear() };
   window.tt = tt; window.tr = tr;
 })();
 
@@ -2573,9 +2588,8 @@ function openMoreSheet() {
     h('button', { class: 'sheet-item', type: 'button', on: { click: () => { back.remove(); openContactSupport(); } } }, svgIcon('inbox', 18), tt('Contact us')));
   back.appendChild(sheet); document.body.appendChild(back);
 }
-function langSwitch() {
-  return h('div', { class: 'langswitch', role: 'group', 'aria-label': 'Interface language' }, I18N.LANGS.map((l) => h('button', { type: 'button', class: I18N.getLang() === l ? 'on' : '', title: { fr: 'Français', nl: 'Nederlands', en: 'English' }[l], on: { click: () => { I18N.setLang(l); route(); } } }, l.toUpperCase())));
-}
+// No language selector in Finance: the language is chosen once in the Nordla Core and followed through I18N (i18n.js).
+I18N.onChange(() => { route(); });
 /** Global search: real, not decorative - it reuses the existing invoice-list text filter (no separate search
  * index to build or fake). Enter jumps to the Invoices list pre-filtered; that page's own search box takes
  * over from there. Extending it to clients/suppliers is a follow-up once this shell is approved. */
@@ -2640,7 +2654,7 @@ function layout(active, ...content) {
   // The merchant's own name, not a hardcoded brand string - this Finance shell is generic/multi-tenant
   // under the hood (see tenant-isolation tests), so the context label must reflect whoever is actually
   // signed in rather than one fixed name.
-  const topbar2 = h('div', { class: 'topbar2' }, globalSearch(), h('div', { class: 'tb-right' }, state.nordlaHome && !embedded ? h('a', { class: 'back-nordla', href: state.nordlaHome, target: '_top', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla') : null, h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, tt('Sales source sync unknown'))), langSwitch(), accountMenu(seller)));
+  const topbar2 = h('div', { class: 'topbar2' }, globalSearch(), h('div', { class: 'tb-right' }, state.nordlaHome && !embedded ? h('a', { class: 'back-nordla', href: state.nordlaHome, target: '_top', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla') : null, h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'sync-label' }, tt('Sales source sync unknown'))), accountMenu(seller)));
   setTimeout(refreshSyncPill, 0);
   const main = h('main', { class: 'main premium' }, content);
   const support = h('button', { class: 'contact-support', type: 'button', on: { click: openContactSupport } }, svgIcon('inbox', 16), h('span', null, tt('Contact us')));
@@ -2653,11 +2667,11 @@ async function loadSettings(pre) { const r = pre ?? await api('GET', 'api/settin
 
 // ---------- login ----------
 function renderLogin() {
-  const inp = h('input', { type: 'password', placeholder: 'Access token', autocomplete: 'current-password' });
+  const inp = h('input', { type: 'password', placeholder: tt('Access token'), autocomplete: 'current-password' });
   const msg = h('div');
   const go = async () => { try { const r = await api('POST', 'api/login', { token: inp.value }); state.csrf = r.csrf; inp.value = ''; await loadSettings(); route(); } catch (e) { fail(e, msg); } };
   inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); });
-  show(h('div', { class: 'login card' }, h('div', { style: 'display:flex;justify-content:flex-end' }, langSwitch()), h('h1', null, 'Finance'), h('p', { class: 'muted' }, 'Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).'), h('div', { class: 'field' }, inp), msg, h('button', { class: 'primary', on: { click: go } }, 'Log in')));
+  show(h('div', { class: 'login card' }, h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).')), h('div', { class: 'field' }, inp), msg, h('button', { class: 'primary', on: { click: go } }, tt('Log in'))));
   inp.focus();
 }
 

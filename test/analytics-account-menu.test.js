@@ -73,11 +73,11 @@ test('account menu: settings navigation is wired when a real settings route exis
   assert.equal(items[0].href, '#/settings');
 });
 
-test('account menu: the header uses the control, the page loads it, FR/NL/EN copy exists, the language switch is untouched', async () => {
+test('account menu: the header uses the control, the page loads it, FR/NL/EN copy exists, no module language switch', async () => {
   const app = await readFile(new URL('app.js', UI), 'utf8');
   assert.ok(app.includes('NordlaAccountMenu.accountControl({ h, t, svg, icon })'));
   assert.ok(!/class: 'avatar-group' \}/.test(app)); // the old inert span is gone
-  assert.ok(app.includes('langSwitch(onLangChange),'));
+  assert.ok(!app.includes('langSwitch('), 'no language selector in the module: the Core owns it');
   const html = await readFile(new URL('index.html', UI), 'utf8');
   assert.ok(html.indexOf('"account-menu.js"') > 0 && html.indexOf('"account-menu.js"') < html.indexOf('"app.js"'));
   const menu = await readFile(new URL('account-menu.js', UI), 'utf8');

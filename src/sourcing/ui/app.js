@@ -1,5 +1,8 @@
 import './auth-return.js'; // first: an Auth e-mail link landing on the root leaves the address bar before anything else reads it
 import { openFromLink } from './core-link.js';
+import { initCoreLanguage } from './core-language.js';
+import { installCoreTranslation } from './core-i18n.js';
+import './screens/i18n-index.js'; // Sourcing screens dictionaries (registered before the translation starts)
 // Nordla - Sourcing terrain (field mode V0). The decision engines run HERE, in the browser (same files as the server and the tests), so the phone works offline.
 // The server is optional: it keeps cases on disk, holds the Safety Gate cache and reads PDFs. Failure of any optional call never stops the case.
 import { newCase, dispatch, assess, whatIf, recordDecision, suggestCategories, safetyFacts, safetyKey } from '/core/case.js';
@@ -721,4 +724,4 @@ setInterval(() => { try { paintHeader(); } catch { /* ignore */ } }, 15000); // 
 setInterval(() => { if (S.token) ping(); }, 30000); // notice a lost or recovered connection
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(() => { S.sw = 'registered'; }).catch((e) => { S.sw = `not registered (${e.message})`; });
 window.nordlaSourcing = { state: () => ({ sw: S.sw, online: S.online, token: !!S.token, server: status().server.state, safety: status().safety.state }) };
-initStorage().then(async () => { await detectAuth(S); installSignIn({ S, after: () => { render(); if (S.token) ping(); } }); render(); openFromLink(); ping(); }).catch((e) => { console.error('Nordla startup failed', e); $('#screen').innerHTML = '<div class="card"><h2>Nordla</h2><p>Impossible de charger l’application. Rechargez la page.</p></div>'; finishBoot(); });
+initStorage().then(async () => { await detectAuth(S); initCoreLanguage({ request: api, hosted: () => S.authMode === 'session' }); installCoreTranslation(); installSignIn({ S, after: () => { render(); if (S.token) ping(); } }); render(); openFromLink(); ping(); }).catch((e) => { console.error('Nordla startup failed', e); $('#screen').innerHTML = '<div class="card"><h2>Nordla</h2><p>Impossible de charger l’application. Rechargez la page.</p></div>'; finishBoot(); });
