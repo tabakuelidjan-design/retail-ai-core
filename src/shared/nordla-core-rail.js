@@ -115,9 +115,21 @@
   }
 
   function followLanguage() { var old = document.getElementById('corerail'); if (old && old.parentNode) old.parentNode.replaceChild(create({ current: lastCurrent, base: location.origin }), old); }
-  window.addEventListener('storage', function (e) { if (e.key === 'nordla_lang') followLanguage(); });
-  window.addEventListener('nordla:language', followLanguage);
-  window.NordlaCoreRail = { MENU: MENU, create: create, toggle: toggle, setCurrent: setCurrent, autoMount: autoMount };
+  if (window.addEventListener) {
+    window.addEventListener('storage', function (e) { if (e.key === 'nordla_lang') followLanguage(); });
+    window.addEventListener('nordla:language', followLanguage);
+  }
+  /**
+   * True when this page is displayed inside the Nordla Core frame (same-origin iframe, or ?embedded=1). The Core then already shows the menu,
+   * the module title and the way back to the dashboard: a module draws none of its own header branding there. Standalone: false, nothing changes.
+   */
+  function isEmbedded() {
+    try { if (new URLSearchParams(location.search).get('embedded') === '1') return true; } catch (e) { /* no query: fall through */ }
+    try { return window.parent !== window && !!window.parent.document; } catch (e) { return false; } // a cross-origin parent throws: that is not the Core frame
+  }
+  try { if (isEmbedded()) document.documentElement.classList.add('nordla-embedded'); } catch (e) { /* the class is only a styling hook */ }
+
+  window.NordlaCoreRail = { MENU: MENU, create: create, toggle: toggle, setCurrent: setCurrent, autoMount: autoMount, isEmbedded: isEmbedded };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoMount);
   else autoMount();
 })();

@@ -6,6 +6,8 @@
 
 const t = NORDLA_I18N.t;
 
+/** Displayed inside the Core frame: the Core already shows the menu, the module title and the way back, so the module draws no header branding there. Standalone: false. */
+const inCoreFrame = () => !!(window.NordlaCoreRail && window.NordlaCoreRail.isEmbedded && window.NordlaCoreRail.isEmbedded());
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {
@@ -173,9 +175,10 @@ function moduleTabs(activeRoute) {
     customers: '#19946B',
     products: '#E87924',
   };
+  const embedded = inCoreFrame();
   return h('div', { class: 'module-head' },
-    window.NordlaCoreRail ? window.NordlaCoreRail.toggle() : null, // the phone's ☰ opens the Core menu
-    h('div', { class: 'an-mtitle' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // standard D45 mobile : logo du module dans l'en-tête (affiché seulement sous 900 px)
+    window.NordlaCoreRail && !embedded ? window.NordlaCoreRail.toggle() : null, // the phone's ☰ opens the Core menu (inside the Core frame the Core's own menu is used)
+    embedded ? null : h('div', { class: 'an-mtitle' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // standard D45 mobile : logo du module dans l'en-tête (affiché seulement sous 900 px)
     standalone ? h('a', { class: 'back-core', href: '../' }, t('nav.backCore')) : null,
     h('nav', { class: 'analytics-tabs', 'aria-label': t('brand.name') },
       NAV_ITEMS.map(([route, _semanticIcon, key, href]) => h('a', {
@@ -231,11 +234,12 @@ async function loadNordlaHomeLink() {
 
 function topbar(brief, onLangChange, opts = {}) {
   rerenderForLanguage = onLangChange;
-  setTimeout(refreshSyncPill, 0); setTimeout(loadNordlaHomeLink, 0);
+  const embedded = inCoreFrame();
+  setTimeout(refreshSyncPill, 0); if (!embedded) setTimeout(loadNordlaHomeLink, 0);
   return h('div', { class: 'topbar' },
-    h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11)
+    embedded ? null : h('div', { class: 'topbar-title' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-txt' }, h('b', null, 'Nordla'), h('small', null, t('topbar.title'))))), // logo texte « Nordla + module » (propriétaire, 30/11) : mode autonome seulement
     h('div', { class: 'topbar-right' },
-      h('a', { class: 'back-nordla', href: '#', hidden: true, 'data-nordla-home': '', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla'),
+      embedded ? null : h('a', { class: 'back-nordla', href: '#', hidden: true, 'data-nordla-home': '', title: 'Retour à l’accueil Nordla' }, '← Accueil Nordla'),
       h('span', { class: 'sync-pill', 'data-sync-pill': '' }, h('span', { class: 'sync-dot warn' }), h('span', { class: 'nd-plat is-sm', 'data-brand': 'shopify', 'aria-hidden': 'true' }), h('span', { class: 'sync-label' }, t('topbar.syncUnknown'))),
       h('span', { class: 'sync-pill' }, h('span', { class: 'sync-dot' }), t('topbar.reportGenerated', brief ? fmtAgo(brief.generatedAt) : t('common.dash'))),
       // Explorer / Produits / Clients get the real period selector; Brief and Ce qui a changé stay on the report's fixed 30 days and say so.

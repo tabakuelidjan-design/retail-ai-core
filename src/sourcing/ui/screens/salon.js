@@ -61,15 +61,15 @@ export function createSalon(ctx) {
   async function syncWs() {
     if (!S.token || !S.online) return false;
     try {
-      const r = await fetch('/api/field/workspace', { headers: { 'x-sourcing-token': S.token } }); if (r.ok) { ws = mergeWorkspaces(ws, await r.json()); }
-      const w = await fetch('/api/field/workspace', { method: 'PUT', headers: { 'x-sourcing-token': S.token, 'content-type': 'application/json' }, body: JSON.stringify(ws) });
+      const r = await fetch('/api/field/workspace', { headers: ctx.authHeaders() }); if (r.ok) { ws = mergeWorkspaces(ws, await r.json()); }
+      const w = await fetch('/api/field/workspace', { method: 'PUT', headers: { ...ctx.authHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(ws) });
       if (w.ok) { ws = mergeWorkspaces(ws, await w.json()); putBlob(WS_BLOB, ws); ls.set(WS_DIRTY, false); return true; }
     } catch { /* offline or server down: the local copy is the truth until the next attempt */ }
     return false;
   }
   async function loadProfile() {
     if (profile() || !S.token || !S.online) return;
-    try { const r = await fetch('/api/field/merchant-profile', { headers: { 'x-sourcing-token': S.token } }); if (r.ok) { ls.set(PROFILE_KEY, await r.json()); ctx.render(); } } catch { /* the fit says the profile is not loaded */ }
+    try { const r = await fetch('/api/field/merchant-profile', { headers: ctx.authHeaders() }); if (r.ok) { ls.set(PROFILE_KEY, await r.json()); ctx.render(); } } catch { /* the fit says the profile is not loaded */ }
   }
   const touchCase = (id) => { try { const a = assess(S.cases[id], { now: new Date(), externals: ctx.externals() }); S.cases[id] = recordDecision(S.cases[id], a, new Date()); } catch { /* the screen shows what it can */ } };
   const commit = (id, events) => {
@@ -415,7 +415,7 @@ export function createSalon(ctx) {
       }
       if (t.dataset.act === 'sl-photo') { pending.photo = { url: await downscale(file, 640, 0.7), name: file.name }; flash = 'Photo prête : elle sera gardée sur ce téléphone comme référence.'; return ctx.render(); }
       let text = ''; if (/\.txt$/i.test(file.name) || file.type.startsWith('text/')) text = await file.text();
-      else if (S.token && S.online) { const buf = new Uint8Array(await file.arrayBuffer()); let bin = ''; for (const b of buf) bin += String.fromCharCode(b); const r = await fetch('/api/documents/extract', { method: 'POST', headers: { 'x-sourcing-token': S.token, 'content-type': 'application/json' }, body: JSON.stringify({ fileName: file.name, mime: file.type, dataBase64: btoa(bin) }) }); const j = await r.json(); text = j.text ?? ''; if (!text) { flash = j.note ?? 'Aucun texte lisible dans ce PDF. Collez le texte ou saisissez à la main.'; return ctx.render(); } }
+      else if (S.token && S.online) { const buf = new Uint8Array(await file.arrayBuffer()); let bin = ''; for (const b of buf) bin += String.fromCharCode(b); const r = await fetch('/api/documents/extract', { method: 'POST', headers: { ...ctx.authHeaders(), 'content-type': 'application/json' }, body: JSON.stringify({ fileName: file.name, mime: file.type, dataBase64: btoa(bin) }) }); const j = await r.json(); text = j.text ?? ''; if (!text) { flash = j.note ?? 'Aucun texte lisible dans ce PDF. Collez le texte ou saisissez à la main.'; return ctx.render(); } }
       else { flash = 'Hors ligne : un PDF ne peut pas être lu ici. Collez le texte, ou saisissez à la main.'; return ctx.render(); }
       pending.pdfText = text.trim(); pending.pdfName = file.name; const ta = document.querySelector('textarea[name="text"]'); if (ta) ta.value = pending.pdfText; flash = `Texte lu dans ${file.name} (${pending.pdfText.length} caractères). Vérifiez-le puis importez.`; ctx.render(); const ta2 = document.querySelector('textarea[name="text"]'); if (ta2) ta2.value = pending.pdfText;
     } catch { flash = 'Ce fichier n\'a pas pu être lu.'; ctx.render(); }

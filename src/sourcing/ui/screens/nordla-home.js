@@ -370,7 +370,7 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
       </ul>
       <section class="nx-h-settings" aria-label="Réglages"><p class="nx-h-menu-title">Réglages</p><ul>
         <li><a class="nx-h-nav" href="/?ouvrir=settings-connections"><span class="nx-h-navico" style="color:#46778D" aria-hidden="true">${phIcon('branchements')}</span><span>Connexions</span></a></li>
-        <li><a class="nx-h-nav" href="/settings"><span class="nx-h-navico" style="color:#6B7280" aria-hidden="true">${phIcon('parametres')}</span><span>Paramètres</span></a></li>
+        <li><a class="nx-h-nav" href="/?ouvrir=settings"><span class="nx-h-navico" style="color:#6B7280" aria-hidden="true">${phIcon('parametres')}</span><span>Paramètres</span></a></li>
       </ul></section>
     </aside>
     <div class="nx-h-main">

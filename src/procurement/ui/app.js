@@ -10,6 +10,8 @@ import { buildQuotePayload, parseDecimal, parseInteger, microToString, fmtMoney,
 
 registerRows(I18N_ROWS, I18N_PATTERNS); installCoreTranslation();
 const $ = (id) => document.getElementById(id);
+// Inside the Core frame (class set by /nordla-core-rail.js): no "Nordla + Stock & Achats" lockup and no "Accueil Nordla" link, the Core already shows both. Standalone: untouched.
+if (typeof document !== 'undefined' && document.documentElement.classList.contains('nordla-embedded')) { document.querySelector('.proc-mtitle')?.remove(); document.getElementById('nordla-home')?.remove(); }
 const main = $('main');
 const FX_KEY = 'nordla.proc.fx'; const CART_KEY = 'nordla.proc.cart';
 const safe = (fn, d = null) => { try { return fn(); } catch { return d; } };
@@ -40,7 +42,7 @@ const START_TAB = new URLSearchParams(location.search).get('tab');
 const S = { me: null, tab: TAB_IDS.includes(START_TAB) ? START_TAB : 'visits', stack: [], online: true, lastError: null, prefs: false, openView: null, skipDefault: false };
 
 function banner(text, kind = '') { const b = $('banner'); b.textContent = text ?? ''; b.hidden = !text; b.className = `banner ${kind}`; if (text && kind !== 'err') setTimeout(() => { if (b.textContent === text) b.hidden = true; }, 6000); }
-function setHead(title, subtitle = '', back = false) { const home = $('nordla-home'); if (HOSTED) home.setAttribute('href', '/'); home.hidden = !HOSTED; // the link to the Nordla home exists only when the page is served by Nordla (no absolute URL in the static page)
+function setHead(title, subtitle = '', back = false) { const home = $('nordla-home'); if (home) { if (HOSTED) home.setAttribute('href', '/'); home.hidden = !HOSTED; } // the link to the Nordla home exists only when the page is served by Nordla (no absolute URL in the static page)
   $('title').textContent = title; $('subtitle').textContent = subtitle; $('back').hidden = !back; }
 function go(name, params = {}) { S.stack.push({ name, params }); render(); }
 function back() { S.stack.pop(); render(); }

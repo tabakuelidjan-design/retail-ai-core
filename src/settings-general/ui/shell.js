@@ -30,7 +30,8 @@
     return { ok: r.ok, status: r.status, json: j };
   };
   const SETTINGS_NAV = [
-    { id: 'overview', label: 'Vue d’ensemble', href: '/settings', icon: 'home', colour: '#0F1B2D' },
+    // /settings is served only where the Connections module is built (absent in production): the overview goes through the Core route, which opens the first settings page the server has. Core is not framable, so the link leaves the frame (_top).
+    { id: 'overview', label: 'Vue d’ensemble', href: '/?ouvrir=settings', top: true, icon: 'home', colour: '#0F1B2D' },
     { id: 'general', label: 'Général', href: '/settings/general', icon: 'settings', colour: '#6B7280' },
     { id: 'team', label: 'Équipe et accès', href: '/settings/team', icon: 'users', colour: '#46778D' },
     { id: 'connections', label: 'Connexions', href: '/settings/connections', icon: 'plug', colour: '#7842B8' },
@@ -43,11 +44,11 @@
     const nav = h('nav', { class: 'cx-nav', id: 'cx-nav', 'aria-label': 'Navigation Paramètres' }, SETTINGS_NAV.map((n) => {
       const active = n.id === 'overview' ? path === '/settings' : (n.id === 'team' ? path.startsWith('/settings/team') : path === n.href);
       const itemIcon = ico(n.icon); itemIcon.style.color = n.colour;
-      return h('a', { class: 'cx-nav-item', href: n.href, 'aria-current': active ? 'page' : null }, itemIcon, h('span', { text: n.label }));
+      return h('a', { class: 'cx-nav-item', href: n.href, target: n.top ? '_top' : null, 'aria-current': active ? 'page' : null }, itemIcon, h('span', { text: n.label }));
     }));
     return h('div', { class: 'cx-shell' },
       h('div', { class: 'cx-main' },
-        h('header', { class: 'cx-top' }, h('strong', { class: 'cx-module-title', 'aria-label': 'Paramètres' }, h('span', { class: 'nd-lockup' }, h('span', { class: 'nd-lockup-mark', 'aria-hidden': 'true' }), h('span', { class: 'nd-lockup-txt' }, h('b', { text: 'Nordla' }), h('small', { text: 'Paramètres' })))) /* standard D45 : « Nordla + module » au-dessus du menu */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
+        h('header', { class: 'cx-top' } /* cadre Core : ni titre ni logo « Nordla + module » (le Core les porte déjà) ; la boutique et l'environnement restent */, h('span', { class: 'cx-top-spacer' }), h('span', { class: 'cx-shop', text: settings.merchant?.name ?? 'Boutique' }), settings.environment ? h('span', { class: 'cx-env', text: settings.environment }) : null),
         nav,
         h('main', { class: 'cx-page' }, content)));
   }
