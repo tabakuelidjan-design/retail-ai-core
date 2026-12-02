@@ -413,7 +413,10 @@ async function dirBytes(d) { let n = 0; for (const e of await readdir(d, { withF
  *  SOURCING_BACKUP_DIR (default: next to the data directory, never inside it). A failure is logged and retried next run: it never stops
  *  the service and never touches the data. Without that configuration nothing runs and the log says so. */
 export function scheduleBackups({ env, dir, log, run = null, firstDelayMs = 10 * 60_000, everyMs = 24 * 3600_000, retryMs = 60 * 60_000, now = () => Date.now() }) {
-  if (!String(env.SOURCING_BACKUP_PASSPHRASE ?? '').trim() || !String(env.SOURCING_BACKUP_BUCKET ?? '').trim()) { log('Backups: NOT scheduled (SOURCING_BACKUP_PASSPHRASE / SOURCING_BACKUP_BUCKET not set).'); return { stop: () => {}, runNow: async () => null, status: () => ({ configured: false }) }; }
+  // Owner-key mode (preferred): the volume is sealed for the owner's PUBLIC key and handed to the backup service; no passphrase on this server.
+  const pushMode = !run && !String(env.SOURCING_BACKUP_PASSPHRASE ?? '').trim() && Boolean(String(env.NORDLA_BACKUP_PUBLIC_KEY ?? '').trim() && String(env.NORDLA_BACKUP_PUSH_URL ?? '').trim() && String(env.NORDLA_BACKUP_PUSH_TOKEN ?? '').trim());
+  if (pushMode) run = async () => { const r = await (await import('../../backup/push.js')).pushVolumeBackup({ dir, env }); return { files: r.files, offsite: r.stored ?? 'the backup service' }; };
+  if (!pushMode && (!String(env.SOURCING_BACKUP_PASSPHRASE ?? '').trim() || !String(env.SOURCING_BACKUP_BUCKET ?? '').trim())) { log('Backups: NOT scheduled (neither NORDLA_BACKUP_PUBLIC_KEY + NORDLA_BACKUP_PUSH_URL + NORDLA_BACKUP_PUSH_TOKEN, nor SOURCING_BACKUP_PASSPHRASE + SOURCING_BACKUP_BUCKET).'); return { stop: () => {}, runNow: async () => null, status: () => ({ configured: false }) }; }
   // what an outside monitor needs (GET /healthz/backup): times and counts only, never a file name, a path or a key
   const state = { configured: true, started_at: now(), last_success_at: null, last_failure_at: null, consecutive_failures: 0, last_error_code: null };
   const out = String(env.SOURCING_BACKUP_DIR ?? '').trim() || join(dir, '..', 'sourcing-backups');
@@ -435,7 +438,8 @@ export function scheduleBackups({ env, dir, log, run = null, firstDelayMs = 10 *
     }
   };
   const first = setTimeout(runNow, firstDelayMs); const every = setInterval(runNow, everyMs); first.unref?.(); every.unref?.();
-  log(`Backups: every ${Math.round(everyMs / 3600_000)} h, first in ${Math.round(firstDelayMs / 60_000)} min, ${keep} local copies in ${out}, off-server bucket ${env.SOURCING_BACKUP_BUCKET}, isolated immutable copy ${String(env.SOURCING_BACKUP_B2_BUCKET_ID ?? '').trim() ? 'ON' : 'OFF'}.`);
+  if (pushMode) log(`Backups: every ${Math.round(everyMs / 3600_000)} h, first in ${Math.round(firstDelayMs / 60_000)} min, volume sealed for the owner's public key and sent to the backup service (no passphrase on this server).`);
+  else log(`Backups: every ${Math.round(everyMs / 3600_000)} h, first in ${Math.round(firstDelayMs / 60_000)} min, ${keep} local copies in ${out}, off-server bucket ${env.SOURCING_BACKUP_BUCKET}, isolated immutable copy ${String(env.SOURCING_BACKUP_B2_BUCKET_ID ?? '').trim() ? 'ON' : 'OFF'}.`);
   return { stop: () => { clearTimeout(first); clearInterval(every); clearTimeout(retry); retry = null; }, runNow, status: () => ({ ...state }) };
 }
 
