@@ -15,6 +15,7 @@ import { handleNordlaContext, contextForSharedUse } from './nordla-context.js';
 import { financeAvailable, FINANCE_CONFIDENTIALITY } from '../finance-scope.js';
 import { handleMissions } from './missions-routes.js';
 import { createMissionService } from '../missions/service.js';
+import { createEcommerceRoutes } from '../../ecommerce/server/routes.js';
 
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 export const GROWTH_WRITERS = new Set(['OWNER', 'ADMIN', 'COLLABORATOR']);
@@ -34,7 +35,7 @@ async function readJson(req) {
  *  app         the Growth app handler (createGrowthApp built for this merchant, with hosted: true)
  *  store       the follow-up store (createSupabaseFollowUpStore / createMemoryFollowUpStore)
  */
-export function createHostedGrowth({ gate, merchantId, historyScope, app, store, collect = null, homeUrl = null, sso = null, ssoOnly = false, nordlaContext = null, brandKey = null, now = () => new Date() }) {
+export function createHostedGrowth({ gate, merchantId, historyScope, app, store, collect = null, homeUrl = null, sso = null, ssoOnly = false, nordlaContext = null, brandKey = null, ecommerce = null, now = () => new Date() }) {
   if (!gate || typeof gate.authorize !== 'function' || typeof gate.handle !== 'function') throw new TypeError('a session gate is required');
   if (typeof merchantId !== 'string' || !merchantId) throw new TypeError('the merchant id of this server is required');
   if (typeof historyScope !== 'string' || !historyScope) throw new TypeError('the history scope of this merchant is required');
@@ -45,6 +46,8 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
   // Finance drafts (finance-scope.js): shown only to a person whose OWN verified context has Finance AVAILABLE (fail closed).
   const canReadFinance = (access) => Boolean(nordlaContext) && financeAvailable(nordlaContext.contextOf(access.userId));
   const isFinanceDraft = (d) => d?.confidentiality === FINANCE_CONFIDENTIALITY;
+  // E-commerce (D42): comparison of sales outlets for the existing products. Same session, store and missions; its source reads this server's merchant.
+  const ecommerceRoutes = createEcommerceRoutes({ source: ecommerce, store, missions, merchantId, historyScope, writers: GROWTH_WRITERS, now });
   async function followUp(req, res, access) {
     const method = String(req.method ?? '').toUpperCase();
     if (method === 'GET') {
@@ -161,11 +164,13 @@ export function createHostedGrowth({ gate, merchantId, historyScope, app, store,
       if (pathname === '/api/growth/follow-up') return await followUp(req, res, access);
       if (pathname === '/api/growth/nordla-context') return await handleNordlaContext(req, res, { access, store: nordlaContext, json });
       if (pathname === '/api/growth/missions' || pathname.startsWith('/api/growth/missions/')) return await handleMissions(req, res, { pathname, access, service: missions, writers: GROWTH_WRITERS, json, context: nordlaContext ? contextForSharedUse(nordlaContext.contextOf(access.userId)) : null }); // N3 // N1: the Core's signed commercial context, verified for THIS person
+      if (pathname === '/api/growth/ecommerce' || pathname.startsWith('/api/growth/ecommerce/')) return await ecommerceRoutes(req, res, { pathname, access, canSeeCosts: canReadFinance(access), json });
       if (pathname === '/api/growth/agents/review') return await reviewAgentDraft(req, res, access);
       if (pathname === '/api/growth/agents/revoke') return await revokeAgentDraft(req, res, access);
       // The agents run consumes the merchant's quota and reads its data: writers only (a viewer reads the registry and the admin page).
       if (pathname === '/api/growth/agents/run' && req.method === 'POST' && !GROWTH_WRITERS.has(access.role)) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
       req.nordlaContext = nordlaContext ? nordlaContext.contextOf(access.userId) : null; // N1: the verified context of this person only (or null); the agents gateway withholds Finance from every agent the registry does not authorise
+      req.agentSources = ecommerce ? { market: { products: ecommerceRoutes.forAgent } } : null; // Market Opportunity reads the E-commerce view of THIS merchant (Shopify prices, no cost)
       req.missionSource = (id) => missions.get(id); // Chantier 2: a run FOR one mission of THIS merchant (the server finds it; unknown -> MISSION_NOT_FOUND)
       return app(req, res); // the Growth app's read-only data routes (it refuses any other method itself)
     } catch {

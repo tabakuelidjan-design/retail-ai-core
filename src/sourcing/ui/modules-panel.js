@@ -54,6 +54,7 @@ export function createModulesPanel({ S, api, refresh, repaintHome: repaintRaw = 
     if (a === 'nx-menu') { (t.closest('.nx-home') ?? document.querySelector('.nx-home'))?.classList.toggle('nx-menu-open'); return; } // mobile: the common menu behind ☰
     if (a === 'nx-parle') return parle(document.getElementById('nx-q')?.value);
     if (a === 'nx-parle-ex') { st.askInput = t.dataset.label; return parle(t.dataset.q, t.dataset.label); }
+    if (a === 'nx-open-ecommerce') { ev.preventDefault(); (t.closest('.nx-home') ?? document.querySelector('.nx-home'))?.classList.remove('nx-menu-open'); document.dispatchEvent(new CustomEvent('nordla:module', { detail: { module: 'ecommerce' } })); return; }
     if (a === 'nx-open-growth-here') { // Growth opens inside the Core frame (the same tab, the Core menu stays once), with a single-use Core ticket
       ev.preventDefault(); (t.closest('.nx-home') ?? document.querySelector('.nx-home'))?.classList.remove('nx-menu-open'); document.dispatchEvent(new CustomEvent('nordla:module', { detail: { module: 'growth' } })); return;
     }

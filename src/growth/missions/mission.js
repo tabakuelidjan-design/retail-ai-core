@@ -11,7 +11,8 @@ export const STATUS_LABEL_FR = Object.freeze({
   PREPARED: 'Préparée', TO_VALIDATE: 'À valider', VALIDATED: 'Validée', EXTERNAL_EXECUTION: 'En exécution externe', DONE: 'Réalisée', MEASURING: 'En cours de mesure', CLOSED: 'Terminée', TO_IMPROVE: 'À améliorer',
 });
 const S = MISSION_STATUS;
-export const CHANNELS = Object.freeze(['instagram', 'facebook', 'tiktok', 'meta_ads', 'google_ads', 'google_business', 'shopify', 'store', 'email']);
+export const CHANNELS = Object.freeze(['instagram', 'facebook', 'tiktok', 'meta_ads', 'google_ads', 'google_business', 'shopify', 'store', 'email',
+  'google_shopping', 'etsy', 'amazon', 'bol', 'tiktok_shop', 'ebay', 'cdiscount', 'kaufland']); // E-commerce (D42): the sales outlets an opportunity can target
 export const MAX_MISSIONS = 100;
 
 export class MissionError extends Error { constructor(code, message = code, status = 400) { super(message); this.code = code; this.status = status; } }

@@ -308,9 +308,10 @@ a.nd-module:hover { border-color: var(--nd-bronze-light); }
 
 /* Couleur propre à chaque module (standard D45, §1) : définie ICI seulement, posée sur la racine du module.
    Les composants nd-* la lisent par --nd-module (icônes teintées, pastille d'information, jauge). */
-:root { --nd-module-analytics: #7842B8; --nd-module-finance: #46778D; --nd-module-home: #A87932; --nd-module-procurement: #E87924; --nd-module-sourcing: #B92335; --nd-module-growth: #D1A44F; --nd-module-settings: #6B7280; --nd-module-marketing: #F17821; --nd-module-creation: #C84FA4; }
+:root { --nd-module-analytics: #7842B8; --nd-module-finance: #46778D; --nd-module-home: #A87932; --nd-module-procurement: #E87924; --nd-module-sourcing: #B92335; --nd-module-growth: #D1A44F; --nd-module-settings: #6B7280; --nd-module-marketing: #F17821; --nd-module-creation: #C84FA4; --nd-module-ecommerce: #0E7C86; }
 [data-module="analytics"] { --nd-module: var(--nd-module-analytics); }
 [data-module="finance"] { --nd-module: var(--nd-module-finance); }
+[data-module="ecommerce"] { --nd-module: var(--nd-module-ecommerce); }
 .nx-home { --nd-module: var(--nd-module-home); } /* Accueil du Core (lot C1, rendu validé) */
 
 /* Standard D45 mobile (propriétaire, 30/11) : TOUS les modules ont la même mise en page sur téléphone et tablette (<= 900 px).

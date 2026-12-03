@@ -12,7 +12,7 @@ import { DEMO_TAG, DEMO_BANNER, DEMO_SALES, DEMO_CONNECTIONS, DEMO_MENU, DEMO_SP
 // One colour per module (menu dot), taken from the module colours of the reference.
 export const MODULE_COLOURS = Object.freeze({
   sourcing: '#B92335', finance: '#46778D', analytics: '#7842B8', procurement: '#E87924',
-  branding: '#9E2F86', marketing: '#F17821', creative: '#C84FA4', growth: '#D1A44F',
+  branding: '#9E2F86', marketing: '#F17821', creative: '#C84FA4', growth: '#D1A44F', ecommerce: '#0E7C86',
 });
 // Colours of the sales split (channels), taken from the reference: green-teal, orange, blue-grey, gold, grey, navy.
 const CHANNEL_COLOURS = ['#1E5B52', '#E0822B', '#7594B5', '#C9A24A', '#9AA3AE', '#2F4A6D'];
@@ -20,12 +20,12 @@ const CONNECTION_IDS = ['shopify', 'instagram', 'tiktok', 'google_business_profi
 const CONNECTION_LABEL = { shopify: 'Shopify', instagram: 'Instagram', tiktok: 'TikTok', google_business_profile: 'Google Business Profile' };
 
 const SAFE_HTTPS = /^https:\/\/[^\s"'<>]+$/;
-const SHORT = { sourcing: 'Sourcing', analytics: 'Analyses', procurement: 'Stock & Achats', growth: 'Croissance', creative: 'Création', marketing: 'Marketing', branding: 'Branding' };
+const SHORT = { sourcing: 'Sourcing', analytics: 'Analyses', procurement: 'Stock & Achats', growth: 'Croissance', ecommerce: 'E-commerce', creative: 'Création', marketing: 'Marketing', branding: 'Branding' };
 const APPROVED = ['APPROVED', 'APPROVED_ALTERNATIVE'];
 export const NO_DATA = 'Données indisponibles';
 
 /** The menu of the home, in the order of the Menu principal (the list validated by the owner). Sourcing is in its place in that list, not last. */
-export const MENU_ORDER = Object.freeze(['finance', 'analytics', 'procurement', 'sourcing', 'growth', 'branding', 'marketing', 'creative']);
+export const MENU_ORDER = Object.freeze(['finance', 'analytics', 'procurement', 'sourcing', 'growth', 'ecommerce', 'branding', 'marketing', 'creative']);
 
 /** The menu entries, in MENU_ORDER, each with its single action when the server confirms one. A module the server does not list is not shown. Pure. */
 export function homeCards(modules, { online = true } = {}) {
@@ -35,6 +35,7 @@ export function homeCards(modules, { online = true } = {}) {
   for (const key of MENU_ORDER) {
     if (key === 'sourcing') { cards.push({ key: 'sourcing', label: 'Sourcing', state: 'DISPONIBLE', detail: 'Fournisseurs, photos, analyses d’achat ; fonctionne hors ligne.', colour: MODULE_COLOURS.sourcing, action: online ? { type: 'nx', act: 'nx-open-sourcing', label: 'Ouvrir Sourcing' } : { type: 'local', to: 'sourcing', label: 'Ouvrir Sourcing' } }); continue; }
     const m = byKey.get(key);
+    if (key === 'ecommerce' && !m) continue; // an optional module: shown only where the server says it is built
     // Keep Core's navigation stable even while its module list is loading or a module is temporarily absent.
     // A missing server entry stays visible but inert; only a server-confirmed entry receives an action.
     const label = SHORT[key] ?? ({ finance: 'Finance', analytics: 'Analyses', procurement: 'Stock & Achats' }[key]) ?? key;
@@ -61,6 +62,7 @@ function actionOf(m) {
   if (m.key === 'growth' && m.growth_sso === true && typeof m.growth_url === 'string' && SAFE_HTTPS.test(m.growth_url)) return { type: 'nx', act: 'nx-open-growth', to: 'dropoff', href: `${m.growth_url}/#/dropoff`, label: 'Ouvrir Développement des ventes' };
   if (m.key === 'creative' && m.creator_screen === true) return { type: 'link', href: '/creator', label: 'Ouvrir le Créateur' };
   if (m.key === 'marketing' && m.video_screen === true) return { type: 'link', href: '/videos', label: 'Ajouter une vidéo' };
+  if (m.key === 'ecommerce') return m.ecommerce_screen === true ? { type: 'nx', act: 'nx-open-ecommerce', label: 'Ouvrir E-commerce' } : null;
   if (m.key === 'procurement') return { type: 'nx', act: 'nx-open-procurement', label: 'Ouvrir Stock / Achats' };
   return null;
 }
@@ -76,7 +78,7 @@ const NAV_STYLE = {
   core: ['grid', '#0F1B2D'], ask: ['chat', '#0F1B2D'],
   finance: ['card', '#46778D'], procurement: ['box', '#E87924'], ventes: ['cart', '#2F6FD6'], produits: ['tag', '#5B5BD6'],
   analytics: ['chart', '#7842B8'], fournisseurs: ['people', '#7A8699'], conformite: ['shield', '#4B5563'], parametres: ['gear', '#6B7280'],
-  sourcing: ['globe', '#B92335'], growth: ['trend', '#D1A44F'], creative: ['paint', '#C84FA4'], marketing: ['megaphone', '#F17821'],
+  sourcing: ['globe', '#B92335'], growth: ['trend', '#D1A44F'], ecommerce: ['cart', '#0E7C86'], creative: ['paint', '#C84FA4'], marketing: ['megaphone', '#F17821'],
   branding: ['tag', '#9E2F86'],
 };
 

@@ -6,7 +6,7 @@
   'use strict';
 
   // Menu icons: the shared Phosphor duotone sprite of Nordla (src/shared/assets/nordla/icons/sprite.svg, MIT; owner choice 30/11/2026).
-  var ICON_IDS = { grid: 'grille', chat: 'message', card: 'paiement', box: 'produit', chart: 'graphique', trend: 'tendance-hausse', globe: 'web', megaphone: 'megaphone', paint: 'pinceau', tag: 'etiquette', gear: 'parametres' };
+  var ICON_IDS = { grid: 'grille', chat: 'message', card: 'paiement', box: 'produit', chart: 'graphique', trend: 'tendance-hausse', globe: 'web', megaphone: 'megaphone', paint: 'pinceau', tag: 'etiquette', gear: 'parametres', cart: 'panier' };
 
   // One entry per Nordla module. `path` is relative to the Nordla home address (or to this origin when no base is given).
   // Entries without `path` are shown as not available yet: no link is written for them.
@@ -19,6 +19,7 @@
     { key: 'procurement', label: 'Stock & Achats', path: '/?ouvrir=procurement', icon: 'box', colour: '#E87924' },
     { key: 'sourcing', label: 'Sourcing', path: '/?ouvrir=sourcing', icon: 'globe', colour: '#B92335' },
     { key: 'growth', label: 'Développement des ventes', path: '/growth/', icon: 'trend', colour: '#D1A44F' },
+    { key: 'ecommerce', label: 'E-commerce', path: '/?ouvrir=ecommerce', icon: 'cart', colour: '#0E7C86' },
     { key: 'marketing', label: 'Marketing', path: '/videos', icon: 'megaphone', colour: '#F17821' },
     { key: 'creation', label: 'Création', path: '/creator', icon: 'paint', colour: '#C84FA4' },
     { key: 'branding', label: 'Branding', icon: 'tag', colour: '#9E2F86', note: 'Écran pas encore accessible' },

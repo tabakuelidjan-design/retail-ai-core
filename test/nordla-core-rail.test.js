@@ -29,7 +29,7 @@ test('the shared frame never writes HTML strings into the page (DOM API only) an
 
 test('one Core menu with the Nordla modules, in the existing order; each entry either opens a destination or says it is not available', () => {
   const items = menu();
-  assert.deepEqual(items.map((i) => i.label), ['Tableau de bord', 'Parle à Nordla', 'Finance', 'Analyses', 'Stock & Achats', 'Sourcing', 'Développement des ventes', 'Marketing', 'Création', 'Branding', 'Paramètres']);
+  assert.deepEqual(items.map((i) => i.label), ['Tableau de bord', 'Parle à Nordla', 'Finance', 'Analyses', 'Stock & Achats', 'Sourcing', 'Développement des ventes', 'E-commerce', 'Marketing', 'Création', 'Branding', 'Paramètres']);
   assert.equal(new Set(items.map((i) => i.key)).size, items.length, 'keys are unique');
   for (const i of items) if (i.path !== undefined) assert.match(i.path, /^\//, `${i.label} is a path on the Nordla home`);
   assert.equal(items.find((i) => i.label === 'Développement des ventes').path, '/growth/', 'Croissance opens its screen in the Core frame');

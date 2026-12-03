@@ -617,6 +617,7 @@ const CORE_EMBED_MODULES = Object.freeze({
   procurement: { title: 'Stock & Achats', url: '/procurement/?tab=stock&embedded=1' },
   settings: { title: 'Paramètres', url: '/settings?embedded=1' },
   growth: { title: 'Développement des ventes', url: '/growth/#/dropoff', ticket: 'growth' },
+  ecommerce: { title: 'E-commerce', url: '/ecommerce/?embedded=1' },
   'settings-connections': { title: 'Paramètres', url: '/settings/connections?embedded=1' },
 });
 /** These modules keep their own features, but render inside the persistent Core frame and share its session. */

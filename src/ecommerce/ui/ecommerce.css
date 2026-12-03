@@ -1,0 +1,77 @@
+/* Nordla E-commerce: only what the shared design system (nordla-ds.css, nd-*) does not give. Every class is ec-*; module colour = --nd-module. */
+.ec-body { margin: 0; background: var(--nd-bg, #F6F7F9); color: var(--nd-text); font-family: var(--nd-font, system-ui, sans-serif); }
+.ec-body [hidden] { display: none !important; }
+.ec { padding: 16px 24px 32px; box-sizing: border-box; max-width: 1280px; }
+.ec-tabs { display: flex; gap: 4px; overflow-x: auto; background: var(--nd-card, #fff); border-bottom: var(--nd-line); padding: 6px 16px; scrollbar-width: none; }
+.ec-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-height: var(--nd-mtab-h, 48px); padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; color: var(--nd-text-2, #4B5563); cursor: pointer; }
+.ec-tab svg { color: var(--nd-module); }
+.ec-tab[aria-current="page"] { color: var(--nd-text); font-weight: 700; border-bottom-color: var(--nd-module); }
+.ec-state { background: var(--nd-card, #fff); border: var(--nd-line); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; }
+.ec-kpi { grid-template-columns: minmax(0, 1fr); }
+.ec-muted { color: var(--nd-text-2, #6B7280); font-size: 12.5px; }
+.ec-note { color: var(--nd-text-2, #4B5563); font-size: 12.5px; margin: 0; }
+.ec-note:empty { display: none; }
+.ec-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ec-photo { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 12px; border: var(--nd-line); background: #F3F4F6; object-fit: cover; }
+.ec-nophoto { display: grid; place-items: center; font-weight: 700; color: var(--nd-module); }
+.ec-opps { display: flex; flex-direction: column; }
+.ec-opp { display: grid; grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, .6fr) minmax(0, .9fr); gap: 14px; align-items: center; padding: 12px 4px; border-top: var(--nd-line); cursor: pointer; font-size: 13.5px; }
+.ec-opp:first-child { border-top: 0; }
+.ec-opp:hover, .ec-tile:hover { background: #FBFAF7; }
+.ec-opp:focus-visible, .ec-tile:focus-visible, .ec-tab:focus-visible { outline: 2px solid var(--nd-module); outline-offset: 2px; }
+.ec-opp-t { font-weight: 700; font-size: 14px; }
+.ec-opp-s, .ec-col-l { font-size: 12px; color: var(--nd-text-2, #6B7280); }
+.ec-col-l { display: block; margin-bottom: 3px; }
+.ec-money { font-weight: 700; font-size: 17px; color: var(--nd-bronze); white-space: nowrap; }
+.ec-money.na { font-size: 13px; color: var(--nd-text-2, #6B7280); }
+.ec-ov { justify-self: end; }
+.ec-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.ec-tile { border: var(--nd-line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+.ec-tile-k { margin: 0; font-size: 12.5px; color: var(--nd-text-2, #4B5563); flex: 1; }
+.ec-k-own_store { background: var(--nd-navy, #0F2A52); } .ec-k-search { background: var(--nd-module); }
+.ec-prods { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.ec-prod { border: var(--nd-line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.ec-prod .ec-photo { width: 100%; height: 150px; flex: 0 0 150px; border: 0; border-radius: 0; object-fit: contain; font-size: 36px; }
+.ec-prod-b { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; flex: 1; }
+.ec-prod-b button { margin-top: auto; }
+.ec-form { display: flex; flex-direction: column; gap: 10px; }
+.ec-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ec-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--nd-text-2, #4B5563); min-width: 0; }
+.ec-field input, .ec-field select, .ec-field textarea, .ec-search, .nd-panel-h select { font: inherit; font-size: 14px; color: var(--nd-text); border: var(--nd-line); border-radius: 10px; padding: 8px 10px; min-height: 38px; background: #fff; box-sizing: border-box; width: 100%; }
+.nd-panel-h select, .nd-panel-h .ec-search { width: auto; max-width: 100%; }
+.ec-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.ec-famform { display: flex; flex-direction: column; gap: 8px; border: var(--nd-line); border-radius: 12px; padding: 12px; }
+.ec-famgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.ec-famform:first-child { max-width: 320px; }
+.ec-kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 0; }
+.ec-kv dt { color: var(--nd-text-2, #6B7280); } .ec-kv dd { margin: 0; }
+.ec-h3 { margin: 0 0 6px; font-size: 14px; }
+.ec-list { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ec-draft { white-space: pre-wrap; font-size: 13.5px; }
+.ec-details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--nd-bronze); }
+.ec-details .ec-form { margin-top: 10px; }
+.ec .nc-hb-bar.ec-bar-open { background: repeating-linear-gradient(135deg, #D8C6AC 0 6px, #EBE0CF 6px 12px); }
+.ec-prod-b .nd-pill { white-space: normal; }
+.ec-prod-b { min-width: 0; }
+.ec-close { margin-left: auto; font-size: 22px; border: 0; background: none; cursor: pointer; color: var(--nd-text-2, #6B7280); min-width: 40px; min-height: 40px; }
+.ec-ref { font-size: 11px; vertical-align: super; margin: 0 1px; text-decoration: none; }
+.ec-cost { font-size: 13px; font-weight: 600; }
+.ec-remove { margin-left: 8px; }
+.ec-mission { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.nd-drawer-b > .nd-action { flex: 0 0 auto; }
+@media (max-width: 1100px) {
+  .ec-opp { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .ec-opp .ec-hide-m { display: none; }
+}
+@media (max-width: 760px) {
+  .ec { padding: 12px 12px 28px; }
+  .ec-tabs { padding: 0 8px; }
+  .ec-opp .ec-ov { grid-column: 2 / -1; justify-self: start; }
+  .ec-opp { grid-template-columns: 52px minmax(0, 1fr); row-gap: 6px; }
+  .ec-opp .ec-photo { grid-row: span 2; }
+  .ec-prods { grid-template-columns: 1fr; }
+  .ec-prod { display: grid; grid-template-columns: 104px minmax(0, 1fr); }
+  .ec-prod .ec-photo { width: 104px; height: 100%; min-height: 128px; }
+  .ec-2 { grid-template-columns: 1fr; }
+  .nd-panel-h .ec-line, .nd-panel-h select, .nd-panel-h .ec-search { width: 100%; }
+}

@@ -10,6 +10,8 @@
 // refuse (AI_NOT_CONFIGURED); nothing falls back silently to another provider. Without a complete default, provider is null.
 // Adding a provider = one adapter in ADAPTERS below with the same `complete()` shape; no other file changes.
 
+import { MAX_SEARCH_CONTINUATIONS } from './registry.js';
+
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const EFFORT = Object.freeze({ deep: 'high', standard: 'medium' }); // the reasoning depth asked of the model for each tier
 
@@ -31,7 +33,8 @@ const defaultSleep = (ms, signal) => new Promise((resolve) => { const t = setTim
 
 /** Anthropic Messages API (anthropic-version 2026-10-21): structured output by JSON schema and an explicit effort (output_config). */
 function anthropicAdapter({ key, fetchImpl, sleep = defaultSleep }) {
-  return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null }) {
+  return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null, webSearch = null }) {
+    if (webSearch) return searchComplete({ key, fetchImpl, sleep, model, system, user, maxTokens, signal, effort, webSearch });
     const output = { ...(effort ? { effort } : {}), ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
     const send = () => fetchImpl(ANTHROPIC_URL, {
       method: 'POST',
@@ -56,6 +59,46 @@ function anthropicAdapter({ key, fetchImpl, sleep = defaultSleep }) {
     const u = j?.usage; return { text, usage: u && Number.isInteger(u.input_tokens) && Number.isInteger(u.output_tokens) ? { input_tokens: u.input_tokens, output_tokens: u.output_tokens } : null };
   };
 }
+// The Anthropic web search server tool (basic version, called directly: predictable blocks and usage). Search citations cannot be
+// combined with a JSON-schema output, so the agent asks for JSON in its prompt and the gateway parses it strictly. A long turn may stop
+// with `pause_turn`: continued MAX_SEARCH_CONTINUATIONS times, then refused. Usage is summed over the requests and travels with an
+// error too, so a billed but unusable answer is counted. Only the addresses returned by the tool are reported as sources.
+export const WEB_SEARCH_TOOL = 'web_search_20250305';
+async function searchComplete({ key, fetchImpl, sleep, model, system, user, maxTokens, signal, effort, webSearch }) {
+  const messages = [{ role: 'user', content: user }];
+  const content = []; const usage = { input_tokens: 0, output_tokens: 0, web_search_requests: 0 }; let billedRequests = 0; let reported = true;
+  const tools = [{ type: WEB_SEARCH_TOOL, name: 'web_search', max_uses: webSearch.maxUses, user_location: { type: 'approximate', country: 'BE', timezone: 'Europe/Brussels' } }];
+  const send = () => fetchImpl(ANTHROPIC_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21' },
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, messages, tools, ...(effort ? { output_config: { effort } } : {}) }),
+    signal,
+  });
+  const spent = () => (billedRequests && reported ? { ...usage } : null);
+  for (let turn = 0; ; turn += 1) {
+    let r = await send();
+    if (!r.ok) {
+      const kind = providerErrorKind(r.status);
+      if ((kind === PROVIDER_ERROR_KIND.RATE_LIMITED || kind === PROVIDER_ERROR_KIND.UNAVAILABLE) && !signal?.aborted) { await sleep(retryWaitMs(r.headers), signal); if (!signal?.aborted) r = await send(); }
+    }
+    if (!r.ok) throw Object.assign(new Error('provider status'), { code: 'AI_PROVIDER_ERROR', status: r.status, kind: providerErrorKind(r.status), billed: billedRequests > 0, usage: spent() });
+    const j = await r.json(); billedRequests += 1;
+    const u = j?.usage;
+    if (u && Number.isInteger(u.input_tokens) && Number.isInteger(u.output_tokens)) { usage.input_tokens += u.input_tokens; usage.output_tokens += u.output_tokens; usage.web_search_requests += Number(u.server_tool_use?.web_search_requests) || 0; } else reported = false;
+    const blocks = Array.isArray(j?.content) ? j.content : []; content.push(...blocks);
+    if (j?.stop_reason === 'refusal') throw Object.assign(new Error('provider refusal'), { code: 'AI_PROVIDER_ERROR', status: 200, usage: spent() });
+    if (j?.stop_reason === 'pause_turn' && turn < MAX_SEARCH_CONTINUATIONS && !signal?.aborted) { messages.push({ role: 'assistant', content: blocks }); continue; }
+    if (j?.stop_reason !== 'end_turn') throw Object.assign(new Error('answer cut'), { code: 'AI_BAD_OUTPUT', status: 200, usage: spent() });
+    break;
+  }
+  const last = content.map((b) => b?.type).lastIndexOf('web_search_tool_result');
+  const text = content.slice(last + 1).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+  // the provider's structured citations on the final text blocks (documented: type, url, title, cited_text): the only link between a statement and a source
+  const segments = content.slice(last + 1).filter((b) => b?.type === 'text').map((b) => ({ text: String(b.text ?? ''), citations: (Array.isArray(b.citations) ? b.citations : []).filter((c) => c?.type === 'web_search_result_location' && /^https:\/\/\S+$/.test(c.url ?? '')).map((c) => ({ url: c.url, title: String(c.title ?? '').slice(0, 200), cited_text: String(c.cited_text ?? '').slice(0, 200) })) }));
+  const searchResults = content.filter((b) => b?.type === 'web_search_tool_result' && Array.isArray(b.content)).flatMap((b) => b.content)
+    .filter((x) => x?.type === 'web_search_result' && typeof x.url === 'string').map((x) => ({ url: x.url, title: String(x.title ?? ''), pageAge: typeof x.page_age === 'string' ? x.page_age : null }));
+  return { text, usage: spent(), searchResults, segments };
+}
 /**
  * OpenAI Responses API (POST /v1/responses): structured output by strict JSON schema (text.format), explicit reasoning effort, and
  * `store: false` (the answer is not kept by the provider for later retrieval). Same shape and same rules as the Anthropic adapter:
@@ -64,7 +107,8 @@ function anthropicAdapter({ key, fetchImpl, sleep = defaultSleep }) {
  */
 const OPENAI_URL = 'https://api.openai.com/v1/responses';
 function openaiAdapter({ key, fetchImpl, sleep = defaultSleep }) {
-  return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null }) {
+  return async function complete({ model, system, user, maxTokens, signal, schema = null, effort = null, webSearch = null }) {
+    if (webSearch) throw Object.assign(new Error('no search tool for this provider'), { code: 'AI_NOT_CONFIGURED', status: 503 }); // nothing is sent: no silent run without sources
     const send = () => fetchImpl(OPENAI_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
@@ -133,11 +177,13 @@ export function providerFromEnv(env = process.env, { fetchImpl = globalThis.fetc
     name: defaultProvider,
     model: fallback.model,
     modelFor,
+    /** Whether a run on this provider could be sent: an adapter with a key, and a search tool when asked (Anthropic only). Sends nothing. */
+    supports: ({ providerName = fallback.provider, webSearch = false } = {}) => Boolean(adapterFor(providerName)) && (!webSearch || providerName === 'anthropic'),
     /** `model` / `providerName` default to the default model; an unknown or keyless provider refuses the call (no silent fallback). */
-    async complete({ system, user, maxTokens = 1200, signal, model = fallback.model, providerName = fallback.provider, schema = null, effort = null }) {
+    async complete({ system, user, maxTokens = 1200, signal, model = fallback.model, providerName = fallback.provider, schema = null, effort = null, webSearch = null }) {
       const adapter = adapterFor(providerName);
       if (!adapter) throw Object.assign(new Error('provider not configured'), { code: 'AI_NOT_CONFIGURED', status: 503 });
-      return adapter({ model, system, user, maxTokens, signal, schema, effort });
+      return adapter({ model, system, user, maxTokens, signal, schema, effort, ...(webSearch ? { webSearch } : {}) });
     },
   };
 }

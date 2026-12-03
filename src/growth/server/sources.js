@@ -21,11 +21,12 @@ import { resolveBusinessProfile, liveTimeZone } from '../../metrics/profile.js';
 import { createGeneralService } from '../../settings-general/service.js';
 import { createSupabaseGeneralRepository } from '../../settings-general/repository.js';
 import { errorLabel } from './safe-log.js';
+import { createEcommerceSource } from '../../ecommerce/server/source.js';
 
 /** @returns the sources of createGrowthApp (all null when NORDLA_MERCHANT_ID is not set: nothing is ever guessed). Throws the tenant / timezone refusals. */
 export async function buildGrowthSources(env = process.env, { log = console.log } = {}) {
   let merchantId = null; let supabase = null; let timeZone = null; let generalContext = null;
-  let productPotential = null; let audience = null; let content = null; let store = null; let review = null; let corrections = null; let ads = null; let site = null; let siteReview = null; let social = null; let socialReview = null; let inbox = null; let inboxReview = null; let dropoff = null; let personalizerStore = null;
+  let productPotential = null; let audience = null; let content = null; let store = null; let review = null; let corrections = null; let ads = null; let site = null; let siteReview = null; let social = null; let socialReview = null; let inbox = null; let inboxReview = null; let dropoff = null; let personalizerStore = null; let ecommerce = null;
   if (readMerchantIdFromEnv(env)) {
     supabase = createSupabaseClient(loadSupabaseConfigFromEnv(env));
     const tenant = await resolveToolTenant({ env, supabase, tool: 'growth', log });
@@ -39,6 +40,7 @@ export async function buildGrowthSources(env = process.env, { log = console.log 
     content = createContentSource({ supabase, merchantId: tenant.merchantId, timeZone: liveTz });
     store = createStoreSource({ supabase, merchantId: tenant.merchantId, timeZone: liveTz });
     { const general = createGeneralService({ repo: createSupabaseGeneralRepository({ supabase }) }); generalContext = () => general.contextFor({ tenant: { merchantId: tenant.merchantId }, module: 'growth' }); } // READ ONLY: Growth never writes Général
+    ecommerce = createEcommerceSource({ supabase, merchantId: tenant.merchantId });
     review = createReviewSource({ supabase, merchantId: tenant.merchantId, timeZone });
     // Optional shop identity for the correction file (names/links only; nothing is guessed when absent).
     site = createSiteSource({ timeZone, load: fileSiteLoader() }); siteReview = createSiteReviewSource({ timeZone, load: fileSiteLoader() }); // no GA4 / Search Console connector yet: only an import file (data/local/marketing/site-funnel.json); absent = NOT_CONNECTED
@@ -48,5 +50,5 @@ export async function buildGrowthSources(env = process.env, { log = console.log 
     ads = createAdsSource({ timeZone }); // no ad account is connected to Nordla yet: the block says so (NOT_CONNECTED), nothing is invented
     corrections = createCorrectionsSource({ supabase, merchantId: tenant.merchantId, timeZone, productPotential, shop: { name: env.NORDLA_SHOP_NAME || tenant.merchant?.name, platform: 'Shopify', domain: env.NORDLA_SHOP_DOMAIN, myshopifyDomain: env.NORDLA_MYSHOPIFY_DOMAIN || (/\.myshopify\.com$/i.test(env.SHOPIFY_SHOP_DOMAIN ?? '') ? env.SHOPIFY_SHOP_DOMAIN : undefined) } });
   }
-  return { merchantId, supabase, timeZone, generalContext, productPotential, audience, content, store, review, corrections, ads, site, siteReview, social, socialReview, inbox, inboxReview, dropoff, personalizerStore };
+  return { merchantId, supabase, timeZone, generalContext, productPotential, audience, content, store, review, corrections, ads, site, siteReview, social, socialReview, inbox, inboxReview, dropoff, personalizerStore, ecommerce };
 }

@@ -187,7 +187,7 @@ export function createGrowthApp({ now = () => new Date(), generalContext = null,
           // the weekly target is read for this merchant only (hosted); the local preview has none and says so
           // a failed read is "no target" (the agents say it is unavailable); it never fails the draft
           const goal = goalSource ? await goalSource().catch(() => null) : null;
-          const result = await agents.run({ agentId: body.agentId, question: body.question, scope: historyScope ?? 'local', focus, goal, nordla: req.nordlaContext ?? null, tier: body.tier === 'deep' ? 'deep' : null, mission }); // N1: the person's verified Core context, or null
+          const result = await agents.run({ sourceOverrides: req.agentSources?.[body.agentId] ?? null, agentId: body.agentId, question: body.question, scope: historyScope ?? 'local', focus, goal, nordla: req.nordlaContext ?? null, tier: body.tier === 'deep' ? 'deep' : null, mission }); // N1: the person's verified Core context, or null
           return json(res, 200, focus ? { ...result, priorityRef: { id: focus.id } } : result);
         } catch (e) {
           if (e?.code && Number.isInteger(e.status)) return json(res, e.status, { error: { code: e.code, ...(Array.isArray(e.details) ? { details: e.details } : {}) } });

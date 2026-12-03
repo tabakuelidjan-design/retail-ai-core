@@ -50,16 +50,18 @@ export function openFromLink() {
   const params = new URLSearchParams(location.search);
   const want = params.get('ouvrir');
   if (!want) return;
-  if (['analytics', 'sourcing', 'procurement', 'settings', 'settings-connections'].includes(want)) {
+  if (['analytics', 'sourcing', 'procurement', 'growth', 'settings', 'settings-connections'].includes(want)) {
     history.replaceState(null, '', '/');
     whenCoreFrameDrawn(() => document.dispatchEvent(new CustomEvent('nordla:module', { detail: { module: want, path: params.get('path') } })));
     return;
   }
   if (want === 'parle') { history.replaceState(null, '', '/'); document.dispatchEvent(new CustomEvent('nordla:parle')); return; }
   const act = { finance: 'nx-open-finance' }[want];
-  if (!act) return;
+  // E-commerce is listed only once the server confirms it: wait for its menu entry, so the Core menu shown beside it carries it
+  const target = act ?? (want === 'ecommerce' ? 'nx-open-ecommerce' : null);
+  if (!target) return;
   history.replaceState(null, '', '/');
-  const clickIfDrawn = () => { const b = document.querySelector(`[data-act="${act}"]`); if (b) { b.click(); return true; } return false; };
+  const clickIfDrawn = () => { const b = document.querySelector(`[data-act="${target}"]`); if (b) { b.click(); return true; } return false; };
   if (clickIfDrawn()) return;
   const watch = new MutationObserver(() => { if (clickIfDrawn()) watch.disconnect(); });
   watch.observe(document.body, { childList: true, subtree: true });
