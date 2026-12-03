@@ -29,6 +29,23 @@ export async function firstSettingsPage(fetchImpl = (u, o) => fetch(u, o)) {
   return '/settings?embedded=1'; // nothing answered: keep the historical address, the frame then shows the server's own answer
 }
 
+/**
+ * A Paramètres sub-page (/settings/connections, /settings/general...) exists only where its module is served. Loading a missing one into the Core frame
+ * shows the browser's broken-page icon (the server's 404 is refused in a frame on purpose, and that protection stays). So the page is asked first:
+ * `flag` = what the server said about it (true / false) when known, otherwise one GET decides. Returns true when the page can be framed.
+ */
+export async function settingsPageAvailable(path, flag = undefined, fetchImpl = (u, o) => fetch(u, o)) {
+  if (flag === true) return true;
+  if (flag === false) return false;
+  try { const r = await fetchImpl(path, { credentials: 'same-origin', cache: 'no-store' }); return r.ok; } catch { return false; }
+}
+
+/** What the Core shows instead of a frame when a Paramètres page is not served for this business on this server. */
+export function unavailablePageHtml(title = 'Cette page') {
+  const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return `<div class="nx-module-unavailable" role="status"><h2>${esc(title)}</h2><p>Cette page n’est pas activée pour votre commerce sur ce serveur.</p><p class="nx-h-quiet-line">Rien n’est cassé : la fonction n’est simplement pas ouverte ici. Vos autres pages Paramètres restent disponibles.</p><p><a class="nx-btn" href="/?ouvrir=settings">Ouvrir Paramètres</a> <a class="nx-btn is-secondary" href="/">Retour au tableau de bord</a></p></div>`;
+}
+
 export function openFromLink() {
   const params = new URLSearchParams(location.search);
   const want = params.get('ouvrir');

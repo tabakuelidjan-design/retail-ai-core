@@ -50,6 +50,11 @@ const ROWS = [
   ['Reconnectez-vous pour poser une nouvelle question.', 'Meld u opnieuw aan om een nieuwe vraag te stellen.', 'Sign in again to ask a new question.'],
   ['Hors ligne : vos réponses précédentes restent lisibles ; une nouvelle question demande le serveur.', 'Offline: uw eerdere antwoorden blijven leesbaar; een nieuwe vraag vereist de server.', 'Offline: your previous answers stay readable; a new question needs the server.'],
   ['La question n’a pas pu partir', 'De vraag kon niet worden verstuurd', 'The question could not be sent'],
+  // a Paramètres page that this server does not serve (Connexions, Général...): message shown instead of the frame, and the inert menu entry
+  ['Non activé sur ce serveur', 'Niet geactiveerd op deze server', 'Not enabled on this server'],
+  ['Cette page n’est pas activée pour votre commerce sur ce serveur.', 'Deze pagina is niet geactiveerd voor uw bedrijf op deze server.', 'This page is not enabled for your business on this server.'],
+  ['Rien n’est cassé : la fonction n’est simplement pas ouverte ici. Vos autres pages Paramètres restent disponibles.', 'Er is niets kapot: de functie is hier gewoon niet geopend. Uw andere pagina’s onder Instellingen blijven beschikbaar.', 'Nothing is broken: the feature is simply not open here. Your other Settings pages remain available.'],
+  ['Ouvrir Paramètres', 'Instellingen openen', 'Open Settings'], ['Retour au tableau de bord', 'Terug naar het dashboard', 'Back to the dashboard'],
 ];
 const DICT = new Map(ROWS.map(([fr, nl, en]) => [fr, { nl, en }]));
 for (const [fr, nl, en] of BAR_ROWS) if (!DICT.has(fr)) DICT.set(fr, { nl, en });

@@ -378,7 +378,9 @@ export function nordlaHomeHtml({ modules = null, decisions = null, sales = null,
         ${menu.map((c) => `<li>${navHtml(c)}</li>`).join('')}
       </ul>
       <section class="nx-h-settings" aria-label="Réglages"><p class="nx-h-menu-title">Réglages</p><ul>
-        <li><a class="nx-h-nav" href="/?ouvrir=settings-connections"><span class="nx-h-navico" style="color:#46778D" aria-hidden="true">${phIcon('branchements')}</span><span>Connexions</span></a></li>
+        <li>${Array.isArray(modules) && !linkConnections && !demo
+          ? `<span class="nx-h-nav nx-h-nav-off" data-nx-connections-off title="Non activé sur ce serveur" aria-disabled="true"><span class="nx-h-navico" style="color:#46778D" aria-hidden="true">${phIcon('branchements')}</span><span>Connexions</span></span>`
+          : `<a class="nx-h-nav" href="/?ouvrir=settings-connections"><span class="nx-h-navico" style="color:#46778D" aria-hidden="true">${phIcon('branchements')}</span><span>Connexions</span></a>`}</li>
         <li><a class="nx-h-nav" href="/?ouvrir=settings"><span class="nx-h-navico" style="color:#6B7280" aria-hidden="true">${phIcon('parametres')}</span><span>Paramètres</span></a></li>
       </ul></section>
     </aside>

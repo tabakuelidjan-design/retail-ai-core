@@ -3,7 +3,7 @@ import { openFromLink } from './core-link.js';
 import { initCoreLanguage, currentLanguage } from './core-language.js';
 import { installCoreTranslation } from './core-i18n.js';
 import './screens/i18n-index.js'; // Sourcing screens dictionaries (registered before the translation starts)
-import { firstSettingsPage } from './core-link.js';
+import { firstSettingsPage, settingsPageAvailable, unavailablePageHtml } from './core-link.js';
 // Nordla - Sourcing terrain (field mode V0). The decision engines run HERE, in the browser (same files as the server and the tests), so the phone works offline.
 // The server is optional: it keeps cases on disk, holds the Safety Gate cache and reads PDFs. Failure of any optional call never stops the case.
 import { newCase, dispatch, assess, whatIf, recordDecision, suggestCategories, safetyFacts, safetyKey } from '/core/case.js';
@@ -638,6 +638,14 @@ function openCoreModule(key, requestedPath) {
     try {
       const doc = frame.contentDocument;
       if (!doc) return;
+      // A link to another Paramètres page inside a Paramètres page (the section tabs, the "Ouvrir ..." cards) goes through the Core opener: the page is asked
+      // first, so a section this server does not serve shows the clear message instead of a broken frame. A link to the page shown, or a #anchor, stays native.
+      if (key.startsWith('settings')) doc.addEventListener('click', (ev) => {
+        const a = ev.target?.closest?.('a[href]'); if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || a.target === '_blank') return;
+        let u; try { u = new URL(a.getAttribute('href'), doc.location.href); } catch { return; }
+        if (u.origin !== location.origin || !u.pathname.startsWith('/settings/') || u.pathname === doc.location.pathname) return;
+        ev.preventDefault(); openCoreModule('settings', u.pathname + u.search);
+      }, true);
       // The Core shell outside this iframe already owns navigation; remove the module's duplicate rail.
       doc.getElementById('corerail')?.remove();
       doc.querySelector('.menu-toggle')?.remove();
@@ -684,8 +692,19 @@ function openCoreModule(key, requestedPath) {
     // the Paramètres entry (no sub-page asked): /settings is not served everywhere, so open the first settings page the server really has
     frame.src = 'about:blank';
     firstSettingsPage().then((url) => { if (frame.isConnected) frame.src = url; });
+  } else if (/^\/settings\/[a-z-]+/.test(moduleUrl)) {
+    // a Paramètres sub-page (Connexions, Général...): it exists only where its module is served. The page is asked first (the server's own flag when it
+    // gave one), so a missing page shows a clear message instead of the browser's broken-page icon; the frame protections of the server stay as they are.
+    frame.src = 'about:blank';
+    const isConnections = moduleUrl.startsWith('/settings/connections');
+    const flag = isConnections ? S.nx?.homeModules?.find((m) => m.key === 'core')?.connections_screen : undefined;
+    settingsPageAvailable(moduleUrl.replace(/[?#].*$/, ''), flag).then((ok) => {
+      if (!frame.isConnected) return;
+      if (ok) { frame.src = moduleUrl; return; }
+      frame.insertAdjacentHTML('afterend', unavailablePageHtml(isConnections ? 'Connexions' : 'Paramètres')); frame.remove();
+    });
   } else {
-    frame.src = moduleUrl; // every other Core module (Settings sub-pages, Analyses, Sourcing, Stock): the frame loads its page
+    frame.src = moduleUrl; // every other Core module (Analyses, Sourcing, Stock): the frame loads its page
   }
   o.scrollTop = 0;
 }

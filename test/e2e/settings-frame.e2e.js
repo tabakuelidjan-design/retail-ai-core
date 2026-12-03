@@ -146,6 +146,39 @@ try {
       ok(r.gapTop === 0 && r.gapBottom <= 2, `${w}px: empty band around the frame ${JSON.stringify(r)}`);
     }
   });
+  await check('8. "Connexions" (module OFF on this host): the menu entry is inert with its reason; reaching it by link shows a clear message, never the broken-page frame (phone and computer)', async () => {
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      await tab.resize(w, h); await tab.goto(`${ORIGIN}/`); await ready(tab); await tab.waitFor('window.nordlaSourcing?.state().online === true', 15000);
+      await tab.waitFor("!!document.querySelector('[data-nx-connections-off]')", 25000); // the server's module list says Connexions is not served here
+      const entry = await tab.eval(`(() => { const off = document.querySelector('[data-nx-connections-off]'); return { inert: !!off, title: off?.getAttribute('title') ?? null, stillLink: !!document.querySelector('a.nx-h-nav[href="/?ouvrir=settings-connections"]') }; })()`);
+      ok(entry.inert && !entry.stillLink && /Non activé/.test(entry.title ?? ''), `${w}px: the Connexions entry must be inert with its reason: ${JSON.stringify(entry)}`);
+      // the same page reached by an old link / bookmark: /?ouvrir=settings-connections
+      await tab.goto(`${ORIGIN}/?ouvrir=settings-connections`);
+      await tab.waitFor("!!document.querySelector('.nx-module-unavailable')", 25000);
+      const s = await tab.eval(`(() => ({ frames: document.querySelectorAll('.nx-module-frame').length, text: document.querySelector('.nx-module-unavailable').innerText, hasSettingsLink: !!document.querySelector('.nx-module-unavailable a[href="/?ouvrir=settings"]'), menu: !!document.querySelector('.nx-home-side') }))()`);
+      await shot(tab, `8-connexions-${w}`);
+      ok(s.frames === 0, `${w}px: a frame is still drawn for the missing page`);
+      ok(/n’est pas activée pour votre commerce/.test(s.text) && s.hasSettingsLink && s.menu, `${w}px: message/links/menu: ${JSON.stringify(s)}`);
+    }
+    // the other sections of Paramètres, reached from the Sécurité page itself (its section tabs): Général, Équipe et accès, Notifications, Préférences are OFF here
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      await tab.resize(w, h); await tab.goto(`${ORIGIN}/settings/security`);
+      await tab.waitFor("(() => { const f = document.querySelector('.nx-module-frame'); try { return (f?.contentDocument?.body?.innerText ?? '').includes('Sécurité') && !!f.contentDocument.querySelector('a[href=\"/settings/general\"]'); } catch { return false; } })()", 25000);
+      for (const section of ['general', 'team', 'notifications', 'preferences']) {
+        await tab.goto(`${ORIGIN}/settings/security`);
+        await tab.waitFor(`(() => { const f = document.querySelector('.nx-module-frame'); try { return !!f?.contentDocument?.querySelector('a[href="/settings/${section}"]'); } catch { return false; } })()`, 25000);
+        await tab.run(`const f = document.querySelector('.nx-module-frame'); const a = f.contentDocument.querySelector('a[href="/settings/${section}"]'); setTimeout(() => a.click(), 50); return 1;`);
+        await tab.waitFor("!!document.querySelector('.nx-module-unavailable')", 25000);
+        const s = await tab.eval(`({ frames: document.querySelectorAll('.nx-module-frame').length, menu: !!document.querySelector('.nx-home-side'), link: !!document.querySelector('.nx-module-unavailable a[href="/?ouvrir=settings"]') })`);
+        ok(s.frames === 0 && s.menu && s.link, `${w}px /settings/${section}: ${JSON.stringify(s)}`);
+      }
+      // the page that IS served stays reachable from the unavailable message: "Ouvrir Paramètres"
+      await tab.run(`setTimeout(() => document.querySelector('.nx-module-unavailable a[href="/?ouvrir=settings"]').click(), 50); return 1;`);
+      await tab.waitFor("(() => { const f = document.querySelector('.nx-module-frame'); try { return (f?.contentDocument?.body?.innerText ?? '').includes('Sécurité'); } catch { return false; } })()", 25000);
+    }
+    const r = await fetch(`${ORIGIN}/settings/connections?embedded=1`, { headers: { cookie: '' } }).catch(() => null);
+    ok(r === null || r.status === 404 || r.status === 401 || r.status === 403, 'the server itself is unchanged: a missing page is still refused, nothing was loosened');
+  });
 } finally {
   await browser.close(); await new Promise((r) => proxy.close(r)); proxy.closeAllConnections?.(); await new Promise((r) => srv.server.close(r)); srv.server.closeAllConnections?.(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* temp folder */ }
 }
