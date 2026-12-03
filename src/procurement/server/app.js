@@ -44,7 +44,7 @@ const sameToken = (given, expected) => timingSafeEqual(hash(given), hash(expecte
  *  uploadsDir    where photos are stored (named by their SHA-256)
  *  allowedHosts  extra Host names (a live array: a tunnel adds its own)
  */
-export function createProcurementApp({ procurement, users, sourcingDir = null, sourcingPhotosDir = null, caseSource = null, uploadsDir, allowedHosts = [], now = () => new Date(), cacheAssets = true, maxJson = 262_144, maxUpload = 8_000_000, financeHandoff = null }) {
+export function createProcurementApp({ procurement, users, sourcingDir = null, sourcingPhotosDir = null, caseSource = null, uploadsDir, allowedHosts = [], now = () => new Date(), cacheAssets = true, maxJson = 262_144, maxUpload = 8_000_000, financeHandoff = null, shopifyStock = null }) {
   const cases = caseSource ?? createFileCaseSource({ casesDir: sourcingDir, photosDir: sourcingPhotosDir }); // read-only source of China Sourcing cases and photos
   for (const u of users) if (typeof u.token !== 'string' || u.token.length < 24) throw new Error('every access token needs at least 24 characters');
   const { commands: c, queries: q } = procurement;
@@ -204,6 +204,9 @@ export function createProcurementApp({ procurement, users, sourcingDir = null, s
       else r = await c.cancelPurchaseOrder(actor, key, { poId, reason: b.reason });
       return send(res, 200, { purchaseOrder: await poView(await q.purchaseOrder(poId)), replayed: r.replayed });
     }
+
+    // ---- the stock of the HABB store as Shopify holds it (read-only; { available: false } = "Stock Shopify indisponible")
+    if (p === '/api/stock/shopify' && m === 'GET') return send(res, 200, shopifyStock ? await shopifyStock.read() : { available: false, reason: 'NOT_CONFIGURED' });
 
     // ---- stock (read-only) and goods receipt
     if (p === '/api/stock' && m === 'GET') {

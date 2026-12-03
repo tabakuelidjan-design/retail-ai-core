@@ -27,6 +27,7 @@ import { createMfaRule } from '../../settings-security/mfa-rule.js';
 import { createIdentityService, loadIdentityServiceEnv } from '../../identity/service.js';
 import { createHttpSecurity } from '../../security/index.js';
 import { createSupabaseClient, loadSupabaseConfigFromEnv } from '../../supabase/client.js';
+import { buildMerchantNameIdentity } from './merchant-name.js';
 import { loadCoreConfig } from '../../core-pilot/config.js';
 import { createFileJournal } from '../../core-pilot/journal.js';
 import { checkJournalDeployment } from '../../core-pilot/deployment-guard.js';
@@ -375,7 +376,8 @@ export async function startSourcingServer({ env = process.env, log = console.log
   const procurementEvents = { sink: null }; // Stock / Achats audit outlet -> Notifications (set below when that module is on; null = nobody listens)
   const proc = await buildHostedProcurement({ dir, merchantId: merchantKey, env, log, financeHandoff, audit: async (e) => { await procurementEvents.sink?.(e); } }); // Stock / Achats on the same sign-in and volume; if it cannot open, Nordla runs without it
   const generalService = hosted ? await buildGeneralService({ env, log }) : null; // the common Général service (null unless NORDLA_GENERAL_MODULE=1): modules READ it, none rewrites it
-  const core = await buildCore({ env, dir, merchantId: merchantKey, store, safety, log, readers: services?.readers ?? null, entitlements: services?.entitlements ?? null, procurement: proc.assistant, general: generalService, merchantIdentity: generalService ? async () => { const t = { merchantId: merchantKey }; const name = (await generalService.contextFor({ tenant: t, module: 'core' })).profile.name; let context = null; try { const c = await generalService.contextFor({ tenant: t, module: 'sourcing' }); context = { activity: c.activity?.main ?? null, complementary: c.activity?.complementary ?? [], sellingModes: c.selling_modes?.modes ?? [], constraints: c.objectives?.constraints ?? null, places: (c.places ?? []).map((p) => ({ name: p.name, functions: p.functions, city: p.city })) }; } catch { context = null; } return { name, context }; } : null });
+  const merchantNameIdentity = hosted && !generalService ? await buildMerchantNameIdentity({ env, merchantId: merchantKey, log }) : null; // the dashboard title when the Général module is not there
+  const core = await buildCore({ env, dir, merchantId: merchantKey, store, safety, log, readers: services?.readers ?? null, entitlements: services?.entitlements ?? null, procurement: proc.assistant, general: generalService, merchantIdentity: generalService ? async () => { const t = { merchantId: merchantKey }; const name = (await generalService.contextFor({ tenant: t, module: 'core' })).profile.name; let context = null; try { const c = await generalService.contextFor({ tenant: t, module: 'sourcing' }); context = { activity: c.activity?.main ?? null, complementary: c.activity?.complementary ?? [], sellingModes: c.selling_modes?.modes ?? [], constraints: c.objectives?.constraints ?? null, places: (c.places ?? []).map((p) => ({ name: p.name, functions: p.functions, city: p.city })) }; } catch { context = null; } return { name, context }; } : merchantNameIdentity });
   let backups = null;
   const creator = await buildCreator({ env, gate, hosted, log }); // optional, isolated: null unless NORDLA_CREATOR_MODULE=1
   const preferencesService = hosted ? await buildPreferencesService({ env, log, generalService }) : null; // the person's saved language also reaches the Paramètres hub (below)

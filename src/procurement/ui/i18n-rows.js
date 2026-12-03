@@ -246,6 +246,10 @@ export const ROWS = [
   ['Retirer ma demande', 'Mijn aanvraag intrekken', 'Withdraw my request'], ['Refuser', 'Weigeren', 'Reject'], ['En attente de la décision d’une personne habilitée.', 'Wacht op de beslissing van een bevoegde persoon.', 'Waiting for the decision of an authorised person.'],
   ['approuvée', 'goedgekeurd', 'approved'], ['refusée', 'geweigerd', 'rejected'], ['exception propriétaire', 'uitzondering eigenaar', 'owner exception'], ['À traiter', 'Te behandelen', 'To process'], ['Dernières décisions', 'Laatste beslissingen', 'Latest decisions'],
   ['Aucune demande en attente.', 'Geen openstaande aanvragen.', 'No pending requests.'],
+  // stock = the Shopify stock of the store (read only)
+  ['Stock Shopify', 'Shopify-voorraad', 'Shopify stock'], ['Stock Shopify indisponible', 'Shopify-voorraad niet beschikbaar', 'Shopify stock unavailable'], ['Synchronisé le', 'Gesynchroniseerd op', 'Synced on'],
+  ['Aucun produit en stock pour l’instant.', 'Voorlopig geen producten op voorraad.', 'No product in stock for now.'],
+  ['Le stock affiché vient de Shopify (emplacement du magasin). Les réceptions et les mouvements enregistrés ici servent au suivi des achats ; rien n’est écrit dans Shopify.', 'De getoonde voorraad komt uit Shopify (locatie van de winkel). De hier geregistreerde ontvangsten en bewegingen dienen voor de opvolging van de inkoop; er wordt niets naar Shopify geschreven.', 'The stock shown comes from Shopify (the store location). The receipts and movements recorded here are for purchase tracking; nothing is written to Shopify.'],
 ];
 
 export const PATTERNS = [

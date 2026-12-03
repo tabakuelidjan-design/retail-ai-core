@@ -42,6 +42,15 @@ export function procurementUserFor(actor, grants = configuredGrants) {
 }
 
 /** @returns {Promise<{ handler: Function|null, assistant: object|null, procurement: object|null, status: string }>} */
+/** The Shopify stock reader (read only) on the Supabase connection the server already has; null when that connection is not configured (the screen then says "Stock Shopify indisponible"). */
+async function buildShopifyStock({ env, merchantId, log }) {
+  try {
+    const { createSupabaseClient, loadSupabaseConfigFromEnv } = await import('../../supabase/client.js');
+    const { createShopifyStockReader } = await import('../shopify-stock.js');
+    return createShopifyStockReader({ supabase: createSupabaseClient(loadSupabaseConfigFromEnv(env)), merchantId, storeLocationSourceId: String(env.PROCUREMENT_SHOPIFY_LOCATION_ID ?? '').trim() || null });
+  } catch (e) { log(`Stock / Achats: Shopify stock NOT connected (${e.code ?? 'ERROR'}); the stock screen will say so.`); return null; }
+}
+
 export async function buildHostedProcurement({ dir, merchantId, env = process.env, log = () => {}, pgPool = null, lease = undefined, financeHandoff = null, audit = undefined }) {
   let closeStore = async () => {}; let offSignals = () => {};
   // kill switch: PROCUREMENT_DISABLED=1 turns the module OFF at start (no file opened, no route, no screen) - a rollback that needs no redeploy and touches no data
@@ -74,7 +83,8 @@ export async function buildHostedProcurement({ dir, merchantId, env = process.en
     const have = new Set((await procurement.queries.locations()).map((l) => l.type));
     const boot = async (type, name) => { if (!have.has(type)) await procurement.commands.createLocation(system, `bootstrap:${type.toLowerCase()}:${merchantId}`, { name, type }).catch((e) => { if (e.code !== 'UNIQUE_VIOLATION') throw e; }); };
     await boot('WAREHOUSE', 'Réception (par défaut)'); await boot('QUARANTINE', 'Quarantaine');
-    const handler = createProcurementApp({ procurement, users: [], sourcingDir: join(dir, 'cases'), uploadsDir: join(base, 'uploads'), allowedHosts: [], cacheAssets: env.PROCUREMENT_DEV !== '1', financeHandoff });
+    const shopifyStock = await buildShopifyStock({ env, merchantId, log });
+    const handler = createProcurementApp({ procurement, users: [], sourcingDir: join(dir, 'cases'), uploadsDir: join(base, 'uploads'), allowedHosts: [], cacheAssets: env.PROCUREMENT_DEV !== '1', financeHandoff, shopifyStock });
     return { handler, assistant: procurement.assistant, procurement, store, close: closeStore, status: `Stock / Achats ON (${where}; ${configuredGrants.size} authorization(s) granted)` };
   } catch (e) {
     try { await closeStore(); } catch { /* nothing to release */ }
