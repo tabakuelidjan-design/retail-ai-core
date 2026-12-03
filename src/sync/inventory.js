@@ -1,5 +1,6 @@
-// Inventory sync: at most one snapshot per (variant, location) per
-// merchant-local calendar day (timezone is a parameter - HABB's
+// Inventory sync: one snapshot per (variant, location) per merchant-local calendar day, PLUS one more whenever the
+// `available` quantity differs from the latest snapshot (so a sale shows in Nordla within one sync cycle, 15 min by default;
+// unchanged stock never adds rows). Timezone is a parameter - HABB's
 // 'Europe/Brussels' is merchant config, never hardcoded in this generic
 // module). A manual retry within the same local day is a no-op, not a new
 // row - this is what lets future stockout-day math tell "unchanged" apart
@@ -28,7 +29,7 @@ const pairKey = (variantId, locationId) => `${variantId}|${locationId}`;
  */
 export async function loadRecentLatestSnapshots(supabase, merchantId, now) {
   const rows = await supabase.selectAll('inventory_snapshots', {
-    select: 'id,variant_id,location_id,synced_at',
+    select: 'id,variant_id,location_id,quantity,synced_at',
     merchant_id: `eq.${merchantId}`,
     synced_at: `gte.${new Date(now.getTime() - SNAPSHOT_LOOKBACK_MS).toISOString()}`,
   });
@@ -61,6 +62,7 @@ export async function syncInventory({ shopify, supabase }, opts) {
   const locationIdBySourceId = new Map(localLocations.map((l) => [l.source_id, l.id]));
   const latestByPair = await loadRecentLatestSnapshots(supabase, opts.merchantId, now);
   const newSnapshots = [];
+  const writtenThisRun = new Set(); // a pair seen twice in one run is written once, whatever the quantity
 
   let cursor = null;
   let hasNextPage = true;
@@ -94,13 +96,14 @@ export async function syncInventory({ shopify, supabase }, opts) {
         if (quantity === null) continue;
 
         const key = pairKey(variantId, locationId);
-        if (!shouldWriteInventorySnapshot(latestByPair.get(key) ?? null, now, timeZone)) {
+        if (writtenThisRun.has(key) || !shouldWriteInventorySnapshot(latestByPair.get(key) ?? null, now, timeZone, quantity)) {
           summary.snapshotsSkippedSameDay += 1;
           continue;
         }
 
         const snapshot = normalizeInventorySnapshot(variantId, locationId, quantity, now, opts.merchantId);
         newSnapshots.push(snapshot);
+        writtenThisRun.add(key);
         latestByPair.set(key, snapshot); // a pair seen twice in one run is skipped the second time, as before
         summary.snapshotsWritten += 1;
       }

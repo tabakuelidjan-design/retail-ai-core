@@ -184,13 +184,17 @@ export function isSameLocalDay(isoDateA, isoDateB, timeZone) {
 }
 
 /**
- * @param {{synced_at: string} | null} latestExisting most recent snapshot for this (variant, location)
+ * @param {{synced_at: string, quantity?: number} | null} latestExisting most recent snapshot for this (variant, location)
  * @param {Date} now
  * @param {string} timeZone merchant-local IANA zone name
+ * @param {number} [quantity] the `available` quantity Shopify reports now. When given and DIFFERENT from the latest snapshot's, a new
+ *   snapshot is written even on the same local day (a sale / a count / a receipt): the stock shown in Nordla follows Shopify within one
+ *   sync cycle. Unchanged stock still writes at most one snapshot per local day.
  * @returns {boolean} true if a new snapshot should be written
  */
-export function shouldWriteInventorySnapshot(latestExisting, now, timeZone) {
+export function shouldWriteInventorySnapshot(latestExisting, now, timeZone, quantity) {
   if (!latestExisting) return true;
+  if (quantity !== undefined && latestExisting.quantity !== undefined && latestExisting.quantity !== null && Number(latestExisting.quantity) !== Number(quantity)) return true;
   return !isSameLocalDay(latestExisting.synced_at, now.toISOString(), timeZone);
 }
 

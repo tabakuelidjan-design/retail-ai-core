@@ -73,3 +73,24 @@ test('zero stock is recorded as quantity 0, not skipped or treated as missing', 
   const snapshot = supabase._tables.get('inventory_snapshots').find((s) => s.variant_id === variant3.id);
   assert.equal(snapshot.quantity, 0);
 });
+
+test('inventory sync: a SALE on the same day (quantity changed in Shopify) writes ONE new snapshot for that variant only; the next run adds nothing', async () => {
+  const supabase = createFakeSupabase();
+  const merchantId = await seedCatalog(supabase);
+  await syncInventory({ shopify: fakeShopify(), supabase }, { merchantId, timeZone: 'UTC', now: new Date('2026-01-01T08:00:00Z') });
+
+  const sold = JSON.parse(JSON.stringify(FAKE_INVENTORY_COST_PAGE));
+  const level = sold.productVariants.edges[0].node.inventoryItem.inventoryLevels.edges[0].node.quantities[0];
+  const before = level.quantity; level.quantity = before - 1;
+  const shopifySold = { async graphql(q) { return q.includes('productVariants(') ? sold : fakeShopify().graphql(q); } };
+
+  const s1 = await syncInventory({ shopify: shopifySold, supabase }, { merchantId, timeZone: 'UTC', now: new Date('2026-01-01T08:15:00Z') });
+  assert.equal(s1.snapshotsWritten, 1); assert.equal(s1.snapshotsSkippedSameDay, 2);
+  const rows = supabase._tables.get('inventory_snapshots');
+  assert.equal(rows.length, 4);
+  const latest = rows.filter((r) => r.quantity === before - 1);
+  assert.equal(latest.length, 1);
+
+  const s2 = await syncInventory({ shopify: shopifySold, supabase }, { merchantId, timeZone: 'UTC', now: new Date('2026-01-01T08:30:00Z') });
+  assert.equal(s2.snapshotsWritten, 0); assert.equal(supabase._tables.get('inventory_snapshots').length, 4);
+});

@@ -59,3 +59,14 @@ test('SS-5 the Stock screen reads /api/stock/shopify, says "Stock Shopify indisp
   const srv = readFileSync(new URL('../src/procurement/server/app.js', import.meta.url), 'utf8');
   assert.match(srv, /p === '\/api\/stock\/shopify' && m === 'GET'/);
 });
+
+test('SS-5 checkedAt = end of the last SUCCESSFUL sync run (proves the connection looked even when nothing changed); a failing read never blocks the stock', async () => {
+  const withRun = fake(data()); const base = withRun.select.bind(withRun);
+  withRun.select = async function (t, p) { if (t === 'sync_runs') { this.calls.push([t, p]); return [{ finished_at: '2026-12-03T09:55:10Z' }]; } return base(t, p); };
+  const r = await createShopifyStockReader({ supabase: withRun, merchantId: M, now: () => NOW }).read();
+  assert.equal(r.available, true); assert.equal(r.checkedAt, '2026-12-03T09:55:10.000Z'); assert.equal(r.syncedAt, '2026-12-02T23:00:00.000Z');
+  const call = withRun.calls.find((c) => c[0] === 'sync_runs')[1];
+  assert.equal(call.status, 'eq.SUCCESS'); assert.equal(call.merchant_id, `eq.${M}`);
+  const none = await createShopifyStockReader({ supabase: fake(data()), merchantId: M, now: () => NOW }).read(); // fake throws on sync_runs
+  assert.equal(none.available, true); assert.equal(none.checkedAt, null);
+});

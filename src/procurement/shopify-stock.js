@@ -44,7 +44,13 @@ export function createShopifyStockReader({ supabase, merchantId, storeLocationSo
     }
     if (!items.length) return unavailable('NO_RECENT_SNAPSHOT');
     items.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-    return { available: true, source: 'SHOPIFY', quantityType: 'available', location: { name: loc.name, sourceId: loc.source_id }, syncedAt: new Date(syncedAt).toISOString(), items };
+    // checkedAt = end of the last SUCCESSFUL sync run: proves the connection looked at Shopify even when no quantity changed (syncedAt = newest snapshot written). Never blocks the stock.
+    let checkedAt = null;
+    try {
+      const [run] = await supabase.select('sync_runs', { select: 'finished_at', merchant_id: `eq.${merchantId}`, status: 'eq.SUCCESS', order: 'finished_at.desc', limit: '1' });
+      if (run?.finished_at && Number.isFinite(Date.parse(run.finished_at))) checkedAt = new Date(run.finished_at).toISOString();
+    } catch { checkedAt = null; }
+    return { available: true, source: 'SHOPIFY', quantityType: 'available', location: { name: loc.name, sourceId: loc.source_id }, syncedAt: new Date(syncedAt).toISOString(), checkedAt, items };
   }
   return {
     /** @returns {Promise<{available:true,...}|{available:false,reason:string}>} never throws */

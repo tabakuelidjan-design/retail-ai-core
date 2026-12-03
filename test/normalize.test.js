@@ -81,3 +81,17 @@ test('inventory snapshot: Europe/Brussels local day differs from UTC day (winter
   const crossesBrusselsMidnight = new Date('2026-01-01T23:30:00Z');
   assert.equal(shouldWriteInventorySnapshot(earlierSameUtcDay, crossesBrusselsMidnight, 'Europe/Brussels'), true);
 });
+
+test('inventory snapshot: same local day but the available quantity CHANGED (a sale) -> should write', () => {
+  const latest = { synced_at: '2026-01-02T03:00:00Z', quantity: 8 };
+  const sameDay = new Date('2026-01-02T15:00:00Z');
+  assert.equal(shouldWriteInventorySnapshot(latest, sameDay, 'UTC', 7), true);
+});
+
+test('inventory snapshot: same local day and the SAME quantity -> still no new row (also without a quantity argument)', () => {
+  const latest = { synced_at: '2026-01-02T03:00:00Z', quantity: 8 };
+  const sameDay = new Date('2026-01-02T15:00:00Z');
+  assert.equal(shouldWriteInventorySnapshot(latest, sameDay, 'UTC', 8), false);
+  assert.equal(shouldWriteInventorySnapshot(latest, sameDay, 'UTC'), false);
+  assert.equal(shouldWriteInventorySnapshot({ synced_at: latest.synced_at }, sameDay, 'UTC', 7), false); // no stored quantity to compare: old behaviour
+});

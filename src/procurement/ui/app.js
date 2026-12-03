@@ -393,7 +393,7 @@ async function screenStock() {
   };
   search.oninput = draw; filter.onchange = draw;
   put(box, stale(res),
-    sh ? h('p', { class: 'small muted', 'data-k': 'shopify-source' }, chip('Stock Shopify', 'g'), ' ', h('span', {}, sh.location.name), ' · ', h('span', {}, 'Synchronisé le'), ' ', h('span', {}, `${fmtDate(sh.syncedAt)} ${fmtTime(sh.syncedAt)}`)) : h('div', { class: 'warn', 'data-k': 'shopify-unavailable' }, 'Stock Shopify indisponible'),
+    sh ? h('p', { class: 'small muted', 'data-k': 'shopify-source' }, chip('Stock Shopify', 'g'), ' ', h('span', {}, sh.location.name), ' · ', h('span', {}, 'Synchronisé le'), ' ', h('span', {}, `${fmtDate(sh.syncedAt)} ${fmtTime(sh.syncedAt)}`), sh.checkedAt ? h('span', { 'data-k': 'shopify-checked' }, ` · Vérifié le ${fmtDate(sh.checkedAt)} ${fmtTime(sh.checkedAt)}`) : null) : h('div', { class: 'warn', 'data-k': 'shopify-unavailable' }, 'Stock Shopify indisponible'),
     h('div', { class: 'rc-grid' },
       h('div', { class: 'card', 'data-k': 'refs' }, h('div', { class: 'small muted' }, 'Références'), h('div', { class: 'big' }, shown$(rows.length))),
       h('div', { class: 'card', 'data-k': 'units' }, h('div', { class: 'small muted' }, 'Unités en stock'), h('div', { class: 'big' }, shown$(units))),
