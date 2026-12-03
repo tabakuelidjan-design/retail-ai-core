@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createOwnerKey, inspectBundle, MIN_PASSPHRASE, openBundle, unlockOwnerKey } from '../../src/backup/nbk.js';
+import { packFolder } from '../../src/backup/volume-import.js';
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const NAME = /^[a-z0-9][a-z0-9-]{0,40}-\d{8}T\d{6}Z\.nbk$/;
@@ -87,7 +88,16 @@ export async function restore(file, target, keyFile, { ask = readHidden, log = c
   return { files: files.length, header };
 }
 
-export async function pull(folder, { env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+/** Packs a folder opened by `restore` (the nordla-app volume files) into ONE bundle for src/backup/volume-import.js. The bundle is PLAIN data: erase it after the import. Never overwrites. */
+export async function volumePack(openedFolder, bundleFile, { log = console.log } = {}) {
+  const out = resolve(bundleFile);
+  if (existsSync(out)) throw Object.assign(new Error(`${out} already exists: nothing overwritten`), { code: 'BUNDLE_EXISTS' });
+  const buf = await packFolder(openedFolder); await mkdir(dirname(out), { recursive: true }); await writeFile(out, buf, { flag: 'wx' });
+  log(`Bundle written: ${out} (${Math.round(buf.length / 1024)} KiB). It is NOT encrypted: send it only through the restore step, then delete it.`);
+  return { file: out, bytes: buf.length };
+}
+
+export async function pull(folder,{ env = process.env, fetchImpl = fetch, log = console.log } = {}) {
   const token = String(env.NORDLA_BACKUP_READ_TOKEN ?? ''); const host = String(env.NORDLA_BACKUP_URL ?? (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : ''));
   if (token.length < 32 || !(/^https:\/\//.test(host) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(host))) throw Object.assign(new Error('run this through `railway run -s nordla-backup ...` (it provides the read token and the service address)'), { code: 'NOT_CONFIGURED' });
   const h = { authorization: `Bearer ${token}` };
@@ -114,7 +124,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (cmd === 'verify' && rest.length) { const r = await verify(rest); if (r.bad) process.exitCode = 2; return r; }
     if (cmd === 'restore' && rest.length >= 4 && rest[2] === '--key') return restore(rest[0], rest[1], rest[3]);
     if (cmd === 'pull' && rest[0]) return pull(rest[0]);
-    console.log('usage: keygen <folder> | verify <file|folder>... | restore <file.nbk> <emptyFolder> --key <cle-privee-nordla.json> | pull <folder>'); process.exitCode = 1; return null;
+    if (cmd === 'volume-pack' && rest.length >= 2) return volumePack(rest[0], rest[1]);
+    console.log('usage: keygen <folder> | verify <file|folder>... | restore <file.nbk> <emptyFolder> --key <cle-privee-nordla.json> | pull <folder> | volume-pack <openedFolder> <bundle.nvb>'); process.exitCode = 1; return null;
   };
   run().catch((e) => { console.error(`Error (${e.code ?? 'ERROR'}): ${e.message}`); process.exitCode = 1; });
 }

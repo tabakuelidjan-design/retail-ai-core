@@ -49,19 +49,56 @@
   un PostgreSQL 17 **local et jetable** (Docker), affiche les lignes par table, puis **efface** les données déchiffrées et la base locale.
 - Recommandé : une fois par mois, et après chaque changement de la procédure.
 
-## Restauration réelle (sinistre)
-- **Base** : nouveau projet Supabase (PostgreSQL 17) → `pg_restore --no-owner --no-privileges --clean --if-exists --schema=public` puis
-  `pg_restore --data-only --schema=auth --schema=storage` (ces schémas existent déjà dans un projet Supabase) → réappliquer la
-  configuration Auth → resynchroniser Shopify.
-- **Fichiers Storage** : présents en clair dans l'archive ouverte (`storage/...`) ; à téléverser dans le même compartiment.
-- **Volume nordla-app** : les fichiers ouverts sont lisibles sur le PC (JSON, photos) ; leur retour dans un volume Railway demande une
-  étape manuelle encore à outiller (mode d'import), à décider avant d'en avoir besoin.
+## Restauration réelle (sinistre) — pas à pas
+Rien de ce qui suit n'est exécuté tant que vous ne le décidez pas. Tout se prépare **sur votre PC** ; les serveurs ne peuvent jamais ouvrir une archive.
 
-## Stockage et coût estimés (tarifs publics Railway à confirmer)
-- Base aujourd'hui : 27 Mo en place → dump compressé de quelques Mo ; Storage : 0,3 Mo ; volume nordla-app : quelques dizaines de Mo au plus.
-- 14 archives de chaque sorte : moins de **~1,5 Go** sur le volume `/backups` → environ **0,25 $/mois** (0,15 $/Go/mois).
-- Service toujours actif, ~50 Mo de mémoire, quasi aucun calcul : environ **0,5 à 1 $/mois** ; téléchargements vers le PC : quelques centimes.
-- **Total estimé : ~1 à 2 $/mois.** Le plan Pro de Supabase garde en plus ses propres sauvegardes quotidiennes (gérées par Supabase).
+### 0. Préparer (PC)
+1. `node tools/nordla-backup/cli.mjs pull "%USERPROFILE%\Documents\Nordla-Sauvegardes\archives"` (via `railway run -s nordla-backup`, voir plus haut) ou, si Railway est perdu, utiliser les archives déjà présentes sur le PC.
+2. `node tools/nordla-backup/cli.mjs verify <archive.nbk>` : doit afficher `OK` (sans phrase secrète).
+3. Ouvrir : `node tools/nordla-backup/cli.mjs restore <archive.nbk> <dossier vide> --key "%USERPROFILE%\Documents\Nordla-Sauvegardes\cle\cle-privee-nordla.json"` → vous tapez la phrase ; chaque fichier est revérifié (SHA-256) avant d'être écrit ; un dossier non vide est refusé.
+
+### A. Base de données (archive `database/nordla-db-*.nbk`)
+Contenu ouvert : `database/nordla.dump` (format custom `pg_dump`, schémas `public`, `auth`, `storage`, `supabase_migrations`) et `storage/<compartiment>/<fichier>`.
+1. Créer un **nouveau projet Supabase** (PostgreSQL 17), noter la chaîne de connexion « Session pooler » (saisie par vous, jamais écrite dans un fichier du dépôt).
+2. Public (remplace ce qui existe) :
+   `pg_restore --no-owner --clean --if-exists --schema=public --exit-on-error -d "<chaîne>" nordla.dump`
+3. Identités et fichiers de Storage (les schémas existent déjà dans un projet neuf : données seulement) :
+   `pg_restore --no-owner --data-only --schema=auth --schema=storage --exit-on-error -d "<chaîne>" nordla.dump`
+4. Fichiers Storage : téléverser `storage/<compartiment>/...` dans le **même compartiment** (tableau de bord Supabase, aujourd'hui `finance-inbox`, quelques fichiers).
+5. Réappliquer la configuration Auth (URL du site, redirections, double authentification), mettre à jour `SUPABASE_URL` / clés dans Railway, resynchroniser Shopify.
+**Essai sur données fictives (fait, test `DATABASE rehearsal`)** : base source avec `auth.users`, `storage.objects`, `public.merchant_members` et 40 commandes → dump → scellé → ouvert avec clé + phrase → restauré dans une base **neuve de type Supabase** (schémas `auth` / `storage` déjà présents et vides) avec exactement les commandes 2 et 3 → mêmes lignes dans `public`, `auth` et `storage` ; fichier Storage identique.
+
+### B. Fichiers du volume nordla-app (archive `volumes/nordla-app-*.nbk`)
+Contenu ouvert : les fichiers de `/app/data/sourcing` (dossiers, photos, espace de travail, Stock & Achats, journaux, marque, créations).
+1. Ouvrir sur le PC (étape 0.3) dans un dossier vide, p. ex. `%TEMP%\restauration-volume`.
+2. Emballer : `node tools/nordla-backup/cli.mjs volume-pack "%TEMP%\restauration-volume" "%TEMP%\volume.nvb"` (jamais d'écrasement ; le paquet **n'est pas chiffré** : il ne vit que le temps de la restauration).
+3. Sur Railway : le service `nordla-app` doit avoir son volume **vide** (nouveau volume ou volume vidé). Importer **dans le conteneur** :
+   `railway ssh -s nordla-app` puis `node src/backup/volume-import.js - /app/data/sourcing < volume.nvb`
+   (le script refuse un dossier non vide, vérifie le SHA-256 de chaque fichier, refuse tout nom dangereux, n'écrase rien, et affiche le nombre de fichiers).
+   **Prérequis non fait et non testé ici** : une clé SSH enregistrée par vous sur votre compte Railway (`railway ssh`), et la façon de faire passer le paquet jusqu'au conteneur (entrée standard, ou découpage en morceaux). Je ne peux pas l'essayer sans service Railway ni clé : c'est le seul maillon non prouvé.
+4. Redémarrer `nordla-app` ; au démarrage le journal doit relire le journal de décisions et le journal d'accès (chaînes revérifiées).
+5. Effacer le paquet et le dossier ouvert du PC (`Remove-Item -Recurse -Force`).
+**Essai sur données fictives (fait, test `VOLUME rehearsal`)** : dossier de données synthétique (dossier, photo binaire, journal) → scellé par `nordla-app` pour la clé publique seule → vérifié sans phrase → ouvert avec clé + phrase → emballé → importé dans un volume neuf vide → **arborescence identique octet pour octet**. Refus prouvés : mauvaise phrase (rien d'écrit), second import (volume non vide), octet modifié, nom dangereux (`../`, chemin absolu, `\`), nom en double, paquet illisible, dossier vide.
+
+### Ce qui reste hors de portée de cette procédure
+Variables et secrets Railway, réglages Supabase Auth, volume Finance de l'ancien service, volume Analyses (recalculé). Voir « Ce qui n'est PAS inclus ».
+
+## Stockage et coût prévus pour l'option A (tarifs publics Railway lus le 03/12/2026)
+Tarifs publiés (docs.railway.com/reference/pricing/plans, railway.com/pricing) : volume **0,15 $/Go/mois** ; mémoire **10 $/Go/mois** ; CPU **20 $/vCPU/mois** ; sortie réseau **0,05 $/Go** ; trafic du réseau privé : **tarif non publié** (compté 0 ici, à confirmer). Plans : Hobby 5 $ (5 $ d'usage inclus), Pro 20 $ (20 $ d'usage inclus) — l'usage inclus est consommé par l'ensemble du projet.
+
+| Poste | Hypothèse | Coût / mois |
+|---|---|---|
+| Mémoire du service `nordla-backup` | ~50 Mo en continu (0,05 Go × 10 $) | **0,50 $** |
+| Mémoire pendant `pg_dump` | ~0,2 Go, ~5 min/jour (≈ 2,5 h/mois) | 0,01 $ |
+| CPU pendant la sauvegarde | ~1 vCPU, ~5 min/jour (≈ 2,5 h/mois) ; inactif ≈ 0 | 0,07 $ |
+| Volume `/backups` | 14 archives de base + 14 de volume ; base 27 Mo + Storage 0,3 Mo, volume nordla-app « quelques dizaines de Mo » (compté 60 Mo). Cas prudent sans compression : (30 + 80 Mo) × 14 ≈ 1,5 Go ; cas attendu après compression ≈ 0,3 Go | **0,05 à 0,23 $** |
+| Sortie réseau vers votre PC | 4 téléchargements/mois ≤ 0,11 Go chacun ≈ 0,44 Go × 0,05 $ | 0,02 $ |
+| Envoi de `nordla-app` vers le service | réseau privé Railway (`*.railway.internal`) | 0 $ (non publié) |
+| Supabase (pooler, sauvegardes propres) | déjà inclus dans votre plan | 0 $ |
+| Copie PC | ≈ 1,5 Go de disque | 0 € |
+| **Total** | | **≈ 0,65 $ à 0,83 $ par mois, plafond prudent 1 $** |
+
+Ce n'est pas un montant facturé « exact » : Railway facture l'usage réel à la seconde. Les postes sont proportionnels : si la taille des données double, seul le poste Volume double (+ 0,05 à 0,23 $). Les chiffres de taille viennent de lectures antérieures (27 Mo de base, 0,3 Mo de Storage) et d'une hypothèse (volume ≤ 60 Mo) : aucune donnée réelle n'a été lue pour ce calcul. Vérification possible une fois le service créé : l'onglet *Usage* du projet Railway après une semaine.
 
 ## Clé perdue ou phrase oubliée
 - Les archives scellées pour cette clé sont **définitivement illisibles**. Créer une nouvelle clé, remplacer la clé publique dans Railway :
