@@ -19,6 +19,8 @@ export const CATALOG = Object.freeze([
   Object.freeze({ key: 'finance', label: 'Finances', status: MODULE_STATUS.AVAILABLE, entitlement: 'finance', openRoles: FINANCE_ROLES }),
   Object.freeze({ key: 'analytics', label: 'Analyses', status: MODULE_STATUS.AVAILABLE, entitlement: 'analytics', openRoles: FINANCE_ROLES }),
   Object.freeze({ key: 'growth', label: 'Développement des ventes', status: MODULE_STATUS.AVAILABLE, entitlement: 'growth', openRoles: null }),
+  // E-commerce has its OWN door (server side, core-pilot/http.js) and does not depend on Growth: it has its OWN right 'ecommerce' (neither Growth nor Analyses).
+  Object.freeze({ key: 'ecommerce', label: 'E-commerce', status: MODULE_STATUS.AVAILABLE, entitlement: 'ecommerce', openRoles: FINANCE_ROLES }),
   Object.freeze({ key: 'sourcing', label: 'Sourcing / Achats / Stock', status: MODULE_STATUS.AVAILABLE, entitlement: 'sourcing', openRoles: null }),
   Object.freeze({ key: 'creator', label: 'Création (Creator)', status: MODULE_STATUS.DEMO, entitlement: null, openRoles: null, note: 'démo rejouée ; pipeline réel non présent dans la release' }),
   Object.freeze({ key: 'video', label: 'Vidéo', status: MODULE_STATUS.DEMO, entitlement: null, openRoles: null, note: 'brouillons uniquement, derrière un indicateur d’environnement' }),

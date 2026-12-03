@@ -21,6 +21,7 @@ export const MODULE_OPEN_ROLES = Object.freeze({
   finance: FINANCE_ROLES,
   analytics: FINANCE_ROLES,
   growth: null,
+  ecommerce: FINANCE_ROLES,
   sourcing: null,
 });
 
@@ -45,6 +46,8 @@ export const ROUTE_RULES = Object.freeze([
   { method: 'POST', path: '/api/core/analytics/open', access: 'module-open:analytics' },
   { method: 'GET', path: '/api/core/sales', access: 'module-open:analytics' },
   { method: 'POST', path: '/api/core/growth/open', access: 'module-open:growth' },
+  { method: 'GET', path: '/api/core/ecommerce', access: 'module-open:ecommerce' },
+  { method: 'PUT', path: '/api/core/ecommerce/inputs', access: 'module-open:ecommerce' },
   { method: 'POST', path: '/api/core/ask', access: 'read-only-post' },
   { method: 'POST', path: '/api/safety/check', access: 'read-only-post' },
   { method: 'POST', path: '/api/core/decisions', access: 'writer' },

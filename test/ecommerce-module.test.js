@@ -146,16 +146,17 @@ test('ECM-6 rights: viewers read without costs or margins and cannot change; a c
   await none.close();
 });
 
-test('ECM-7 Core: the page may be framed by the Core only, and the module is listed only where it is built and Growth is active', async () => {
+test('ECM-7 Core: the page may be framed by the Core only, and the module is listed only where it is built and the Analyses right is active (not Croissance)', async () => {
   const host = createEcommerceHost(); let head; const res = { writeHead: (s, h) => { head = { s, h }; }, end: () => {} };
   assert.equal(await host.handle({ method: 'GET' }, res, new URL('http://x/ecommerce/?embedded=1')), true);
   assert.equal(head.s, 200); assert.equal(head.h['x-frame-options'], 'SAMEORIGIN'); assert.match(head.h['content-security-policy'], /frame-ancestors 'self'/); assert.match(head.h['content-security-policy'], /img-src 'self' data: https:\/\/cdn\.shopify\.com/);
-  const modulesOf = async (env, codes) => { const core = createCoreHttp({ runtime: null, env, entitlements: async () => new Set(codes), store: { list: async () => [] } }); let out; await core.handle({ method: 'GET' }, { writeHead: () => {}, end: (b) => { out = JSON.parse(b); }, setHeader: () => {}, getHeader: () => undefined }, new URL('http://x/api/core/modules'), { role: 'OWNER', userId: 'u1' }); return out.modules; };
+  const modulesOf = async (env, codes) => { const core = createCoreHttp({ runtime: null, env, entitlements: async () => new Set(codes), ecommerce: env.NORDLA_ECOMMERCE_MODULE === '1' ? { handle: async () => true } : null, store: { list: async () => [] } }); let out; await core.handle({ method: 'GET' }, { writeHead: () => {}, end: (b) => { out = JSON.parse(b); }, setHeader: () => {}, getHeader: () => undefined }, new URL('http://x/api/core/modules'), { role: 'OWNER', userId: 'u1' }); return out.modules; };
   const on = { NORDLA_ECOMMERCE_MODULE: '1', GROWTH_UPSTREAM_URL: 'http://g', GROWTH_PROXY_SECRET: 'x'.repeat(40) };
-  const listed = (await modulesOf(on, ['growth'])).find((m) => m.key === 'ecommerce');
+  const listed = (await modulesOf(on, ['ecommerce'])).find((m) => m.key === 'ecommerce');
   assert.equal(listed.state, 'DISPONIBLE'); assert.equal(listed.ecommerce_screen, true);
   assert.equal((await modulesOf(on, [])).find((m) => m.key === 'ecommerce').ecommerce_screen, undefined);
-  assert.equal((await modulesOf({}, ['growth'])).find((m) => m.key === 'ecommerce'), undefined);
+  assert.equal((await modulesOf({}, ['ecommerce'])).find((m) => m.key === 'ecommerce'), undefined);
+  assert.equal((await modulesOf(on, ['growth'])).find((m) => m.key === 'ecommerce').ecommerce_screen, undefined, 'the Croissance right alone does not open E-commerce');
   const cards = homeCards([listed]);
   assert.equal(cards[cards.findIndex((c) => c.key === 'growth') + 1].key, 'ecommerce');
   assert.equal(cards.find((c) => c.key === 'ecommerce').action.act, 'nx-open-ecommerce');

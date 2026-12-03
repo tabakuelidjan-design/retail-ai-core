@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
 import { AGENTS, AGENT_IDS, ECOMMERCE_AGENTS, agentById, FINANCE_AGENT_IDS } from '../src/growth/agents/registry.js';
 import { providerFromEnv, WEB_SEARCH_TOOL } from '../src/growth/agents/provider.js';
 import { createAgentGateway, parseSearchDraft } from '../src/growth/agents/gateway.js';
@@ -105,12 +106,13 @@ test('EC-7 the Growth run route serves market like the other agents (same endpoi
   } finally { await s.close(); }
 });
 
-test('EC-8 Core: /ecommerce/ is built only when asked for (hosted, Growth behind /growth/), serves a data-free page and leaves other paths alone', async () => {
-  const base = { gate: {}, hosted: {}, growthGatewayOn: true, log: () => {} };
+test('EC-8 Core: /ecommerce/ is built only when asked for (hosted), without any Growth service, serves a data-free page and leaves other paths alone', async () => {
+  const base = { gate: {}, hosted: {}, merchantId: '11111111-2222-4333-8444-555555555555', dir: tmpdir(), supabase: {}, log: () => {} };
   assert.equal(await buildEcommerce({ ...base, env: {} }), null);
-  assert.equal(await buildEcommerce({ ...base, env: { NORDLA_ECOMMERCE_MODULE: '1' }, growthGatewayOn: false }), null);
   assert.equal(await buildEcommerce({ ...base, env: { NORDLA_ECOMMERCE_MODULE: '1' }, gate: null }), null);
-  assert.ok(await buildEcommerce({ ...base, env: { NORDLA_ECOMMERCE_MODULE: '1' } }));
+  assert.equal(await buildEcommerce({ ...base, env: { NORDLA_ECOMMERCE_MODULE: '1' }, hosted: null }), null);
+  const built = await buildEcommerce({ ...base, env: { NORDLA_ECOMMERCE_MODULE: '1' } }); // no GROWTH_* variable at all
+  assert.ok(built?.host && built?.api, 'built without Growth');
   for (const [ecommerce, status] of [[createEcommerceHost(), 200], [null, 404]]) {
     const { handler } = createSourcingApp({ token: 't'.repeat(32), store: { list: async () => [] }, ecommerce, uiDir: 'x', coreDir: 'x' });
     const s = await listen(handler);

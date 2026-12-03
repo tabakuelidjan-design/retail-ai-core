@@ -8,9 +8,13 @@ const exe = findBrowser(); if (!exe) { console.log('NO BROWSER FOUND: the E-comm
 const results = []; const check = async (name, fn) => { try { await fn(); results.push([name, 'PASS']); console.log(`PASS  ${name}`); } catch (e) { results.push([name, `FAIL: ${e.message}`]); console.log(`FAIL  ${name}\n      ${e.message}`); } };
 const ok = (c, m) => { if (!c) throw new Error(m ?? 'assertion failed'); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const port = await freePort(); const ORIGIN = `http://127.0.0.1:${port}`;
-const bench = spawn(process.execPath, ['docs/ecommerce/local-bench.mjs'], { env: { ...process.env, BENCH_PORT: String(port), BENCH_ROLE: 'OWNER' }, stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise((res, rej) => { bench.stdout.on('data', (d) => { if (String(d).includes('E-commerce bench')) res(); }); bench.once('exit', () => rej(new Error('bench exited'))); setTimeout(() => rej(new Error('bench did not start')), 30000); });
+const startBench = async (extra = {}) => {
+  const port = await freePort();
+  const bench = spawn(process.execPath, ['docs/ecommerce/local-bench.mjs'], { env: { ...process.env, BENCH_PORT: String(port), BENCH_ROLE: 'OWNER', ...extra }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((res, rej) => { bench.stdout.on('data', (d) => { if (String(d).includes('E-commerce bench')) res(); }); bench.once('exit', () => rej(new Error('bench exited'))); setTimeout(() => rej(new Error('bench did not start')), 30000); });
+  return { bench, ORIGIN: `http://127.0.0.1:${port}` };
+};
+let { bench, ORIGIN } = await startBench();
 const browser = await new Browser(exe).launch(); let tab;
 const SHOTS = process.env.NORDLA_E2E_SHOTS || null;
 const shot = async (t, name) => { if (!SHOTS) return; const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(SHOTS, { recursive: true }); await sleep(300); const r = await t.b.send('Page.captureScreenshot', { format: 'png' }, t.sessionId); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(r.data, 'base64')); };
@@ -77,6 +81,23 @@ try {
     });
     await check(`${label} 5. no script error on the page`, async () => { const e = await noScriptError(tab); ok(e.length === 0, JSON.stringify(e)); });
     await tab.close();
+  }
+  // ---- the two independence cases, in the browser, on the same version
+  bench.kill();
+  for (const [label, extra, expectAgent] of [['Croissance right OFF', { BENCH_ENTITLEMENTS: 'sourcing,ecommerce' }, /non raccordé|indisponible/i], ['Growth service STOPPED', { BENCH_GROWTH: 'down' }, /indisponible|ne répond pas/i]]) {
+    ({ bench, ORIGIN } = await startBench(extra));
+    tab = await browser.tab('about:blank', { width: 1280, height: 800 }); await tab.b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+    await check(`${label}: E-commerce opens from the menu and shows the catalogue and the sales; the Growth functions say they are unavailable`, async () => {
+      await tab.goto(`${ORIGIN}/`); await homeReady(tab);
+      await clickEl(tab, '.nx-home-side [data-act="nx-open-ecommerce"], .nx-home-side a[href*="ecommerce"]');
+      await tab.waitFor("(() => { const f = document.querySelector('.nx-module-frame'); try { return f.contentDocument.body.innerText.length > 400; } catch (e) { return false; } })()", 30000);
+      const t = await frameText(tab); ok(/Ventes en ligne|Commandes en ligne/.test(t), 'sales not shown: ' + t.slice(0, 200)); ok(/Coque|coque|Gourde|Boîte|Produit/i.test(t) || /Catalogue/.test(t), 'catalogue tab missing');
+      await tab.eval("(() => { const f = document.querySelector('.nx-module-frame'); [...f.contentDocument.querySelectorAll('button')].find((b) => /Agent/.test(b.textContent))?.click(); })()");
+      await tab.waitFor("(() => { const f = document.querySelector('.nx-module-frame'); try { return /Agent indisponible|ne répond pas|non raccordé/i.test(f.contentDocument.body.innerText); } catch (e) { return false; } })()", 20000);
+      await shot(tab, `independence-${label.replace(/ /g, '-')}`);
+      ok(!/Données E-commerce indisponibles/.test(await frameText(tab)), 'the page itself is unavailable');
+    });
+    await tab.close(); bench.kill();
   }
 } finally { await browser.close(); bench.kill(); }
 const failed = results.filter(([, r]) => r !== 'PASS'); console.log(`\n${results.length - failed.length}/${results.length} passed${failed.length ? `; FAILED: ${failed.map(([n]) => n.slice(0, 40)).join(' | ')}` : ''}`);

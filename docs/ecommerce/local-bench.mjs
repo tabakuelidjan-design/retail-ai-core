@@ -13,6 +13,7 @@ import { createFileStore } from '../../src/sourcing/store/file-store.js';
 import { createCoreHttp } from '../../src/core-pilot/http.js';
 import { createGateway } from '../../src/shared/nordla-gateway.js';
 import { createEcommerceHost } from '../../src/ecommerce/server/host.js';
+import { createEcommerceCoreApi } from '../../src/ecommerce/server/core-api.js';
 import { createEcommerceSource } from '../../src/ecommerce/server/source.js';
 import { createHostedGrowth } from '../../src/growth/server/hosted.js';
 import { createGrowthApp } from '../../src/growth/server/app.js';
@@ -52,12 +53,16 @@ const growth = createHostedGrowth({ gate, merchantId: MERCHANT, historyScope: cr
 const growthServer = http.createServer(proxySecretGuard(growth, secret));
 await new Promise((r) => growthServer.listen(0, '127.0.0.1', r));
 const upstream = `http://127.0.0.1:${growthServer.address().port}`;
+if (process.env.BENCH_GROWTH === 'down') await new Promise((r) => growthServer.close(r)); // the Growth service is STOPPED: the Core still has its address and secret, nothing answers there
 
 // ---------- Core ----------
 const dir = await mkdtemp(join(tmpdir(), 'nordla-ecommerce-bench-'));
 const store = createFileStore(join(dir, 'cases'));
-const env = { NORDLA_ECOMMERCE_MODULE: '1', GROWTH_UPSTREAM_URL: upstream, GROWTH_PROXY_SECRET: secret };
-const core = createCoreHttp({ runtime: null, env, store, entitlements: async () => new Set(['sourcing', 'growth']), merchantId: MERCHANT });
+const env = { NORDLA_ECOMMERCE_MODULE: '1', GROWTH_UPSTREAM_URL: upstream, GROWTH_PROXY_SECRET: secret, GROWTH_PUBLIC_URL: `${origin}/growth`, GROWTH_SSO_SECRET: 'bench-only-sso-secret-not-a-real-one-0000' };
+const rights = new Set(String(process.env.BENCH_ENTITLEMENTS ?? 'sourcing,ecommerce,growth').split(',').filter(Boolean)); // e.g. BENCH_ENTITLEMENTS=sourcing,ecommerce = Croissance right OFF
+const scope = createHash('sha256').update(MERCHANT).digest('hex');
+const ecommerce = createEcommerceCoreApi({ source: createEcommerceSource({ supabase, merchantId: MERCHANT, now: demoNow }), store: createMemoryFollowUpStore(), merchantId: MERCHANT, historyScope: scope, now: demoNow });
+const core = createCoreHttp({ runtime: null, env, store, ecommerce, entitlements: async () => rights, merchantId: MERCHANT });
 const financeGateway = createGateway({ publicOrigin: origin, services: { finance: { enabled: false }, analytics: { enabled: false }, growth: { enabled: true, upstream, secret } }, authorize: async () => ({ ok: true }) });
 const app = createSourcingApp({ gate, core, store, financeGateway, ecommerce: createEcommerceHost(), uiDir: join(here, '..', '..', 'src', 'sourcing', 'ui'), coreDir: join(here, '..', '..', 'src', 'sourcing', 'core') });
 http.createServer(app.handler).listen(port, '127.0.0.1', () => console.log(`E-commerce bench (fictitious data, simulated AI, role ${role}): ${origin}/?ouvrir=ecommerce`));

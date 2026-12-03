@@ -53,9 +53,9 @@ async function habbLike(opts) {
 }
 
 // ---------- registry ----------
-test('module registry: finance, analytics, growth, sourcing, creator - closed, exact, no core; the same list as the SQL check', () => {
-  assert.deepEqual(MODULES.map((m) => [m.code, m.name]), [['finance', 'Finances'], ['analytics', 'Analyses'], ['growth', 'Développement des ventes'], ['sourcing', 'Sourcing Chine'], ['creator', 'Créateur']]);
-  assert.deepEqual(MODULE_CODES, ['finance', 'analytics', 'growth', 'sourcing', 'creator']);
+test('module registry: finance, analytics, growth, ecommerce, sourcing, creator - closed, exact, no core; the same list as the SQL check', () => {
+  assert.deepEqual(MODULES.map((m) => [m.code, m.name]), [['finance', 'Finances'], ['analytics', 'Analyses'], ['growth', 'Développement des ventes'], ['ecommerce', 'E-commerce'], ['sourcing', 'Sourcing Chine'], ['creator', 'Créateur']]);
+  assert.deepEqual(MODULE_CODES, ['finance', 'analytics', 'growth', 'ecommerce', 'sourcing', 'creator']);
   for (const bad of ['core', 'Finance', ' finance', 'finance ', 'stock', '', null, undefined, 42]) assert.equal(isModuleCode(bad), false, String(bad));
   assert.equal(moduleOf('core'), null);
   const sql = readFileSync(new URL('../supabase/migrations/20260928150000_identity_modules_sessions.sql', import.meta.url), 'utf8');

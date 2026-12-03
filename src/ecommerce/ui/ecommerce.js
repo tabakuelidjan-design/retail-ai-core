@@ -1,5 +1,6 @@
-// Nordla E-commerce (hosted, under the Core): where to sell the merchant's EXISTING products. Same single sign-on as the Growth screen under
-// the Core; the figures come from Growth (/growth/api/growth/ecommerce, deterministic). DOM only: every text is set as text, never as HTML.
+// Nordla E-commerce (hosted, under the Core): where to sell the merchant's EXISTING products. The figures come from the Core itself (/api/core/ecommerce:
+// the Shopify rows already synced into Nordla, deterministic), under the Core session. Growth is used ONLY for two functions, on demand: preparing a mission and the
+// Market Opportunity agent. If Growth does not answer, only those two say so; the catalogue, the sales and the declared inputs are never affected. DOM only: every text is set as text, never as HTML.
 // Nothing here publishes, buys or connects anything. The only paid call is the Market Opportunity agent, after an explicit confirmation.
 'use strict';
 (function () {
@@ -95,11 +96,13 @@
   var list = function (title, items) { return items.length ? h('div', null, h('h3', { class: 'ec-h3' }, title), h('ul', { class: 'ec-list' }, items.map(function (x) { return h('li', null, x); }))) : null; };
 
   async function save(change, note) {
-    var r = await call('/growth/api/growth/ecommerce/inputs', { change: change, version: S.data.version }, 'PUT');
+    var r = await call('/api/core/ecommerce/inputs', { change: change, version: S.data.version }, 'PUT');
     if (!r.ok) { if (codeOf(r) === 'VERSION_CONFLICT') await reload(); if (note) note.textContent = message(r); else say(message(r)); return false; }
     await reload(); return true;
   }
   async function createMission(o, note) {
+    if (!S.data.growthLinked) { note.textContent = 'Préparer une mission demande Développement des ventes, non raccordé ici. Le reste d’E-commerce n’est pas affecté.'; return; }
+    try { await growthSession(); } catch (e) { note.textContent = 'Développement des ventes ne répond pas : la mission ne peut pas être préparée pour le moment. Le reste d’E-commerce n’est pas affecté.'; return; }
     var r = await call('/growth/api/growth/ecommerce/missions', { opportunityId: o.id });
     if (!r.ok) { note.textContent = message(r); return; }
     await reload(); openOpportunity(o.id, r.body.existing ? 'Une mission est déjà ouverte pour ce débouché.' : 'Mission préparée dans Développement des ventes. Elle reste à compléter puis à valider.');
@@ -298,6 +301,8 @@
     } } }, field('Votre question (facultatif, sans donnée personnelle)', question), h('p', { class: 'ec-note' }, 'Une analyse est un appel payant (modèle et recherches web), compté dans le plafond mensuel des agents. Rien n’est publié, envoyé ni acheté.'), run);
     var node = h('section', { class: 'nd-panel nd-c12' }, h('div', { class: 'nd-panel-h' }, h('div', null, h('h2', null, 'Agent Market Opportunity'), h('p', null, 'Recherche sourcée sur les débouchés ; les calculs de Nordla n’en dépendent pas'))), state, form, result);
     node.ready = async function () {
+      if (!S.data || !S.data.growthLinked) return void (state.textContent = 'Agent indisponible : Développement des ventes n’est pas raccordé à ce serveur. Le reste d’E-commerce n’est pas affecté.');
+      try { await growthSession(); await relayContext(); } catch (e) { return void (state.textContent = 'Agent indisponible : Développement des ventes ne répond pas pour le moment.'); }
       var a = await call('/growth/api/growth/agents');
       if (!a.ok || !a.body) return void (state.textContent = 'Agent indisponible (code ' + codeOf(a) + ').');
       if (!(a.body.ecommerceAgents || []).some(function (x) { return x.id === 'market'; })) return void (state.textContent = 'Cette version de Développement des ventes ne contient pas encore Market Opportunity.');
@@ -355,10 +360,12 @@
     $('ec-page').replaceChildren(h('div', { class: 'nd-dash' }, PAGES[S.tab]()));
   }
   async function reload() {
-    var r = await call('/growth/api/growth/ecommerce');
+    var r = await call('/api/core/ecommerce');
+    if (r.status === 401) throw new Error('Connectez-vous à Nordla depuis l’accueil, puis revenez ici.');
+    if (r.status === 403) throw new Error('E-commerce n’est pas ouvert pour votre compte.');
     if (!r.ok || !r.body) throw new Error('Données E-commerce indisponibles (code ' + codeOf(r) + ').');
     if (r.body.state !== 'OK') throw new Error('Aucun commerce n’est raccordé à ce serveur.');
-    S.data = r.body; say(''); render();
+    S.data = r.body; S.role = r.body.role || S.role; say(''); render();
   }
 
   /** The person's Growth session, opened from the Core session when it is not open yet. */
@@ -384,8 +391,6 @@
     var want = location.hash.slice(2); if (TABS.some(function (t) { return t[0] === want; })) S.tab = want;
     render();
     try {
-      var session = await growthSession(); S.role = session.role;
-      await relayContext();
       await reload();
       agentPanel.ready().catch(function () { /* the agent state stays as shown; the module does not depend on it */ });
     } catch (e) { say(e.message || 'Indisponible.'); }
