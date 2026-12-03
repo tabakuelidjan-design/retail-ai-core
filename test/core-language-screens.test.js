@@ -94,3 +94,4 @@ test('the Core selector is not drawn inside a module frame (the Core page around
   try { assert.equal(langSwitchHtml(), ''); } finally { if (keep) Object.defineProperty(globalThis, 'top', keep); else delete globalThis.top; }
   assert.match(langSwitchHtml(), /data-nx-langswitch/);
 });
+

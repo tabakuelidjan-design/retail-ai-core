@@ -22,7 +22,7 @@ import { createV1Routes } from './routes-v1.js';
 const UI_DIR = fileURLToPath(new URL('../ui/', import.meta.url));
 const SHARED_CSS = new Set(['nordla-ds.css', 'nordla-tokens.css']);
 // The Core's language engine (the FR/NL/EN choice made in the Core), read from the Core UI folder: Stock & Achats follows the Core's language, it has no selector of its own.
-const CORE_LANGUAGE_JS = new Map([['core-i18n.js', new URL('../../sourcing/ui/core-i18n.js', import.meta.url)], ['core-language.js', new URL('../../sourcing/ui/core-language.js', import.meta.url)]]);
+const CORE_LANGUAGE_JS = new Map([['core-i18n.js', new URL('../../sourcing/ui/core-i18n.js', import.meta.url)], ['core-language.js', new URL('../../sourcing/ui/core-language.js', import.meta.url)], ['home-bar-text.js', new URL('../../sourcing/ui/home-bar-text.js', import.meta.url)]]); // every file the engine imports must be listed (test: core-language-screens)
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
