@@ -51,5 +51,9 @@ export function initCoreLanguage({ request, hosted, preferencesOn = () => true }
   });
   // another tab / frame changed it: the selector follows
   globalThis.addEventListener?.('storage', (e) => { if (e.key === LANG_KEY && LANGS.includes(e.newValue)) paintSwitches(e.newValue); });
-  // the saved language is adopted by the home bar (home-bar.js), which asks the Préférences source only where the server says it exists
+}
+
+/** The person's saved language wins on a new browser: adopt it once, without writing it back. Called only where the server says Préférences exists (no request to a missing route). */
+export function adoptSavedLanguage(request) {
+  return Promise.resolve().then(() => request('/api/preferences/effective')).then((r) => { if (r?.languageSaved && LANGS.includes(r.language) && r.language !== currentLanguage()) applyLanguage(r.language); }).catch(() => {});
 }

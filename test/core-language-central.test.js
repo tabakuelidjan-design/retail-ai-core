@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { nordlaHomeHtml } from '../src/sourcing/ui/screens/nordla-home.js';
-import { langSwitchHtml, applyLanguage, initCoreLanguage, LANG_KEY, LANGS } from '../src/sourcing/ui/core-language.js';
+import { langSwitchHtml, applyLanguage, initCoreLanguage, adoptSavedLanguage, LANG_KEY, LANGS } from '../src/sourcing/ui/core-language.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const code = (p) => read(p).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
@@ -107,15 +107,19 @@ test('the choice is saved with the existing Préférences endpoint only where th
   Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true, writable: true });
   delete globalThis.__nordlaCoreLanguage;
   try {
-    const request = async (path, opts = {}) => { calls.push([opts.method ?? 'GET', path, opts.body]); return {}; };
-    let prefs = false; const choose = (l) => clickHandler({ target: { closest: () => ({ getAttribute: () => l }) } });
-    initCoreLanguage({ request, hosted: () => true, preferencesOn: () => prefs });
+    const request = async (path, opts = {}) => { calls.push([opts.method ?? 'GET', path, opts.body]); return path.endsWith('/effective') ? { language: 'en', languageSaved: true } : {}; };
+    let hasPreferences = false;
+    initCoreLanguage({ request, hosted: () => true, preferencesOn: () => hasPreferences });
     await new Promise((r) => setTimeout(r, 10));
-    assert.equal(calls.length, 0, 'nothing is requested at start: the home bar asks the Préférences source only where the server has it');
-    choose('nl'); await new Promise((r) => setTimeout(r, 10));
-    assert.equal(win.store.get(LANG_KEY), 'nl'); assert.equal(calls.length, 0, 'no Préférences on this server: no request (no 404), the browser key still holds the choice');
-    prefs = true; choose('en'); await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(calls[0], ['PUT', '/api/preferences', JSON.stringify({ language: 'en' })]); assert.equal(win.store.get(LANG_KEY), 'en');
+    assert.equal(calls.length, 0, 'no request to Préférences before the server says it exists (no 404 on a host without it)');
+    hasPreferences = true; await adoptSavedLanguage(request);
+    assert.deepEqual(calls[0].slice(0, 2), ['GET', '/api/preferences/effective']);
+    assert.equal(win.store.get(LANG_KEY), 'en', 'adopted from the saved preference, without writing it back');
+    assert.equal(calls.length, 1);
+    clickHandler({ target: { closest: () => ({ getAttribute: () => 'nl' }) } });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(calls[1], ['PUT', '/api/preferences', JSON.stringify({ language: 'nl' })]);
+    assert.equal(win.store.get(LANG_KEY), 'nl');
   } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete globalThis[k]; else Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); } }
 });
 

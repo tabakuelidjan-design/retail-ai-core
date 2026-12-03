@@ -6,7 +6,7 @@
 //   - the account menu uses the existing session: Paramètres pages and POST /api/auth/logout (the server revokes the session, clears both cookies).
 import { barText, roleLabel } from './home-bar-text.js';
 import { esc } from './dom.js';
-import { currentLanguage, LANG_EVENT, LANG_KEY } from './core-language.js';
+import { currentLanguage, adoptSavedLanguage, LANG_EVENT, LANG_KEY } from './core-language.js';
 
 const MIN_QUERY = 2;
 const MAX_RESULTS = 8;
@@ -173,6 +173,7 @@ export function createHomeBar({ S, api, repaintHome = () => {} }) {
     st.homeBarTried = true;
     const src = barSources(st.homeModules); // each optional source is called only where the server says it exists (no request that ends in a 404)
     api('/api/core/status').then((s) => { st.homeMerchant = merchantNameOf(s); repaintHome(); }, () => {});
+    if (src?.preferences) adoptSavedLanguage(api);
     if (src?.notifications) api('/api/notifications/inbox').then((a) => { st.homeNewsUnread = newsState(a).unread; paintBadge(); }, () => {});
   }
   function paintBadge() {

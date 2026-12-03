@@ -676,6 +676,13 @@ body:has(#overlay.show.nxa-overlay .nx-module-core) > .shell > .mainarea {
 @media (max-width: 899px) {
   .nx-home .nx-h-top .nx-h-top-tools { display: flex; align-items: center; gap: 6px; }
   .nx-home .nx-h-top .nx-h-top-btn { width: 38px; height: 38px; }
+  /* phone header = burger + logo + FR/NL/EN + search + bell + account: compact so the three controls stay in view down to 360 px */
+  .nx-home .nx-h-top { gap: 8px; padding: 10px 12px; }
+  .nx-home .nx-h-top .nx-h-burger { width: 36px; height: 36px; flex: none; }
+  .nx-home .nx-h-top .nx-h-logo-top { width: 84px; flex: 0 1 84px; min-width: 52px; height: auto; object-fit: contain; }
+  .nx-home .nx-h-top .nx-langswitch-top button { min-width: 26px; height: 28px; padding: 0 4px; font-size: 11px; }
+  .nx-home .nx-h-top .nx-h-top-btn { width: 34px; height: 34px; flex: none; }
+  .nx-home .nx-h-top .nx-h-top-av { width: 34px; height: 34px; }
   .nx-home .nx-h-top .nx-hb-pop { position: fixed; top: 66px; left: 16px; right: 16px; width: auto; }
   .nx-home.nx-hb-search-open .nx-h-bar { display: flex; padding: 10px 16px 0; margin: 0; }
   .nx-home.nx-hb-search-open .nx-h-bar-r { display: none; }
