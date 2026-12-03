@@ -99,7 +99,7 @@ test('Core -> modules end to end: choosing a language in the Core changes what a
 });
 
 // ---------------------------------------------------------------- 5. persistence = the existing Préférences language
-test('the choice is saved with the existing Préférences endpoint (hosted only), and the saved language is adopted on a new browser', async () => {
+test('the choice is saved with the existing Préférences endpoint only where the server has it (hosted session)', async () => {
   const calls = []; const win = fakeWindow(); let clickHandler = null;
   const doc = { addEventListener: (t, f) => { if (t === 'click') clickHandler = f; }, querySelectorAll: () => [] };
   const keep = { document: globalThis.document, localStorage: globalThis.localStorage, __nordlaCoreLanguage: globalThis.__nordlaCoreLanguage };
@@ -107,16 +107,15 @@ test('the choice is saved with the existing Préférences endpoint (hosted only)
   Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true, writable: true });
   delete globalThis.__nordlaCoreLanguage;
   try {
-    const request = async (path, opts = {}) => { calls.push([opts.method ?? 'GET', path, opts.body]); return path.endsWith('/effective') ? { language: 'en', languageSaved: true } : {}; };
-    initCoreLanguage({ request, hosted: () => true });
+    const request = async (path, opts = {}) => { calls.push([opts.method ?? 'GET', path, opts.body]); return {}; };
+    let prefs = false; const choose = (l) => clickHandler({ target: { closest: () => ({ getAttribute: () => l }) } });
+    initCoreLanguage({ request, hosted: () => true, preferencesOn: () => prefs });
     await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(calls[0].slice(0, 2), ['GET', '/api/preferences/effective']);
-    assert.equal(win.store.get(LANG_KEY), 'en', 'adopted from the saved preference, without writing it back');
-    assert.equal(calls.length, 1);
-    clickHandler({ target: { closest: () => ({ getAttribute: () => 'nl' }) } });
-    await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(calls[1], ['PUT', '/api/preferences', JSON.stringify({ language: 'nl' })]);
-    assert.equal(win.store.get(LANG_KEY), 'nl');
+    assert.equal(calls.length, 0, 'nothing is requested at start: the home bar asks the Préférences source only where the server has it');
+    choose('nl'); await new Promise((r) => setTimeout(r, 10));
+    assert.equal(win.store.get(LANG_KEY), 'nl'); assert.equal(calls.length, 0, 'no Préférences on this server: no request (no 404), the browser key still holds the choice');
+    prefs = true; choose('en'); await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(calls[0], ['PUT', '/api/preferences', JSON.stringify({ language: 'en' })]); assert.equal(win.store.get(LANG_KEY), 'en');
   } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete globalThis[k]; else Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); } }
 });
 
@@ -130,6 +129,7 @@ const textsOf = (html) => {
   for (const m of html.matchAll(/(?:aria-label|title|placeholder|alt)="([^"]+)"/g)) out.add(m[1]);
   return [...out].filter((t) => /[A-Za-zÀ-ÿ]{3}/.test(t));
 };
+const BAR_OWN = new Set(['Rechercher dans Nordla', 'Ouvrir la recherche', 'Nouveautés', 'Compte']);
 const SAME = { nl: new Set(['Analyses', 'Orchestration']), en: new Set(['Orchestration', 'Total']) };
 const NAMES = new Set(['Nordla Core', 'Nordla', 'Sourcing', 'Marketing', 'Branding', 'Shopify', 'Instagram', 'TikTok', 'Google Business Profile', 'Analytics', 'Finance']); // brands / same in every language
 
@@ -140,6 +140,7 @@ test('Core dashboard: every French text of the home is translated into NL and EN
   assert.ok(texts.size > 40, 'the inventory is not empty');
   const left = { nl: [], en: [] };
   for (const t of texts) {
+    if (BAR_OWN.has(t)) continue; // the top bar (home-bar.js) writes its own words in the chosen language: see the next test
     if (NAMES.has(t) || /^(FR|NL|EN|JD)$/.test(t) || t === 'Français' || t === 'Nederlands' || t === 'English') continue;
     for (const l of ['nl', 'en']) if (translateCore(t, l) === t && !SAME[l].has(t)) left[l].push(t); // SAME: words that are written the same in that language
   }
@@ -168,4 +169,11 @@ test('the Core menu shared by the modules (rail) follows the language, and the F
   const login = read('src/finance/ui/app.js');
   for (const s of ["tt('Access token')", "tt('Enter the access token stored in your .env file (FINANCE_DASHBOARD_TOKEN).')", "tt('Log in')", "tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')", "tt('Back to Nordla')"]) assert.ok(login.includes(s), s);
   for (const f of ['src/finance/ui/lang-fr.js', 'src/finance/ui/lang-nl.js']) for (const k of ['Access token', 'Log in', 'Back to Nordla']) assert.ok(read(f).includes(`'${k}':`), `${f}: ${k}`);
+});
+
+test('the top bar (search, bell, account) writes its own words in NL and EN: no French left when the language is not French', () => {
+  for (const lang of ['nl', 'en']) {
+    const html = nordlaHomeHtml({ modules: [], online: true, lang });
+    for (const fr of BAR_OWN) assert.ok(!textsOf(html).includes(fr), `${lang}: ${fr}`);
+  }
 });

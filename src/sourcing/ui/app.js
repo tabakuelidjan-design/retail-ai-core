@@ -1,6 +1,6 @@
 import './auth-return.js'; // first: an Auth e-mail link landing on the root leaves the address bar before anything else reads it
 import { openFromLink } from './core-link.js';
-import { initCoreLanguage } from './core-language.js';
+import { initCoreLanguage, currentLanguage } from './core-language.js';
 import { installCoreTranslation } from './core-i18n.js';
 import './screens/i18n-index.js'; // Sourcing screens dictionaries (registered before the translation starts)
 import { firstSettingsPage } from './core-link.js';
@@ -168,6 +168,12 @@ function gate() {
  *  Only fields that differ from what was rendered are kept; they are put back into the same form of the same case and tab. */
 let lastRenderKey = null; let discardDrafts = false;
 function finishBoot() { document.body.classList.remove('ui-booting'); }
+// The Core home's own words (top bar, search, bell, account menu) follow the Core language selector (home-bar.js reads S.nx.homeLang): same key, same events.
+function followCoreLanguage() {
+  const set = (l) => { const st = (S.nx ??= {}); if (st.homeLang === l) return; st.homeLang = l; try { render(); } catch { /* the next redraw shows it */ } };
+  set(currentLanguage());
+  window.addEventListener('nordla:language', (e) => { if (['fr', 'nl', 'en'].includes(e?.detail?.lang)) set(e.detail.lang); });
+}
 function render() {
   document.body.classList.remove('nx-signin'); // the header menu button is shown except on the sign-in screen
   ensureCase(); const c = cur();
@@ -729,4 +735,4 @@ setInterval(() => { try { paintHeader(); } catch { /* ignore */ } }, 15000); // 
 setInterval(() => { if (S.token) ping(); }, 30000); // notice a lost or recovered connection
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(() => { S.sw = 'registered'; }).catch((e) => { S.sw = `not registered (${e.message})`; });
 window.nordlaSourcing = { state: () => ({ sw: S.sw, online: S.online, token: !!S.token, server: status().server.state, safety: status().safety.state }) };
-initStorage().then(async () => { await detectAuth(S); initCoreLanguage({ request: api, hosted: () => S.authMode === 'session' }); installCoreTranslation(); installSignIn({ S, after: () => { render(); if (S.token) ping(); } }); render(); openFromLink(); ping(); }).catch((e) => { console.error('Nordla startup failed', e); $('#screen').innerHTML = '<div class="card"><h2>Nordla</h2><p>Impossible de charger l’application. Rechargez la page.</p></div>'; finishBoot(); });
+initStorage().then(async () => { await detectAuth(S); initCoreLanguage({ request: api, hosted: () => S.authMode === 'session', preferencesOn: () => S.nx?.homeModules?.find((m) => m.key === 'core')?.preferences_api === true }); installCoreTranslation(); followCoreLanguage(); installSignIn({ S, after: () => { render(); if (S.token) ping(); } }); render(); openFromLink(); ping(); }).catch((e) => { console.error('Nordla startup failed', e); $('#screen').innerHTML = '<div class="card"><h2>Nordla</h2><p>Impossible de charger l’application. Rechargez la page.</p></div>'; finishBoot(); });

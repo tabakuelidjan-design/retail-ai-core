@@ -4,13 +4,16 @@
 import { esc } from './dom.js';
 import { coreDisabledReason, coreErrorMessage } from './core-journal-errors.js';
 import { connectionRows } from './screens/nordla-home.js';
+import { createHomeBar, keepSearchFocus } from './home-bar.js';
 
 const BADGE = { DISPONIBLE: '#1b7f3b', 'LECTURE SEULE': '#1b5e7f', 'ACCÈS RÉSERVÉ': '#666', LIMITÉ: '#8a6d00', 'À APPROUVER': '#8a6d00', 'À VÉRIFIER': '#8a6d00', BLOQUÉ: '#a12', 'NON RACCORDÉ': '#666', 'NON CONFIGURÉ': '#666', 'EN PRÉPARATION': '#666' };
 const QUICK = { finance: [['Factures fournisseurs à payer', 'quelles factures fournisseurs dois-je payer et quelles sont les échéances ?'], ['Trésorerie', 'ma trésorerie'], ['Achats du mois', 'mes achats du mois']], analytics: [['Évolution des ventes', 'comment évoluent mes ventes et pourquoi certaines performances changent-elles ?']] };
 
-export function createModulesPanel({ S, api, refresh, repaintHome = () => {} }) {
+export function createModulesPanel({ S, api, refresh, repaintHome: repaintRaw = () => {} }) {
+  const repaintHome = keepSearchFocus(repaintRaw); // a late repaint keeps the focus of the search field
   const st = (S.nx ??= { modules: null, branding: null, campaigns: null, creation: null, photo: null, answer: null, check: null, busy: false, error: '' });
   const fail = (e) => { st.error = coreErrorMessage(e); };
+  const homeBar = createHomeBar({ S, api, repaintHome }); // top bar of the home: search, news bell, account menu (isolated in home-bar.js)
   async function load({ preserveError = false } = {}) {
     try { const [m, b, c, v] = await Promise.all([api('/api/core/modules'), api('/api/core/branding'), api('/api/core/campaigns'), api('/api/core/creation')]); st.modules = m.modules; st.branding = b; st.campaigns = c.campaigns; st.creation = v;
       st.financeInbox = m.modules.find((x) => x.key === 'finance')?.state === 'LECTURE SEULE' ? await api('/api/core/finance/inbox').catch(() => null) : null; /* read-only, own session: no token */ if (!preserveError) st.error = ''; } catch (e) { if (!preserveError || !st.error) fail(e); }
@@ -25,6 +28,7 @@ export function createModulesPanel({ S, api, refresh, repaintHome = () => {} }) 
     if (st.homeModules) { try { const d = await api('/api/core/decisions'); st.homeDecisions = Array.isArray(d?.decisions) ? d.decisions : 'UNAVAILABLE'; } catch { st.homeDecisions = 'UNAVAILABLE'; } }
     // The sales and the connections are read on their own: a failure blanks only its own panel, never the home.
     if (st.homeModules) {
+      homeBar.load(); // company name, saved language and unread news, each only where the server offers it; a failure only leaves its default
       api('/api/core/sales').then((s) => { st.homeSales = s; repaintHome(); }, () => { st.homeSales = { status: 'UNAVAILABLE' }; repaintHome(); });
       api('/api/connections').then((o) => { st.homeConnections = connectionRows(o) ?? 'UNAVAILABLE'; repaintHome(); }, () => { st.homeConnections = 'UNAVAILABLE'; repaintHome(); });
     }

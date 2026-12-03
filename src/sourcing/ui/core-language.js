@@ -41,16 +41,15 @@ export function applyLanguage(lang) {
 }
 
 /** `request(path, opts)` = the app's api() (hosted: session cookie + CSRF). `hosted` = the server answered mode "session". */
-export function initCoreLanguage({ request, hosted }) {
+export function initCoreLanguage({ request, hosted, preferencesOn = () => true }) {
   if (globalThis.__nordlaCoreLanguage) return; globalThis.__nordlaCoreLanguage = true;
   globalThis.document?.addEventListener('click', (ev) => {
     const b = ev.target?.closest?.('[data-nx-lang]'); if (!b) return;
     const lang = b.getAttribute('data-nx-lang'); if (!applyLanguage(lang)) return;
     // saved for the person (Préférences). A server without that module, or offline, only keeps the browser choice: nothing else depends on it.
-    if (hosted?.()) Promise.resolve().then(() => request('/api/preferences', { method: 'PUT', body: JSON.stringify({ language: lang }) })).catch(() => {});
+    if (hosted?.() && preferencesOn()) Promise.resolve().then(() => request('/api/preferences', { method: 'PUT', body: JSON.stringify({ language: lang }) })).catch(() => {});
   });
   // another tab / frame changed it: the selector follows
   globalThis.addEventListener?.('storage', (e) => { if (e.key === LANG_KEY && LANGS.includes(e.newValue)) paintSwitches(e.newValue); });
-  // the person's saved language wins on a new browser: adopt it once, without writing it back
-  if (hosted?.()) Promise.resolve().then(() => request('/api/preferences/effective')).then((r) => { if (r?.languageSaved && LANGS.includes(r.language) && r.language !== currentLanguage()) applyLanguage(r.language); }).catch(() => {});
+  // the saved language is adopted by the home bar (home-bar.js), which asks the Préférences source only where the server says it exists
 }
