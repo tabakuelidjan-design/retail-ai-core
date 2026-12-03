@@ -49,6 +49,28 @@ test('VOLUME rehearsal: seal -> verify -> open on the PC -> pack -> import into 
   } finally { await rm(base, { recursive: true, force: true }); }
 });
 
+test('VOLUME restore through the real command lines (stdin pipe like `railway ssh ... < volume.nvb`): fingerprints match, a wrong or cut bundle writes nothing, --check writes nothing', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'bk-vol-cli-'));
+  const run = (args, input) => new Promise((resolve) => { const p = spawn(process.execPath, ['src/backup/volume-import.js', ...args], { cwd: new URL('..', import.meta.url) }); let out = ''; let err = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); p.on('close', (code) => resolve({ code, out, err })); if (input) p.stdin.end(input); else p.stdin.end(); });
+  try {
+    const data = join(base, 'old'); await mkdir(join(data, 'photos'), { recursive: true });
+    await writeFile(join(data, 'a.json'), '{"synthetic":true}'); await writeFile(join(data, 'photos', 'p.bin'), Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7) % 256)));
+    const bundleFile = join(base, 'volume.nvb'); const packed = await volumePack(data, bundleFile, { log: () => {} });
+    assert.equal(packed.files, 2); assert.match(packed.sha256, /^[0-9a-f]{64}$/); assert.match(packed.tree, /^[0-9a-f]{64}$/);
+    const bundle = await readFile(bundleFile);
+    const fresh = join(base, 'new');
+    // --check: verifies, writes nothing
+    const chk = await run(['-', fresh, '--check'], bundle); assert.equal(chk.code, 0, chk.err); assert.ok(chk.out.includes(packed.tree)); assert.deepEqual(await readdir(base).then((l) => l.includes('new')), false, 'check writes nothing');
+    // a bundle cut on the way (truncated) or with another hash: refused, nothing written
+    const cut = await run(['-', fresh, '--sha256', packed.sha256], bundle.subarray(0, bundle.length - 10)); assert.equal(cut.code, 1); assert.match(cut.err, /BUNDLE_SHA256/); assert.equal(await readdir(base).then((l) => l.includes('new')), false);
+    const wrong = await run(['-', fresh, '--sha256', 'a'.repeat(64)], bundle); assert.equal(wrong.code, 1); assert.match(wrong.err, /BUNDLE_SHA256/);
+    // the real import: same fingerprint as the one printed when packing, identical tree
+    const ok = await run(['-', fresh, '--sha256', packed.sha256], bundle); assert.equal(ok.code, 0, ok.err); assert.ok(ok.out.includes(packed.tree), 'the import prints the pack fingerprint'); assert.deepEqual(await tree(fresh), await tree(data));
+    // a second import into the now non-empty volume is refused
+    const again = await run(['-', fresh, '--sha256', packed.sha256], bundle); assert.equal(again.code, 1); assert.match(again.err, /TARGET_NOT_EMPTY/);
+  } finally { await rm(base, { recursive: true, force: true }); }
+});
+
 test('VOLUME bundle refusals: changed byte, unsafe name, duplicate name, not a bundle, empty folder', async () => {
   const base = await mkdtemp(join(tmpdir(), 'bk-vol2-'));
   try {

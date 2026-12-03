@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createOwnerKey, inspectBundle, MIN_PASSPHRASE, openBundle, unlockOwnerKey } from '../../src/backup/nbk.js';
-import { packFolder } from '../../src/backup/volume-import.js';
+import { packFolder, checkBundle, bundleSha256 } from '../../src/backup/volume-import.js';
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const NAME = /^[a-z0-9][a-z0-9-]{0,40}-\d{8}T\d{6}Z\.nbk$/;
@@ -93,8 +93,11 @@ export async function volumePack(openedFolder, bundleFile, { log = console.log }
   const out = resolve(bundleFile);
   if (existsSync(out)) throw Object.assign(new Error(`${out} already exists: nothing overwritten`), { code: 'BUNDLE_EXISTS' });
   const buf = await packFolder(openedFolder); await mkdir(dirname(out), { recursive: true }); await writeFile(out, buf, { flag: 'wx' });
-  log(`Bundle written: ${out} (${Math.round(buf.length / 1024)} KiB). It is NOT encrypted: send it only through the restore step, then delete it.`);
-  return { file: out, bytes: buf.length };
+  const { files, tree } = checkBundle(buf); const sha256 = bundleSha256(buf);
+  log(`Bundle written: ${out} (${Math.round(buf.length / 1024)} KiB, ${files.length} file(s)). It is NOT encrypted: send it only through the restore step, then delete it.
+Bundle SHA-256 (pass it to the import as --sha256): ${sha256}
+Tree fingerprint (the import prints the same one): ${tree}`);
+  return { file: out, bytes: buf.length, sha256, tree, files: files.length };
 }
 
 export async function pull(folder,{ env = process.env, fetchImpl = fetch, log = console.log } = {}) {

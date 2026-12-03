@@ -13,6 +13,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 const FORMAT = 'nordla-volume-bundle'; const VERSION = 1; const MAX_FILES = 200_000;
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+/** One short fingerprint of a whole tree (paths + file checksums, sorted): printed when packing AND when importing, so the owner compares them by eye. */
+export const treeDigest = (files) => sha256(Buffer.from([...files].map((f) => `${f.path} ${f.sha256}`).sort().join(String.fromCharCode(10))));
+export const bundleSha256 = sha256;
 export class VolumeImportError extends Error { constructor(code, message) { super(message); this.name = 'VolumeImportError'; this.code = code; } }
 
 async function listFiles(root) {
@@ -42,31 +45,39 @@ export function checkBundle(buf) {
     if (sha256(data) !== f.sha256) throw new VolumeImportError('CHECKSUM', `a file does not match its checksum: ${f.path}`);
     bytes += data.length; files.push({ path: f.path, sha256: f.sha256, data });
   }
-  return { files, bytes, created_at: doc.created_at ?? null };
+  return { files, bytes, created_at: doc.created_at ?? null, tree: treeDigest(files) };
 }
 
 /** Writes a checked bundle into an EMPTY (or missing) folder. Never overwrites, never leaves the folder. */
 export async function importBundle(buf, target, { log = () => {} } = {}) {
   const out = resolve(target);
   if (existsSync(out) && (await readdir(out)).length) throw new VolumeImportError('TARGET_NOT_EMPTY', `${out} is not empty: an import never overwrites`);
-  const { files, bytes, created_at } = checkBundle(buf);
+  const { files, bytes, created_at, tree } = checkBundle(buf);
   for (const f of files) {
     const dest = resolve(out, ...f.path.split('/'));
     if (!dest.startsWith(out + sep)) throw new VolumeImportError('BAD_PATH', 'a path leaves the target folder: refused');
     await mkdir(dirname(dest), { recursive: true }); await writeFile(dest, f.data, { flag: 'wx' });
     if (sha256(await readFile(dest)) !== f.sha256) throw new VolumeImportError('WRITE_CHECK_FAILED', `written file differs: ${f.path}`);
   }
-  log(`Imported ${files.length} file(s), ${Math.round(bytes / 1024)} KiB (bundle of ${created_at ?? 'unknown date'}) into ${out}; every file matches its checksum.`);
-  return { files: files.length, bytes };
+  log(`Imported ${files.length} file(s), ${Math.round(bytes / 1024)} KiB (bundle of ${created_at ?? 'unknown date'}) into ${out}; every file matches its checksum. Tree fingerprint ${tree}`);
+  return { files: files.length, bytes, tree };
 }
 
 async function readStdin() { const chunks = []; for await (const c of process.stdin) chunks.push(c); return Buffer.concat(chunks); }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [src, target] = process.argv.slice(2);
+  // node src/backup/volume-import.js <bundle|-> <emptyTargetDir> [--sha256 <hex of the whole bundle file>] [--check]
+  //   --sha256 : refuse the bundle (nothing written) unless the whole file has this SHA-256 (printed by volume-pack): catches a transfer cut or altered on the way
+  //   --check  : verify only (format, names, every checksum, fingerprint); writes nothing, the target is not touched
+  const args = process.argv.slice(2);
+  const want = (() => { const i = args.indexOf('--sha256'); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v ?? ''; })();
+  const checkOnly = (() => { const i = args.indexOf('--check'); if (i < 0) return false; args.splice(i, 1); return true; })();
+  const [src, target] = args;
   (async () => {
-    if (!src || !target) { console.log('usage: node src/backup/volume-import.js <bundle|-> <emptyTargetDir>'); process.exitCode = 1; return; }
+    if (!src || (!target && !checkOnly)) { console.log('usage: node src/backup/volume-import.js <bundle|-> <emptyTargetDir> [--sha256 <hex>] [--check]'); process.exitCode = 1; return; }
     const buf = src === '-' ? await readStdin() : await readFile(resolve(src));
+    if (want !== null && sha256(buf) !== want.toLowerCase()) throw new VolumeImportError('BUNDLE_SHA256', `the received bundle (${buf.length} bytes) does not have the expected SHA-256: nothing written, send it again`);
+    if (checkOnly) { const c = checkBundle(buf); console.log(`Bundle OK: ${c.files.length} file(s), ${Math.round(c.bytes / 1024)} KiB, every checksum matches. Tree fingerprint ${c.tree}`); return; }
     await importBundle(buf, target, { log: console.log });
   })().catch((e) => { console.error(`Error (${e.code ?? 'ERROR'}): ${e.message}`); process.exitCode = 1; });
 }
