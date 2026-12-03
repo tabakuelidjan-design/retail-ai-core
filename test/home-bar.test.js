@@ -110,3 +110,12 @@ test('focus: a repaint that replaces the search field gives back focus, caret an
     doc.activeElement = { id: 'other' }; const other = make('nx-hq'); field = other; keepSearchFocus(() => 1)(); assert.equal(other.focused, false);
   } finally { delete globalThis.document; }
 });
+
+test('language: the bar follows the Core\'s ONE language choice (core-language.js), has no language of its own, and repaints on its event', () => {
+  const bar = readFileSync(new URL('../src/sourcing/ui/home-bar.js', import.meta.url), 'utf8');
+  const salon = readFileSync(new URL('../src/sourcing/ui/screens/salon.js', import.meta.url), 'utf8');
+  assert.match(bar, /const lang = \(\) => currentLanguage\(\)/);
+  assert.match(bar, /addEventListener\?\.\(LANG_EVENT, \(\) => repaintHome\(\)\)/);
+  assert.ok(!/homeLang/.test(bar) && !/homeLang/.test(salon), 'no private language state left');
+  assert.match(salon, /lang: currentLanguage\(\)/);
+});

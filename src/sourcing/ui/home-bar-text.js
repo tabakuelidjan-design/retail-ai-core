@@ -39,6 +39,9 @@ const T = Object.freeze({
   role_VIEWER: { fr: 'Lecture seule', nl: 'Alleen lezen', en: 'Read-only' },
 });
 
+/** The bar's words as [fr, nl, en] rows: registered into the Core dictionary (screens/i18n-index.js) so the central translation knows every French text of the bar. */
+export const BAR_ROWS = Object.freeze(Object.values(T).map((r) => [r.fr, r.nl, r.en]));
+
 /** The word `key` in `lang` (French when the language or the key is unknown). */
 export function barText(key, lang = 'fr') {
   const row = T[key];

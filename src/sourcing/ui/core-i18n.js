@@ -4,6 +4,7 @@
 // report, never invented). The language is the one chosen in the Core (core-language.js: `nordla_lang`, Préférences): no second preference.
 // Words that exist in the Paramètres hub (hub-i18n.js: Paramètres, Connexions, Finance, Analyses...) use the same wording as there.
 import { LANGS, LANG_KEY, LANG_EVENT, currentLanguage } from './core-language.js';
+import { BAR_ROWS } from './home-bar-text.js'; // the Core home top bar keeps its three-language table; the central dictionary learns it from there
 
 // [fr, nl, en]
 const ROWS = [
@@ -51,6 +52,7 @@ const ROWS = [
   ['La question n’a pas pu partir', 'De vraag kon niet worden verstuurd', 'The question could not be sent'],
 ];
 const DICT = new Map(ROWS.map(([fr, nl, en]) => [fr, { nl, en }]));
+for (const [fr, nl, en] of BAR_ROWS) if (!DICT.has(fr)) DICT.set(fr, { nl, en });
 const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
 /** Adds the dictionary of another screen group (Sourcing, Stock & Achats). A French sentence already known keeps its first translation. */
 export function registerRows(rows = [], patterns = []) {

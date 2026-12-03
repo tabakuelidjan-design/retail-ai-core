@@ -5,8 +5,8 @@
 //   - the bell reads the person's own alerts (GET /api/notifications/inbox, the Notifications source). No such source on this server = an empty state.
 //   - the account menu uses the existing session: Paramètres pages and POST /api/auth/logout (the server revokes the session, clears both cookies).
 import { barText, roleLabel } from './home-bar-text.js';
-import { applyLanguage } from './core-language.js'; // the saved language also becomes THE Core language (modules follow it)
 import { esc } from './dom.js';
+import { currentLanguage, LANG_EVENT, LANG_KEY } from './core-language.js';
 
 const MIN_QUERY = 2;
 const MAX_RESULTS = 8;
@@ -163,7 +163,8 @@ export function accountHtml({ merchantName = null, role = null, session = true, 
 /** Wires the bar once. `S` = the page state, `api` = the page's authenticated fetch helper (session cookie + CSRF header). Returns { load }. */
 export function createHomeBar({ S, api, repaintHome = () => {} }) {
   const st = (S.nx ??= {});
-  const lang = () => st.homeLang ?? 'fr';
+  const lang = () => currentLanguage(); // the ONE FR / NL / EN choice of the Core (core-language.js): no language of its own
+  if (!globalThis.__nordlaHomeBarLang) { globalThis.__nordlaHomeBarLang = true; globalThis.addEventListener?.(LANG_EVENT, () => repaintHome()); globalThis.addEventListener?.('storage', (e) => { if (e.key === LANG_KEY) repaintHome(); }); }
   const $ = (sel, root = document) => root.querySelector(sel);
   let results = []; let active = -1; let openPop = null; // { kind: 'bell' | 'account', wrap, trigger, el }
 
@@ -172,7 +173,6 @@ export function createHomeBar({ S, api, repaintHome = () => {} }) {
     st.homeBarTried = true;
     const src = barSources(st.homeModules); // each optional source is called only where the server says it exists (no request that ends in a 404)
     api('/api/core/status').then((s) => { st.homeMerchant = merchantNameOf(s); repaintHome(); }, () => {});
-    if (src?.preferences) api('/api/preferences/effective').then((p) => { if (['fr', 'nl', 'en'].includes(p?.language) && p.languageSaved) { st.homeLang = p.language; applyLanguage(p.language); repaintHome(); } }, () => {});
     if (src?.notifications) api('/api/notifications/inbox').then((a) => { st.homeNewsUnread = newsState(a).unread; paintBadge(); }, () => {});
   }
   function paintBadge() {

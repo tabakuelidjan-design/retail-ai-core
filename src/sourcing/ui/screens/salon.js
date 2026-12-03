@@ -2,6 +2,7 @@
 // files run in the tests and on the server), the HTML from nx.js (the five validated screens) and salon-views.js (the detailed panes it reuses). Everything here works OFFLINE: cases and the workspace live on the phone,
 // the server only keeps a copy (and a merge) when it is reachable. No provider is ever called from this screen.
 // Rule of this file: a question's state, an answer and a fact's state each live in the CASE (append-only events), never in a second place. The workspace keeps views, comparisons and snapshots only.
+import { currentLanguage } from '../core-language.js';
 import { newCase, dispatch, assess, recordDecision, suggestCategories } from '/core/case.js';
 import { createFieldEngine } from '/core/field/engine.js';
 import { offerDraft, attributeNameEvents } from '/core/field/offer-import.js';
@@ -181,7 +182,7 @@ export function createSalon(ctx) {
     const e = eng(); const cases = allCases();
     try {
       const name = view.name;
-      if (name === 'nordla') { if (!DEMO_FROM_URL) ctx.loadHomeModules?.(); return nordlaHomeHtml({ demo: DEMO_FROM_URL, modules: S.nx?.homeModules ?? null, decisions: S.nx?.homeDecisions ?? null, sales: S.nx?.homeSales ?? null, connections: S.nx?.homeConnections ?? null, role: S.role ?? null, merchantName: S.nx?.homeMerchant ?? null, lang: S.nx?.homeLang ?? 'fr', query: S.nx?.homeQuery ?? '', newsUnread: S.nx?.homeNewsUnread ?? 0, online: S.online || S.nx?.homeReachable === true, linkConnections: S.nx?.homeModules?.find((x) => x.key === 'core')?.connections_screen === true, error: S.nx?.homeFailed ? 'Les modules ne répondent pas pour le moment. Rechargez la page quand la connexion revient.' : (S.nx?.error ?? '') }); }
+      if (name === 'nordla') { if (!DEMO_FROM_URL) ctx.loadHomeModules?.(); return nordlaHomeHtml({ demo: DEMO_FROM_URL, modules: S.nx?.homeModules ?? null, decisions: S.nx?.homeDecisions ?? null, sales: S.nx?.homeSales ?? null, connections: S.nx?.homeConnections ?? null, role: S.role ?? null, merchantName: S.nx?.homeMerchant ?? null, lang: currentLanguage(), query: S.nx?.homeQuery ?? '', newsUnread: S.nx?.homeNewsUnread ?? 0, online: S.online || S.nx?.homeReachable === true, linkConnections: S.nx?.homeModules?.find((x) => x.key === 'core')?.connections_screen === true, error: S.nx?.homeFailed ? 'Les modules ne répondent pas pour le moment. Rechargez la page quand la connexion revient.' : (S.nx?.error ?? '') }); }
       if (name === 'home') { const ov = overviewOf(cases); return N.homeHtml({ overview: ov, sync: sync(), counts: countsOf(ov), conflicts: Object.keys(S.conflicts ?? {}).length, flash: takeFlash(), now: Date.now(), growth: (() => { try { ctx.loadHomeModules?.(); return ctx.growthHomeCard?.() ?? ''; } catch { return ''; } })() }); }
       if (name === 'new') return N.newHtml({ flash: takeFlash() });
       if (name === 'suppliers') { const ov = overviewOf(cases); const list = filtered(ov); return N.suppliersHtml({ overview: list, total: ov.length, selected, filter, query, sync: sync(), conflicts: Object.keys(S.conflicts ?? {}).length, counts: countsOf(ov), flash: takeFlash() }); }
