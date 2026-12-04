@@ -191,3 +191,35 @@ export function supplierMetricsLine(m) {
   if (a?.status !== 'MEASURED' && d?.status !== 'MEASURED') return `Pas encore assez de livraisons pour mesurer la fiabilité (minimum ${a?.minSample ?? 3} réceptions).${inc}`;
   return `${a.status === 'MEASURED' ? `${pct(a)} des réceptions à l’heure (${a.numerator}/${a.denominator})` : 'ponctualité : pas assez de réceptions'} · ${d.status === 'MEASURED' ? `${pct(d)} de pièces défectueuses (${d.numerator}/${d.denominator})` : 'défauts : pas assez de pièces'}${inc}`;
 }
+
+// ------------------------------------------------------------------ links to the other Nordla modules (Finance, Croissance)
+/**
+ * The two links drawn under the header of Stock & Achats (the common Core menu is hidden when the page is shown inside the Core frame).
+ * `href` = the route of the common menu (src/shared/nordla-core-rail.js MENU): a test keeps both equal. `long` = the full name used in the messages.
+ * The page script writes the href and the icon at start-up (the served HTML carries no absolute address: test/procurement-hosted.test.js guards that).
+ */
+export const MODULE_LINKS = Object.freeze({
+  finance: Object.freeze({ key: 'finance', label: 'Finance', long: 'Finance', href: '/?ouvrir=finance', icon: 'paiement' }),
+  growth: Object.freeze({ key: 'growth', label: 'Croissance', long: 'Développement des ventes (Croissance)', href: '/growth/', icon: 'tendance-hausse' }),
+});
+
+/**
+ * Where a click on one of those links leads, from the module list the Core already serves (GET /api/core/modules). The same doors as the Core home
+ * (nordla-home.js actionOf): Finance opens when the Core says its dashboard is open to this person (dashboard === true); Croissance when its screen is served
+ * inside Nordla (growth_inframe === true). Anything else is an explicit message: never a silent click, never a guessed route, never a way around the rights.
+ * @param {'finance'|'growth'} key
+ * @param {Array<object>|null|undefined} modules the `modules` array of /api/core/modules; null / undefined = it could not be read
+ * @returns {{ go: true, href: string } | { go: false, reason: string, message: string }}
+ */
+export function moduleLinkOutcome(key, modules) {
+  const link = MODULE_LINKS[key];
+  if (!link) return { go: false, reason: 'UNKNOWN_MODULE', message: 'Ce module n’existe pas.' };
+  if (!Array.isArray(modules)) return { go: false, reason: 'STATE_UNKNOWN', message: `L’état de ${link.long} n’a pas pu être vérifié. Réessayez dans un instant.` };
+  const row = modules.find((m) => m?.key === key);
+  if (!row) return { go: false, reason: 'NOT_ON_SERVER', message: `${link.long} n’est pas disponible sur ce serveur.` };
+  const state = String(row.state ?? '');
+  if (state === 'NON ACTIVÉ') return { go: false, reason: 'NOT_ENABLED', message: `${link.long} n’est pas activé pour votre entreprise. Demandez au propriétaire de l’activer.` };
+  if (state === 'ACCÈS RÉSERVÉ') return { go: false, reason: 'FORBIDDEN', message: `Votre rôle ne permet pas d’ouvrir ${link.long}.` };
+  if (key === 'finance' ? row.dashboard === true : row.growth_inframe === true) return { go: true, href: link.href };
+  return { go: false, reason: 'NOT_CONNECTED', message: `${link.long} est activé, mais il n’est pas ouvert pour votre compte ou pas raccordé sur ce serveur.` };
+}

@@ -6,7 +6,7 @@ import { createV1Screens } from './screens-v1.js';
 import * as prefs from './prefs.js';
 import { registerRows, installCoreTranslation } from './core-i18n.js'; // the language chosen in the Core (FR / NL / EN): no selector here
 import { ROWS as I18N_ROWS, PATTERNS as I18N_PATTERNS } from './i18n-rows.js';
-import { buildQuotePayload, parseDecimal, parseInteger, microToString, fmtMoney, fmtDate, fmtTime, setRegional, PO_STATUS_FR, PO_GROUPS, poActions, describeOffer, addToCart, CURRENCIES, fxPlausibility, receiptLinesFrom, precisionWarning, currenciesOf, errText, ERRORS_FR } from './logic.js';
+import { buildQuotePayload, parseDecimal, parseInteger, microToString, fmtMoney, fmtDate, fmtTime, setRegional, PO_STATUS_FR, PO_GROUPS, poActions, describeOffer, addToCart, CURRENCIES, fxPlausibility, receiptLinesFrom, precisionWarning, currenciesOf, errText, ERRORS_FR, moduleLinkOutcome, MODULE_LINKS } from './logic.js';
 
 registerRows(I18N_ROWS, I18N_PATTERNS); installCoreTranslation();
 const $ = (id) => document.getElementById(id);
@@ -49,6 +49,43 @@ function back() { S.stack.pop(); render(); }
 function tab(t) { S.tab = t; S.stack = []; render(); }
 $('back').addEventListener('click', back);
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => tab(b.dataset.tab)));
+
+// ------------------------------------------------------------------ links to Finance and Croissance
+// The common Core menu is hidden when this page is shown inside the Core frame, so these two links stay under the header. Same routes as the common menu (their
+// hrefs); the Core's own module list (GET /api/core/modules) says whether the person may open them: if not, a message says why (see moduleLinkOutcome in logic.js).
+const MODNAV = { modules: undefined, pending: null };
+function loadModules() {
+  MODNAV.pending ??= safeAsync(async () => { const r = await fetch('/api/core/modules', { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return Array.isArray(j?.modules) ? j.modules : null; }, null)
+    .then((m) => { MODNAV.modules = m; MODNAV.pending = null; return m; });
+  return MODNAV.pending;
+}
+function showModuleMessage(text) { const box = $('modnav-msg'); if (!box) return; $('modnav-msg-text').textContent = text; box.hidden = false; }
+function hideModuleMessage() { const box = $('modnav-msg'); if (box) box.hidden = true; }
+const goTop = (href) => { try { window.top.location.assign(href); } catch { window.location.assign(href); } }; // out of the Core frame, like target="_top"
+async function onModuleLink(ev) {
+  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; // new tab / new window: the plain link
+  const key = ev.currentTarget.dataset.module;
+  if (!Array.isArray(MODNAV.modules)) { ev.preventDefault(); await loadModules(); } // not read yet (or the read failed): ask again, then decide
+  const out = moduleLinkOutcome(key, MODNAV.modules);
+  if (out.go) { hideModuleMessage(); if (ev.defaultPrevented) goTop(out.href); return; } // answered already: the browser follows the link itself (target _top)
+  ev.preventDefault(); showModuleMessage(out.message);
+  MODNAV.modules = undefined; loadModules(); // read again in the background: a module enabled meanwhile opens on the next click
+}
+function moduleIcon(id) { // the shared Nordla sprite, as the common menu draws it (built here: the served HTML carries no absolute address)
+  const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); const use = document.createElementNS(NS, 'use');
+  svg.setAttribute('class', 'modnav-ico'); svg.setAttribute('viewBox', '0 0 256 256'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  use.setAttribute('href', `/nordla-assets/icons/sprite.svg#${id}`); svg.append(use); return svg;
+}
+if (HOSTED && $('modnav')) { // hosted only: on a local PC there is no Core to go to
+  document.querySelectorAll('#modnav a[data-module]').forEach((a) => {
+    const link = MODULE_LINKS[a.dataset.module]; if (!link) return;
+    a.setAttribute('href', link.href); a.prepend(moduleIcon(link.icon)); // a real link, reachable by Tab, the same route as the common menu
+    a.addEventListener('click', onModuleLink);
+  });
+  $('modnav').hidden = false;
+  $('modnav-close')?.addEventListener('click', hideModuleMessage);
+  loadModules();
+}
 
 function netBadge() {
   const n = outbox.pending().length; const r = outbox.rejected().length; const b = $('net');

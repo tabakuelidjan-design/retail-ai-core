@@ -2,7 +2,7 @@
 // [fr, nl, en] - matched by EXACT rendered sentence (see src/sourcing/ui/core-i18n.js).
 export const ROWS = [
   // shell
-  ['Retour', 'Terug', 'Back'], ['Accueil Nordla', 'Nordla-startpagina', 'Nordla home'], ['En ligne', 'Online', 'Online'], ['Hors connexion', 'Offline', 'Offline'],
+  ['Aller à', 'Ga naar', 'Go to'], ['Fermer', 'Sluiten', 'Close'], ['Retour', 'Terug', 'Back'], ['Accueil Nordla', 'Nordla-startpagina', 'Nordla home'], ['En ligne', 'Online', 'Online'], ['Hors connexion', 'Offline', 'Offline'],
   ['Réessayer', 'Opnieuw proberen', 'Try again'], ['Navigation', 'Navigatie', 'Navigation'], ['Stock & Achats', 'Voorraad & inkoop', 'Stock & Purchasing'],
   ['Visites', 'Bezoeken', 'Visits'], ['Produits', 'Producten', 'Products'], ['Comparer', 'Vergelijken', 'Compare'], ['Achats', 'Inkoop', 'Purchases'], ['Stock', 'Voorraad', 'Stock'],
   ['Connexion au serveur indisponible. Les données affichées peuvent être anciennes ; vos saisies restent sur ce téléphone et partiront au retour de la connexion. Approuver, commander et réceptionner sont impossibles pour l’instant.', 'Geen verbinding met de server. De getoonde gegevens kunnen verouderd zijn; uw invoer blijft op deze telefoon en wordt verzonden zodra de verbinding terug is. Goedkeuren, bestellen en ontvangen is momenteel niet mogelijk.', 'Server connection unavailable. The data shown may be out of date; your entries stay on this phone and will be sent once the connection is back. Approving, ordering and receiving are not possible for now.'],
@@ -255,6 +255,11 @@ export const ROWS = [
 export const PATTERNS = [
   // shell
   [/^(\d+) à corriger$/, '$1 te corrigeren', '$1 to fix'],
+  [/^L’état de (.+) n’a pas pu être vérifié\. Réessayez dans un instant\.$/, 'De status van $1 kon niet worden gecontroleerd. Probeer het zo meteen opnieuw.', 'The status of $1 could not be checked. Try again in a moment.'],
+  [/^(.+) n’est pas disponible sur ce serveur\.$/, '$1 is niet beschikbaar op deze server.', '$1 is not available on this server.'],
+  [/^(.+) n’est pas activé pour votre entreprise\. Demandez au propriétaire de l’activer\.$/, '$1 is niet geactiveerd voor uw bedrijf. Vraag de eigenaar om het te activeren.', '$1 is not enabled for your business. Ask the owner to enable it.'],
+  [/^Votre rôle ne permet pas d’ouvrir (.+)\.$/, 'Uw rol staat het openen van $1 niet toe.', 'Your role does not allow opening $1.'],
+  [/^(.+) est activé, mais il n’est pas ouvert pour votre compte ou pas raccordé sur ce serveur\.$/, '$1 is geactiveerd, maar niet geopend voor uw account of niet gekoppeld op deze server.', '$1 is enabled, but it is not open for your account or not connected on this server.'],
   [/^(\d+) en attente d’envoi$/, '$1 wachten op verzending', '$1 waiting to be sent'],
   [/^(\d+) saisies? envoyées? au serveur\.$/, '$1 invoer(en) naar de server verzonden.', '$1 entry/entries sent to the server.'],
   [/^Connexion indisponible : données du (.+) à (.+)\.$/, 'Verbinding niet beschikbaar: gegevens van $1 om $2.', 'Connection unavailable: data from $1 at $2.'],
