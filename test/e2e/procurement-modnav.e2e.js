@@ -130,7 +130,7 @@ try {
         await t.close();
       });
 
-      await check(`${where}: when the Core opens the modules, Finance goes to /?ouvrir=finance and Croissance to /growth/ (out of the frame)`, async () => {
+      await check(`${where}: when the Core opens the modules, Finance goes to /?ouvrir=finance and Croissance to /?ouvrir=growth (out of the frame)`, async () => {
         modulesAnswer = { status: 200, body: { modules: OPEN } };
         let { t, c } = await open(framed, width, height);
         let r = await t.eval(c(rectOf('go-finance'))); await pointer(t, r.x, r.y, phone);
@@ -138,8 +138,8 @@ try {
         await t.waitFor("!!document.body && document.body.innerText.includes('CORE_HOME')", 8000).catch(() => { throw new Error('not the Core page'); }); await t.close();
         ({ t, c } = await open(framed, width, height));
         r = await t.eval(c(rectOf('go-growth'))); await pointer(t, r.x, r.y, phone);
-        await t.waitFor("location.pathname === '/growth/'", 8000).catch(async () => { throw new Error(`Croissance did not reach /growth/: ${await topHref(t)}`); });
-        await t.waitFor("!!document.body && document.body.innerText.includes('GROWTH_PAGE')", 8000).catch(() => { throw new Error('not the Growth page'); }); await t.close();
+        await t.waitFor("location.pathname === '/' && location.search === '?ouvrir=growth'", 8000).catch(async () => { throw new Error(`Croissance did not reach /?ouvrir=growth: ${await topHref(t)}`); });
+        await t.waitFor("!!document.body && document.body.innerText.includes('CORE_HOME')", 8000).catch(() => { throw new Error('not the Core page'); }); await t.close();
       });
 
       if (!phone) {

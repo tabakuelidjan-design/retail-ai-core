@@ -34,7 +34,7 @@ test('ML-1 HABB today: both links lead to an explicit message, never to a silent
 test('ML-2 a module the Core opens for this person goes to the route of the common menu', () => {
   const open = [{ key: 'finance', state: 'LECTURE SEULE', dashboard: true }, { key: 'growth', state: 'DISPONIBLE', growth_inframe: true }];
   assert.deepEqual(moduleLinkOutcome('finance', open), { go: true, href: '/?ouvrir=finance' });
-  assert.deepEqual(moduleLinkOutcome('growth', open), { go: true, href: '/growth/' });
+  assert.deepEqual(moduleLinkOutcome('growth', open), { go: true, href: '/?ouvrir=growth' });
 });
 
 test('ML-3 the rights are never bypassed: refused role, enabled but not connected, not enabled', () => {
@@ -70,10 +70,17 @@ test('ML-5 the links are in the page: an anchor per module, target _top, hidden 
   assert.ok(html.indexOf('id="modnav"') > html.indexOf('</header>') && html.indexOf('id="modnav"') < html.indexOf('<nav class="tabs"'), 'between the header and the tabs');
 });
 
-test('ML-6 the destinations ARE the routes of the common Core menu (nothing invented)', () => {
+test('ML-6 the destinations are routes the Core really handles (nothing invented): Finance = the common menu route, Croissance = the Core opener with a ticket', () => {
   const route = (key) => new RegExp(`\\{ key: '${key}', label: '[^']+', path: '([^']+)'`).exec(rail)?.[1];
   assert.equal(route('finance'), MODULE_LINKS.finance.href);
-  assert.equal(route('growth'), MODULE_LINKS.growth.href);
+  const coreLink = read('src/sourcing/ui/core-link.js');
+  const handled = /\[(['a-z, -]+)\]\.includes\(want\)/.exec(coreLink)?.[1] ?? '';
+  const target = (href) => new URL(href, 'https://x').searchParams.get('ouvrir');
+  assert.ok(handled.includes(`'${target(MODULE_LINKS.growth.href)}'`), `core-link.js opens ?ouvrir=${target(MODULE_LINKS.growth.href)} (list: ${handled})`);
+  assert.match(coreLink, /want === 'parle'|\{ finance: 'nx-open-finance' \}/); // Finance's own handler is the other branch of the same function
+  assert.equal(target(MODULE_LINKS.finance.href), 'finance'); assert.equal(MODULE_LINKS.growth.href, '/?ouvrir=growth');
+  // the plain /growth/ page is NOT the link: in SSO-only mode it has no sign-in of its own and says "open it from Nordla"
+  assert.notEqual(MODULE_LINKS.growth.href, '/growth/');
 });
 
 test('ML-7 the page script wires them: hosted only, plain browser behaviour kept for new tabs, the rights decision comes from the Core', () => {

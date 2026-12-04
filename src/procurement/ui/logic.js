@@ -195,12 +195,13 @@ export function supplierMetricsLine(m) {
 // ------------------------------------------------------------------ links to the other Nordla modules (Finance, Croissance)
 /**
  * The two links drawn under the header of Stock & Achats (the common Core menu is hidden when the page is shown inside the Core frame).
- * `href` = the route of the common menu (src/shared/nordla-core-rail.js MENU): a test keeps both equal. `long` = the full name used in the messages.
+ * `href` = the route the CORE opens the module with (Finance: the common menu's route; Croissance: /?ouvrir=growth, the Core opener that exchanges a one-time ticket: the plain /growth/ page has no sign-in of its own
+ * in SSO-only mode and only works when a Growth session already exists): a test keeps both equal to routes src/sourcing/ui/core-link.js really handles. `long` = the full name used in the messages.
  * The page script writes the href and the icon at start-up (the served HTML carries no absolute address: test/procurement-hosted.test.js guards that).
  */
 export const MODULE_LINKS = Object.freeze({
   finance: Object.freeze({ key: 'finance', label: 'Finance', long: 'Finance', href: '/?ouvrir=finance', icon: 'paiement' }),
-  growth: Object.freeze({ key: 'growth', label: 'Croissance', long: 'Développement des ventes (Croissance)', href: '/growth/', icon: 'tendance-hausse' }),
+  growth: Object.freeze({ key: 'growth', label: 'Croissance', long: 'Développement des ventes (Croissance)', href: '/?ouvrir=growth', icon: 'tendance-hausse' }),
 });
 
 /**

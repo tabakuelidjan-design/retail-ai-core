@@ -90,13 +90,13 @@ test('PS-4 HABB TODAY (finance and growth not enabled): the real Core says so, a
   assert.match(moduleLinkOutcome('finance', rows).message, /n’est pas activé pour votre entreprise/);
 });
 
-test('PS-5 AFTER the owner enables them: the same real Core opens both, and the links go to the routes of the common menu', async () => {
+test('PS-5 AFTER the owner enables them: the same real Core opens both, and the links go to the routes the Core opens them with', async () => {
   const env = coreEnvFor(financeEnv(), growthEnv());
   const rows = await coreModules({ env, rights: ['sourcing', 'analytics', 'ecommerce', 'finance', 'growth'] });
   assert.equal(rows.find((r) => r.key === 'finance').dashboard, true);
   assert.equal(rows.find((r) => r.key === 'growth').growth_inframe, true);
   assert.deepEqual(moduleLinkOutcome('finance', rows), { go: true, href: '/?ouvrir=finance' });
-  assert.deepEqual(moduleLinkOutcome('growth', rows), { go: true, href: '/growth/' });
+  assert.deepEqual(moduleLinkOutcome('growth', rows), { go: true, href: '/?ouvrir=growth' });
 });
 
 test('PS-6 the gateways are OFF without their variables: before the services exist, the links say "not available on this server", never a dead click', async () => {
