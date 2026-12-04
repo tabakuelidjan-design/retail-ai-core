@@ -117,7 +117,7 @@ export async function referenceSyncInventory({ shopify, supabase }, opts) {
         const quantity = extractAvailableQuantity(node.inventoryItem, locationSourceId);
         if (quantity === null) continue;
         const [latest] = await supabase.select('inventory_snapshots', {
-          select: 'synced_at',
+          select: 'synced_at,quantity', // quantity: the same-day change rule (a sale writes a new snapshot), mirrored here
           // merchant_id added as defense-in-depth (variantId/locationId are already this merchant's own
           // resolved local ids, so this was safe by construction even before the column existed).
           merchant_id: `eq.${opts.merchantId}`,
@@ -126,7 +126,7 @@ export async function referenceSyncInventory({ shopify, supabase }, opts) {
           order: 'synced_at.desc',
           limit: '1',
         });
-        if (!shouldWriteInventorySnapshot(latest ?? null, now, timeZone)) {
+        if (!shouldWriteInventorySnapshot(latest ?? null, now, timeZone, quantity)) {
           summary.snapshotsSkippedSameDay += 1;
           continue;
         }

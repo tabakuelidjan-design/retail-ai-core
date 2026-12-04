@@ -126,20 +126,20 @@ test('inventory: same snapshots as before across local-day boundaries, DST, gaps
   assert.equal(steady.after, 3);
 
   const moved = (shift) => () => volumeShopify({ variants: variantPages({ quantityShift: shift }) });
-  await run('2026-09-26T21:59:00Z', { shopify: moved(1) }); // 23:59 in Brussels: still the same local day
+  await run('2026-09-26T21:59:00Z', { shopify: moved(1) }); // 23:59 in Brussels: still the same local day, but every quantity moved (sales): one new snapshot each
   await run('2026-09-26T22:01:00Z', { shopify: moved(2) }); // 00:01 on the 27th in Brussels: new snapshots
-  assert.equal(snapshotRows(dbs.batched).length, 344 * 2);
-  await run('2026-09-30T08:00:00Z', { shopify: moved(3) }); // after a gap longer than the lookback window
   assert.equal(snapshotRows(dbs.batched).length, 344 * 3);
+  await run('2026-09-30T08:00:00Z', { shopify: moved(3) }); // after a gap longer than the lookback window
+  assert.equal(snapshotRows(dbs.batched).length, 344 * 4);
 
   // DST ends on 2026-10-25 in Brussels: that local day lasts 25 h.
   await run('2026-10-24T22:30:00Z'); // 00:30 CEST on the 25th
   await run('2026-10-25T22:30:00Z'); // 23:30 CET on the 25th - same local day, nothing written
-  assert.equal(snapshotRows(dbs.batched).length, 344 * 4);
+  assert.equal(snapshotRows(dbs.batched).length, 344 * 5);
 
   // Shopify fails on page 4: the snapshots decided on pages 1-3 are still written.
   await run('2026-10-27T08:00:00Z', { shopify: () => volumeShopify({ failAtCursor: 'v3' }) });
-  assert.ok(snapshotRows(dbs.batched).length > 344 * 4);
+  assert.ok(snapshotRows(dbs.batched).length > 344 * 5);
 });
 
 test('inventory: a snapshot dated after now (clock skew) is still the latest one, as before', async () => {
@@ -154,7 +154,7 @@ test('inventory: a snapshot dated after now (clock skew) is still the latest one
   }
   const { after } = await runBoth(dbs, referenceSyncInventory, syncInventory, { timeZone: 'UTC', now: new Date('2026-09-26T08:00:00Z') });
   assert.deepEqual(snapshotRows(dbs.batched), snapshotRows(dbs.reference));
-  assert.equal(snapshotRows(dbs.batched).length, 4 + 343); // only var-6 / loc-1 already has today's snapshot
+  assert.equal(snapshotRows(dbs.batched).length, 4 + 344); // var-6 / loc-1 already has today's snapshot, but Shopify reports another quantity than the seeded 1: it moved, so it is written too
   assert.equal(after, 4);
 });
 
