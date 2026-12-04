@@ -19,6 +19,22 @@ export function whenCoreFrameDrawn(then, timeoutMs = 20000) {
 }
 
 /**
+ * True once the home has the module list (or knows it cannot get it): modules-panel.js sets `data-nx-modules` on <html> when loadHomeModules ends.
+ * Without a page (tests, workers) there is nothing to wait for. Before that, every entry of the home menu is drawn inert: a module opened by a deep link
+ * copies the menu into its frame at that moment, so Analyses, Stock & Achats and the others would be dead links inside the frame.
+ */
+const modulesKnown = () => { const el = typeof document !== 'undefined' ? document.documentElement : null; return !el || !!el.dataset?.nxModules; };
+
+/** Runs `then` once the module list is known; after `timeoutMs` it runs anyway (the frame then shows what it has, as before). */
+export function whenModulesKnown(then, timeoutMs = 6000) {
+  if (modulesKnown()) return then();
+  let done = false; let timer = null;
+  const go = () => { if (done) return; done = true; document.removeEventListener('nordla:modules', go); clearTimeout(timer); then(); };
+  document.addEventListener('nordla:modules', go);
+  timer = setTimeout(go, timeoutMs);
+}
+
+/**
  * The Paramètres entry has no page of its own on every deployment: /settings (the overview) is served only where the Connections module is
  * built, while /settings/security is served wherever Security is. Returns the first of these pages the server really has, embedded.
  */
@@ -52,7 +68,7 @@ export function openFromLink() {
   if (!want) return;
   if (['analytics', 'sourcing', 'procurement', 'growth', 'settings', 'settings-connections'].includes(want)) {
     history.replaceState(null, '', '/');
-    whenCoreFrameDrawn(() => document.dispatchEvent(new CustomEvent('nordla:module', { detail: { module: want, path: params.get('path') } })));
+    whenCoreFrameDrawn(() => whenModulesKnown(() => document.dispatchEvent(new CustomEvent('nordla:module', { detail: { module: want, path: params.get('path') } }))));
     return;
   }
   if (want === 'parle') { history.replaceState(null, '', '/'); document.dispatchEvent(new CustomEvent('nordla:parle')); return; }

@@ -616,7 +616,7 @@ const CORE_EMBED_MODULES = Object.freeze({
   sourcing: { title: 'Sourcing', url: '/sourcing?embedded=1' },
   procurement: { title: 'Stock & Achats', url: '/procurement/?tab=stock&embedded=1' },
   settings: { title: 'Paramètres', url: '/settings?embedded=1' },
-  growth: { title: 'Développement des ventes', url: '/growth/#/dropoff', ticket: 'growth' },
+  growth: { title: 'Développement des ventes', url: '/growth/#/opportunities', ticket: 'growth' },
   ecommerce: { title: 'E-commerce', url: '/ecommerce/?embedded=1' },
   'settings-connections': { title: 'Paramètres', url: '/settings/connections?embedded=1' },
 });
@@ -684,11 +684,11 @@ function openCoreModule(key, requestedPath) {
   if (module.ticket === 'growth') {
     // Growth opens with a single-use Core ticket for THIS session. The ticket travels only in a POST body; Growth answers with its own session cookie on this origin, then the frame shows Growth.
     frame.src = 'about:blank';
-    api('/api/core/growth/open', { method: 'POST', body: JSON.stringify({ to: 'dropoff' }) }).then((r) => {
+    api('/api/core/growth/open', { method: 'POST', body: JSON.stringify({ to: 'opportunities' }) }).then((r) => {
       const ticket = typeof r?.url === 'string' ? new URL(r.url, location.href).searchParams.get('t') : null;
       if (!ticket) throw new Error('no ticket');
       return fetch('/growth/sso', { method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(S.authMode === 'session' ? { 'x-nordla-csrf': csrfToken() } : {}) }, body: new URLSearchParams({ t: ticket, to: 'dropoff' }).toString() });
-    }).then(() => { frame.src = '/growth/#/dropoff'; }).catch(() => { frame.src = module.url; });
+    }).then(() => { frame.src = '/growth/#/opportunities'; }).catch(() => { frame.src = module.url; });
   } else if (key === 'settings' && moduleUrl === module.url) {
     // the Paramètres entry (no sub-page asked): /settings is not served everywhere, so open the first settings page the server really has
     frame.src = 'about:blank';

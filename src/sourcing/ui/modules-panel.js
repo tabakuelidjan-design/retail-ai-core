@@ -33,6 +33,7 @@ export function createModulesPanel({ S, api, refresh, repaintHome: repaintRaw = 
       api('/api/connections').then((o) => { st.homeConnections = connectionRows(o) ?? 'UNAVAILABLE'; repaintHome(); }, () => { st.homeConnections = 'UNAVAILABLE'; repaintHome(); });
     }
     repaintHome();
+    if (typeof document !== 'undefined') { document.documentElement.dataset.nxModules = st.homeFailed ? 'failed' : 'ready'; document.dispatchEvent(new CustomEvent('nordla:modules')); } // the menu is drawn with its real entries: a deep link may now copy it into a module frame
   }
   async function post(path, body, after) { st.busy = true; st.error = ''; refresh(); let failed = false; try { const r = await api(path, { method: 'POST', body: JSON.stringify(body ?? {}) }); after?.(r); /* NOT after?.(await api()): optional chaining would skip the request itself when there is no callback */ } catch (e) { failed = true; fail(e); } st.busy = false; await load({ preserveError: failed }); }
   const val = (id) => document.getElementById(id)?.value.trim() ?? '';
