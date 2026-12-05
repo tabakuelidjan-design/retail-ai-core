@@ -34,7 +34,12 @@ export function createSessionGate({ identity, security, moduleCode = 'sourcing',
       const token = security.cookies.read(req.headers.cookie).session;
       const a = token ? await identity.resolveAccessSession(token) : null;
       const flags = { ...(features.recovery ? { recovery: true } : {}), ...(features.ssoOnly === true ? { ssoOnly: true } : {}) };
-      json(res, 200, a?.ok ? { mode: 'session', authenticated: true, role: a.role, ...flags } : { mode: 'session', authenticated: false, ...flags });
+      // A valid session whose CSRF cookie is missing or wrong (cleared by the browser, an old tab, a partial sign-out) would refuse every change with a bare
+      // FORBIDDEN and no way out but signing in again: put the CSRF cookie back. It is derived from this very session cookie (HMAC), so nothing new is granted,
+      // and the change check itself (exact Origin, cookie = header = expected token) is untouched.
+      const have = security.cookies.read(req.headers.cookie).csrf; const expected = a?.ok ? security.csrfTokenFor(token) : null;
+      const reissue = expected && have !== expected ? { 'set-cookie': [security.cookies.csrfCookie(expected)] } : {};
+      json(res, 200, a?.ok ? { mode: 'session', authenticated: true, role: a.role, ...flags } : { mode: 'session', authenticated: false, ...flags }, reissue);
       return true;
     }
     if (pathname === '/api/auth/login') {
