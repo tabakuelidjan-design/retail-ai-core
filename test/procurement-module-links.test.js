@@ -1,4 +1,4 @@
-// Stock & Achats: the two links to Finance and Croissance (the common Core menu is hidden inside the Core frame, so the owner had nothing to click).
+// Stock & Achats: the Core decision for Finance / Croissance links (logic.js, still used by test/habb-production-shape.test.js). The two on-page shortcuts were REMOVED on 2026-12-05 (ML-5 guards it); Finance and Croissance open from the main menu.
 // Pure decision + the page structure + the routes (kept equal to the common menu) + the translations + the Stock freshness fix that must stay in place.
 // The real-browser clicks (computer, phone, keyboard) are in test/e2e/procurement-modnav.e2e.js.
 import test from 'node:test';
@@ -56,18 +56,12 @@ test('ML-4 the list could not be read: a message that says so, no navigation; an
   assert.equal(moduleLinkOutcome('hack', HABB).go, false);
 });
 
-test('ML-5 the links are in the page: an anchor per module, target _top, hidden until the script runs, a message area, the tabs untouched, no absolute address in the served HTML', () => {
-  assert.match(html, /<nav class="modnav" id="modnav" aria-label="Autres modules Nordla" hidden>/);
-  const a = (id) => new RegExp(`<a class="modnav-link" id="${id}" data-module="(\\w+)" target="_top"`).exec(html);
-  const fin = a('go-finance'); const gro = a('go-growth');
-  assert.ok(fin && gro, 'both anchors exist');
-  assert.equal(fin[1], 'finance'); assert.equal(gro[1], 'growth');
-  assert.doesNotMatch(html, /(?:src|href)="\/(?!nordla-core-rail\.(?:js|css)")/, 'the guard of test/procurement-hosted.test.js: the routes and icons are written by the script');
-  assert.match(html, /<span>Finance<\/span>/); assert.match(html, /<span>Croissance<\/span>/);
-  assert.match(html, /id="modnav-msg" class="banner modnav-msg" role="status" aria-live="polite" hidden/);
-  assert.match(html, /id="modnav-close"/);
-  assert.match(html, /<nav class="tabs" aria-label="Navigation">/); assert.match(html, /data-tab="stock"/); // the existing screen is unchanged
-  assert.ok(html.indexOf('id="modnav"') > html.indexOf('</header>') && html.indexOf('id="modnav"') < html.indexOf('<nav class="tabs"'), 'between the header and the tabs');
+test('ML-5 the two shortcuts "Aller à — Finance / Croissance" are gone from Stock & Achats (owner, 2026-12-05): no markup, no script, no style; the tabs are untouched', () => {
+  assert.doesNotMatch(html, /modnav|go-finance|go-growth|Aller à/);
+  assert.doesNotMatch(app, /modnav|moduleLinkOutcome|MODULE_LINKS|\/api\/core\/modules/);
+  assert.doesNotMatch(read('src/procurement/ui/app.css'), /modnav/);
+  assert.match(html, /<nav class="tabs" aria-label="Navigation">/); for (const t of ['visits', 'stock']) assert.match(html, new RegExp(`data-tab="${t}"`));
+  assert.match(html, /<\/header>\s*<div id="offline"/, 'the header is followed directly by the offline banner');
 });
 
 test('ML-6 the destinations are routes the Core really handles (nothing invented): Finance = the common menu route, Croissance = the Core opener with a ticket', () => {
@@ -81,23 +75,6 @@ test('ML-6 the destinations are routes the Core really handles (nothing invented
   assert.equal(target(MODULE_LINKS.finance.href), 'finance'); assert.equal(MODULE_LINKS.growth.href, '/?ouvrir=growth');
   // the plain /growth/ page is NOT the link: in SSO-only mode it has no sign-in of its own and says "open it from Nordla"
   assert.notEqual(MODULE_LINKS.growth.href, '/growth/');
-});
-
-test('ML-7 the page script wires them: hosted only, plain browser behaviour kept for new tabs, the rights decision comes from the Core', () => {
-  assert.match(app, /moduleLinkOutcome/);
-  assert.match(app, /if \(HOSTED && \$\('modnav'\)\)/);
-  assert.match(app, /querySelectorAll\('#modnav a\[data-module\]'\)/);
-  assert.match(app, /ev\.metaKey \|\| ev\.ctrlKey \|\| ev\.shiftKey \|\| ev\.altKey/);
-  assert.match(app, /fetch\('\/api\/core\/modules'/);
-  assert.match(app, /showModuleMessage\(out\.message\)/);
-  assert.doesNotMatch(app, /modnav[^\n]*innerHTML/); // text only
-});
-
-test('ML-8 the icons the links use exist in the shared sprite the page already loads, and the script writes route + icon from MODULE_LINKS', () => {
-  const sprite = read('src/shared/assets/nordla/icons/sprite.svg');
-  for (const l of Object.values(MODULE_LINKS)) assert.match(sprite, new RegExp(`id="${l.icon}"`), l.icon);
-  assert.match(app, /a\.setAttribute\('href', link\.href\); a\.prepend\(moduleIcon\(link\.icon\)\)/);
-  assert.match(app, /sprite\.svg#\$\{id\}/);
 });
 
 test('ML-9 every message is translated (NL / EN) by the page dictionary, for both modules', () => {
