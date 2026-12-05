@@ -620,6 +620,14 @@ const CORE_EMBED_MODULES = Object.freeze({
   ecommerce: { title: 'E-commerce', url: '/ecommerce/?embedded=1' },
   'settings-connections': { title: 'Paramètres', url: '/settings/connections?embedded=1' },
 });
+/** Growth cannot be opened for this person: the Core says so in place of the frame (never a blank frame, never the /growth/ page). */
+function showGrowthClosed(frame, notEnabled) {
+  if (!frame?.isConnected) return;
+  const head = notEnabled ? 'Accès non activé' : 'Ouverture impossible';
+  const text = notEnabled ? 'Développement des ventes n’est pas activé pour votre entreprise. Demandez au propriétaire de l’activer.' : 'Développement des ventes n’a pas pu s’ouvrir. Revenez à l’accueil et réessayez.';
+  frame.insertAdjacentHTML('afterend', `<div class="nx-module-unavailable" role="status" data-nx-growth-closed="${notEnabled ? 'not-enabled' : 'failed'}"><h2>${head}</h2><p>${text}</p></div>`);
+  frame.remove();
+}
 /** These modules keep their own features, but render inside the persistent Core frame and share its session. */
 function openCoreModule(key, requestedPath) {
   const module = CORE_EMBED_MODULES[key];
@@ -683,12 +691,21 @@ function openCoreModule(key, requestedPath) {
   }
   if (module.ticket === 'growth') {
     // Growth opens with a single-use Core ticket for THIS session. The ticket travels only in a POST body; Growth answers with its own session cookie on this origin, then the frame shows Growth.
+    // When Growth is not open to this person (the module list says so, or the server refuses with 403), the Core says it in place of the frame: the plain /growth/ page is NEVER loaded as a fallback
+    // (without a Growth session it only asks the Core again, which repeats requests without end).
+    const growthRow = (S.nx?.homeModules ?? []).find((m) => m?.key === 'growth');
+    if (growthRow && (growthRow.state === 'NON ACTIVÉ' || growthRow.state === 'ACCÈS RÉSERVÉ')) showGrowthClosed(frame, true);
+    else {
     frame.src = 'about:blank';
     api('/api/core/growth/open', { method: 'POST', body: JSON.stringify({ to: 'opportunities' }) }).then((r) => {
       const ticket = typeof r?.url === 'string' ? new URL(r.url, location.href).searchParams.get('t') : null;
       if (!ticket) throw new Error('no ticket');
       return fetch('/growth/sso', { method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(S.authMode === 'session' ? { 'x-nordla-csrf': csrfToken() } : {}) }, body: new URLSearchParams({ t: ticket, to: 'dropoff' }).toString() });
-    }).then(() => { frame.src = '/growth/#/opportunities'; }).catch(() => { frame.src = module.url; });
+    }).then((r) => {
+      if (!r || !(r.ok || r.type === 'opaqueredirect')) throw Object.assign(new Error('growth sso refused'), { status: r?.status ?? 0 });
+      if (frame.isConnected) frame.src = '/growth/#/opportunities';
+    }).catch((e) => showGrowthClosed(frame, e?.status === 403));
+    }
   } else if (key === 'settings' && moduleUrl === module.url) {
     // the Paramètres entry (no sub-page asked): /settings is not served everywhere, so open the first settings page the server really has
     frame.src = 'about:blank';
