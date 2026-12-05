@@ -9,7 +9,7 @@ test('Growth checks MFA on an existing session and refuses data before any read 
   const merchantId = '11111111-1111-4111-8111-111111111111';
   const access = { ok: true, merchantId, userId: 'synthetic-person', role: 'OWNER', module: 'growth' };
   const identity = { context: { module: 'growth' }, authenticateAndOpenSession: async () => { logins++; return { ok: false }; }, resolveAccessSession: async () => access };
-  const security = { module: 'growth', guardRead: () => ({ ok: true }), guardMutation: async () => ({ ok: true, access }), cookies: { read: () => ({ session: 'synthetic-session' }) } };
+  const security = { module: 'growth', guardRead: () => ({ ok: true }), guardMutation: async () => ({ ok: true, access }), cookies: { read: () => ({ session: 'synthetic-session' }) }, csrfTokenFor: () => null };
   const mfaRule = createMfaRule({ ttlMs: 0, supabase: { rpc: async () => {
     if (unavailable) throw new Error('synthetic outage');
     return { required, compliant, privileged: ['OWNER','ADMIN'].includes(access.role) };
