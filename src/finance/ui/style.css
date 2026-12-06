@@ -962,6 +962,12 @@ button.primary, .btn.primary { box-shadow: 0 1px 2px rgba(32,56,78,.28); }
 .metric-note { margin-top: 6px; color: var(--muted); font-size: 10.5px; }
 .metric-note .good { color: var(--ok); font-weight: 700; } .metric-note .bad { color: var(--bad); font-weight: 700; }
 .metric-spark { height: 46px; align-self: end; } .metric-spark svg { width: 100%; height: 100%; }
+.fin-shopify-sales { display: block; margin-top: 14px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); text-decoration: none; color: inherit; }
+.fin-shopify-sales__title { font-size: 11.5px; color: var(--ink-soft); margin-bottom: 5px; }
+.fin-shopify-sales__value { font-family: var(--serif); font-size: 22px; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.fin-shopify-sales__unit { font-family: inherit; font-size: 11.5px; color: var(--muted); }
+.fin-shopify-sales__note { margin-top: 6px; color: var(--muted); font-size: 10.5px; }
+.fin-shopify-sales--off { opacity: .8; }
 @media (max-width: 1179px) { .metric-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .metric-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .metric { grid-template-columns: 36px 1fr; padding: 12px; } .metric-spark { display: none; } }
 

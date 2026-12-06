@@ -259,10 +259,26 @@ export function createFinanceApp(deps) {
     return input;
   }
 
+  // ---------- Shopify sales (shop + web) of the month, for the overview ----------
+  // The accountant pack's OWN retail figures (same retail ledger, same computePack): products + shipping, excl. VAT, after refunds, month to date.
+  // It never reads a Finance document, so an invoice (linked to a Shopify order or not) can neither add to it nor remove from it. It is NOT added to
+  // the issued-invoices figure: the two are shown side by side. Read-only; a failure here is reported as UNAVAILABLE and never breaks the overview.
+  async function shopifySalesThisMonth(today) {
+    if (!retail) return { status: 'UNAVAILABLE', reason: 'RETAIL_UNAVAILABLE' };
+    const start = `${today.slice(0, 7)}-01`;
+    try {
+      const r = (await computePack(start, today)).retail;
+      const exVat = r.total_net_sales_ex_vat ?? r.net_sales_ex_vat;
+      if (typeof exVat !== 'number') return { status: 'UNAVAILABLE', reason: 'NO_FIGURE' };
+      return { status: 'OK', period: { start, end: today }, orders: r.orders, netExVatCents: Math.round(exVat * 100), shippingIncluded: true, shippingCoverage: r.shipping?.coverage ?? null, source: 'accountant_pack' };
+    } catch { return { status: 'UNAVAILABLE', reason: 'READ_FAILED' }; }
+  }
+
   // ---------- overview ----------
   async function overview(svc, settings) {
     // Supplier invoices do not depend on the documents: their read starts now, in parallel with the document reads.
     const supplierInvoicesP = store.listSupplierInvoices(merchantId).catch(() => []);
+    const shopifySalesP = shopifySalesThisMonth(clock.today());
     // EUR-only: documents in another currency stay visible in their own screens but never enter these totals
     const allDocs = await loadDocsForReports(store, merchantId);
     const docs = allDocs.filter(({ doc }) => isNative(doc, settings.defaults.currency));
@@ -314,6 +330,7 @@ export function createFinanceApp(deps) {
     return {
       invoiceStatus,
       revenue: { thisMonth: m(revenueThis), thisMonthCents: revenueThis, changePct: pctChange(revenueThis, revenueLast) },
+      shopifySales: await shopifySalesP,
       expenses: { thisMonth: m(expenseThis), thisMonthCents: expenseThis, changePct: pctChange(expenseThis, expenseLast) },
       topSuppliers, supplierTotalCents: supplierTotal,
       asOf: today, currency: cur,

@@ -481,11 +481,22 @@ async function viewOverview() {
     // sparklines (never a separate fabricated trend) - loadChart(6) populates `lastCashflowRows`.
     let lastCashflowRows = [];
     box.appendChild(h('div', { class: 'metric-grid' },
-      metric('doc', tt('Revenue'), fmtMoney(o.revenue.thisMonthCents, cur), h('span', null, trendNote(o.revenue.changePct), ` ${tt('vs. last month')}`), h('span', { id: 'spark-revenue' }), '#/invoices'),
+      metric('doc', tt('Invoices issued in Nordla'), fmtMoney(o.revenue.thisMonthCents, cur), h('span', null, trendNote(o.revenue.changePct), ` ${tt('vs. last month')}`), h('span', { id: 'spark-revenue' }), '#/invoices'),
       metric('coins', 'Expenses', fmtMoney(o.expenses.thisMonthCents, cur), h('span', null, trendNote(o.expenses.changePct, false), ` ${tt('vs. last month')}`), h('span', { id: 'spark-expenses' }), '#/purchases'),
       // #2: no wrapped "Not connected" text - a quiet dash and a compact CTA until a real balance exists.
       metric('building', tt('Cash position'), treasury?.observed?.liquidCents != null ? fmtMoney(treasury.observed.liquidCents, cur) : '— €', treasury?.observed?.liquidCents != null ? null : h('a', { href: '#/bank' }, tt('Connect the bank')), null, '#/bank'),
       metric('clock', tt('Amount to collect'), fmtMoney(o.amounts.outstandingCents, cur), h('span', null, plural(o.counts.unpaid, '{0} unpaid invoice', '{0} unpaid invoices')), null, '#/receivables')));
+    // "Shopify sales - shop and web": the accountant pack's own retail figure (month to date, excl. VAT, shipping included), shown BESIDE - never added to - the issued invoices.
+    // An invoice linked to a Shopify order adds nothing to it: it is read from the retail ledger only (server: shopifySalesThisMonth).
+    const ss = o.shopifySales;
+    const dmy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+    box.appendChild(ss && ss.status === 'OK'
+      ? h('a', { class: 'fin-shopify-sales', href: '#/pack' },
+        h('div', { class: 'fin-shopify-sales__title' }, tt('Shopify sales — shop and web'), ' ›'),
+        h('div', { class: 'fin-shopify-sales__value' }, fmtMoney(ss.netExVatCents, cur), ' ', h('span', { class: 'fin-shopify-sales__unit' }, tt('excl. VAT, shipping included'))),
+        h('div', { class: 'fin-shopify-sales__note' }, tt('From {0} to {1}', dmy(ss.period.start), dmy(ss.period.end)), ' · ', plural(ss.orders, '{0} Shopify order', '{0} Shopify orders'), ss.shippingCoverage === 'PARTIAL' ? ' · ' + tt('shipping not captured on some orders') : ''),
+        h('div', { class: 'fin-shopify-sales__note' }, tt('Not added to the invoices issued in Nordla: an invoice linked to a Shopify order adds nothing here.')))
+      : h('div', { class: 'fin-shopify-sales fin-shopify-sales--off' }, h('div', { class: 'fin-shopify-sales__title' }, tt('Shopify sales — shop and web')), h('div', { class: 'fin-shopify-sales__note' }, tt('Shopify sales are not available right now.'))));
     // #8: a derived figure from real numbers already shown above - explicitly labelled so it can never be read
     // as accounting net profit (no depreciation, no accruals, no tax, no cost of goods - just invoiced revenue
     // minus accepted supplier bills for the same month).
