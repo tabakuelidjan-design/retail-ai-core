@@ -60,7 +60,8 @@ function h(tag, attrs, ...kids) {
 /** Append only when there is something to append (a conditional element may be null). */
 const mount = (parent, node) => { if (node) parent.appendChild(node); return parent; };
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
-const show = (...nodes) => { clear(app); nodes.forEach((n) => app.appendChild(n)); };
+let coreNoticeOn = false; // while the "reconnect" / "unavailable" screen is up, a slower request of the previous screen must not paint over it; route() (navigation, retry) clears it
+const show = (...nodes) => { if (coreNoticeOn) return; clear(app); nodes.forEach((n) => app.appendChild(n)); };
 
 // Navigation race guard: a view whose data arrives after a newer view has started must not render over it.
 // Each call to begin() returns a token; only the most recent token is still current.
@@ -111,10 +112,13 @@ async function api(method, path, body) {
   // Under the Nordla Core gateway every change also carries the Core CSRF token (the Core cookie, checked by Core on each change).
   // Finance keeps its own token (X-CSRF-Token) on top: both are required. Standalone (no Core cookie) the header is simply absent.
   const core = method !== 'GET' ? coreCsrf() : '';
-  const res = await fetch(FIN_API_BASE + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrf || '', ...(core ? { 'x-nordla-csrf': core } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  // under Core: Finance does not answer (no network, or the first session answer takes more than 15 s) -> status 0; a failed READ shows the "unavailable" screen, a failed write is reported by its own form, which keeps what was typed
+  const res = await fetch(FIN_API_BASE + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrf || '', ...(core ? { 'x-nordla-csrf': core } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), ...(isEmbedded() && path.startsWith('api/session') && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(15000) } : {}) }).catch((e) => { if (isEmbedded()) { if (method === 'GET') renderCoreNotice('unavailable'); throw new ApiError(0, null); } throw e; });
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('application/json') ? await res.json() : null;
   // session expired: back to the Nordla sign-in when Finance runs under Core (never a Finance token form inside Core)
+  if (method === 'GET' && isEmbedded() && (res.status === 502 || res.status === 503 || res.status === 504)) { renderCoreNotice('unavailable'); throw new ApiError(res.status, data); } // the gateway says Finance is down
+  if (res.status === 401 && path !== 'api/login' && isEmbedded()) { state.csrf = null; renderCoreNotice('expired'); throw new ApiError(401, data); }
   if (res.status === 401 && path !== 'api/login' && state.nordlaHome) { state.csrf = null; window.top.location.assign(state.nordlaHome); throw new ApiError(401, data); }
   if (res.status === 401 && path !== 'api/login') { state.csrf = null; renderLogin(); throw new ApiError(401, data); }
   if (!res.ok) throw new ApiError(res.status, data);
@@ -338,8 +342,25 @@ function applyAccent() { const a = state.settings && state.settings.branding && 
 /** @param {object} [pre] a /api/settings payload already received (startup: /api/session?include=settings) */
 async function loadSettings(pre) { const r = pre ?? await api('GET', 'api/settings'); state.timeZone = r.timeZone; state.settings = r.settings; state.missing = r.missing; state.regimes = r.vatRegimes; applyAccent(); return r; }
 
+// ---------- inside Nordla Core: session and availability screens (the technical token form is never shown there) ----------
+function isEmbedded() { return typeof finApiBase === 'string' && finApiBase !== ''; }
+/** Finance does not answer: no network (status 0, set by api() under Core) or the gateway says the service is down. A bug in a screen is NOT this. */
+function unavailableError(e) { return e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504); }
+/** kind 'expired': the Nordla session ended, the way back is the Nordla sign-in. kind 'unavailable': the session is still valid, Finance does not answer, try again. */
+function renderCoreNotice(kind) {
+  const expired = kind === 'expired';
+  const action = expired ? h('a', { class: 'btn primary', href: state.nordlaHome || '/' }, tt('Back to the Nordla sign-in')) : h('button', { class: 'primary', type: 'button', on: { click: () => { route(); } } }, tt('Retry'));
+  coreNoticeOn = false;
+  show(h('div', { class: 'shell shell-embedded' }, h('div', { class: 'mainarea' }, h('main', { class: 'main premium' }, h('div', { class: 'login card', role: 'alert', 'data-fin-notice': kind },
+    h('h1', null, expired ? tt('Reconnect to Nordla') : tt('Finance is temporarily unavailable')),
+    h('p', { class: 'muted' }, expired ? tt('Your Nordla session has ended. Sign in again to open Finance.') : tt('Your Nordla session is still valid, but Finance is not answering. Try again in a moment.')),
+    action)))));
+  coreNoticeOn = true;
+}
+
 // ---------- login ----------
 function renderLogin() {
+  if (isEmbedded()) { renderCoreNotice('expired'); return; } // under Nordla the way in is Nordla, never the shared access token
   // Hosted SSO-only mode: the server refuses the shared token, so no token form is shown; the way in is Nordla Core.
   if (state.ssoOnly) {
     show(h('div', { class: 'login card' }, h('h1', null, 'Finance'), h('p', { class: 'muted' }, tt('Open Finance from Nordla Core. This dashboard does not accept a direct access token.')), state.nordlaHome ? h('a', { class: 'primary', href: state.nordlaHome }, tt('Back to Nordla')) : null));
@@ -1411,12 +1432,13 @@ try {
 /** SSO-only mode and the way back to Nordla, known before the sign-in decision (deploy/finance-sso-only-staging, N0). */
 function noteSso(s) { state.ssoOnly = s.ssoOnly === true; state.nordlaHome = s.nordlaHome || null; }
 async function route() {
+  coreNoticeOn = false;
   // Inside Core: the Finance frame (header and horizontal menu) appears at once, before the session answer; the screen follows.
   if (!state.csrf && typeof finApiBase === 'string' && finApiBase) {
     show(h('div', { class: 'shell shell-embedded' }, h('div', { class: 'mainarea' }, h('nav', { class: 'fin-hnav', 'aria-label': 'Finance navigation' }, FIN_HNAV.map((item) => h('a', { href: item.href }, h('span', { class: 'fin-hnav-icon', style: `color:${item.colour}` }, svgIcon(item.icon, 18)), h('span', { class: 'fin-hnav-label' }, tr(item.label))))), h('main', { class: 'main premium' }, h('p', { class: 'muted', role: 'status' }, tt('Loading...'))))));
   }
   // One request instead of two at startup: the session answer carries the settings when signed in.
-  if (!state.csrf) { try { const s = finPrefetchedSession ? (finPrefetchedSession.authenticated ? finPrefetchedSession : await api('GET', 'api/session?include=settings')) : await api('GET', 'api/session?include=settings'); finPrefetchedSession = null; noteSso(s); if (s.authenticated) { state.csrf = s.csrf; state.nordlaHome = s.nordlaHome || null; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return renderLogin(); } }
+  if (!state.csrf) { try { const s = finPrefetchedSession ? (finPrefetchedSession.authenticated ? finPrefetchedSession : await api('GET', 'api/session?include=settings')) : await api('GET', 'api/session?include=settings'); finPrefetchedSession = null; noteSso(s); if (s.authenticated) { state.csrf = s.csrf; state.nordlaHome = s.nordlaHome || null; await loadSettings(s.settings); } else return renderLogin(); } catch (e) { return isEmbedded() ? renderCoreNotice(e instanceof ApiError && e.status === 401 ? 'expired' : 'unavailable') : renderLogin(); } }
   if (pendingBankReturn) { const ret = pendingBankReturn; pendingBankReturn = null; await processBankReturn(ret); }
   const [path, qs] = (location.hash.slice(1) || '/').split('?'); const q = new URLSearchParams(qs || ''); const parts = path.split('/').filter(Boolean);
   try {
@@ -1443,7 +1465,7 @@ async function route() {
     if (parts[0] === 'treasury') return await viewTreasury();
     if (parts[0] === 'settings') return await viewSettings();
     location.hash = '#/';
-  } catch (e) { if (!(e instanceof ApiError && e.status === 401)) fail(e); }
+  } catch (e) { if (e instanceof ApiError && e.status === 401) return; if (isEmbedded() && unavailableError(e)) return renderCoreNotice('unavailable'); fail(e); }
 }
 window.addEventListener('hashchange', route);
 // start once every script (app, workspace views, i18n dictionaries) has loaded

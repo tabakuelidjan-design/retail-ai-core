@@ -584,6 +584,8 @@ async function startFinanceSession() {
   if (!again || !again.authenticated) throw new Error('finance session');
   return again;
 }
+/** What stopped Finance from opening: 'expired' = the Core refused the session (401); 'unavailable' = no answer or a gateway error (no status, 502, 504); 'other' = anything else (not enabled, not connected...), unchanged. */
+const financeFailureKind = (e) => (e && e.status === 401 ? 'expired' : (!e || e.status == null || e.status === 502 || e.status === 504 ? 'unavailable' : 'other'));
 async function openFinance() {
   S.parlePage = false;
   const o = $('#overlay'); o.hidden = false; o.className = 'show nxa-overlay';
@@ -595,7 +597,23 @@ async function openFinance() {
   homeAsLink(aside.querySelector('ul > li')); // "Tableau de bord" is a real link to the Core home, same tab
   o.innerHTML = `<div class="nx-home nxp-shell nx-finance-core">${top.outerHTML}${aside.outerHTML}<div class="nx-h-main"><div class="nx-finance-panel" data-nx-finance><p class="nx-finance-loading" role="status">Ouverture de Finance…</p></div></div></div>`;
   const panel = o.querySelector('[data-nx-finance]');
-  const fail = () => { const loading = panel.querySelector('.nx-finance-loading'); if (loading) { loading.textContent = 'Finance n’a pas pu s’ouvrir. Revenez à l’accueil et réessayez.'; loading.setAttribute('role', 'alert'); } };
+  // Why Finance did not open: the Nordla session ended (the person signs in again), or Finance does not answer while the session is still valid (the person retries).
+  const fail = (e) => {
+    const kind = financeFailureKind(e);
+    if (kind === 'other') { const loading = panel.querySelector('.nx-finance-loading'); if (loading) { loading.textContent = 'Finance n’a pas pu s’ouvrir. Revenez à l’accueil et réessayez.'; loading.setAttribute('role', 'alert'); } return; }
+    const box = document.createElement('div'); box.className = 'nx-finance-notice'; box.setAttribute('role', 'alert'); box.dataset.nxFinanceNotice = kind;
+    const title = document.createElement('h2'); const text = document.createElement('p');
+    let action;
+    if (kind === 'expired') {
+      title.textContent = 'Reconnectez-vous à Nordla'; text.textContent = 'Votre session Nordla a pris fin. Reconnectez-vous pour ouvrir Finance.';
+      action = document.createElement('a'); action.className = 'btn'; action.href = '/'; action.textContent = 'Retour à la connexion Nordla';
+    } else {
+      title.textContent = 'Finance est temporairement indisponible'; text.textContent = 'Votre session Nordla est toujours valide, mais Finance ne répond pas. Réessayez dans un instant.';
+      action = document.createElement('button'); action.type = 'button'; action.className = 'btn'; action.textContent = 'Réessayer';
+      action.addEventListener('click', () => { financePrepared = null; openFinance(); });
+    }
+    box.append(title, text, action); panel.replaceChildren(box);
+  };
   try {
     // the handshake and the UI script were prepared when the person showed interest (hover or focus); the click only waits for what is left
     const prepared = financePrepared && Date.now() - financePrepared.at < FINANCE_TICKET_WINDOW_MS ? financePrepared : prepareFinance();
@@ -608,7 +626,7 @@ async function openFinance() {
     panel.replaceChildren(host);
     window.__nordlaFinanceEmbed(host.attachShadow({ mode: 'open' }), { apiBase: '/finance/', session });
     financePrepared = null; // the session answer is used once; later opens prepare again
-  } catch { fail(); }
+  } catch (e) { fail(e); }
   o.scrollTop = 0;
 }
 const CORE_EMBED_MODULES = Object.freeze({
