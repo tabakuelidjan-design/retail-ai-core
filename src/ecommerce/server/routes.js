@@ -7,6 +7,7 @@
 // No paid call, no AI, nothing published, no connection opened.
 import { ecommerceFacts } from '../core/facts.js';
 import { buildOpportunities, missionInputFor, agentView } from '../core/engine.js';
+import { agentInputsOf, declaredInputsSummary } from '../core/agent-inputs.js';
 import { CHANNELS, FAMILIES } from '../core/channels.js';
 import { applyChange, emptyInputs, InputError, PROOF_TYPES } from '../core/inputs.js';
 import { MissionError } from '../../growth/missions/mission.js';
@@ -43,7 +44,11 @@ export function createEcommerceRoutes({ source, store, missions, merchantId, his
   const summary = (m) => ({ id: m.id, ref: originOf(m), status: m.status, statusLabel: m.statusLabel, objective: m.content.objective, channels: m.content.channels, results: m.results.length, missing: m.missing });
 
   /** The outlets view of this merchant for Market Opportunity (no cost, no margin amount). Null = no data source. */
-  const forAgent = async () => (source ? agentView(await compute((await stored()).inputs)) : null);
+  const forAgent = async (relayedInputs = null) => {
+    if (!source) return null;
+    const inputs = relayedInputs ?? (await stored()).inputs; // relayed = the Core's snapshot (already without any cost); otherwise this service's own (empty on a hosted Growth: the volume is the Core's)
+    return { ...agentView(await compute(inputs)), declaredInputs: declaredInputsSummary(inputs, relayedInputs !== null) };
+  };
 
   const handle = async function handle(req, res, { pathname, access, canSeeCosts, json }) {
     if (!source) return json(res, 200, { state: 'NOT_CONNECTED', reason: 'TENANT_NOT_CONFIGURED' });
@@ -98,5 +103,7 @@ export function createEcommerceRoutes({ source, store, missions, merchantId, his
     }
   };
   handle.forAgent = forAgent;
+  /** Core side: the declared inputs of this merchant, without any cost, for the relay to the agent's service. */
+  handle.agentInputs = async () => agentInputsOf((await stored()).inputs);
   return handle;
 }

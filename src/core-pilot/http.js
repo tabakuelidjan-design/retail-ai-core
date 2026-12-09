@@ -9,6 +9,7 @@
 //   POST /api/core/ask                          { text, caseId? }                         Parle à Nordla (text)
 //   GET/POST /api/core/creation, GET /api/core/creation/<id>.png, POST /api/core/creation/<id>/decision   local visual (no provider)
 import { CoreError } from './runtime.js';
+import { signAgentInputs } from '../ecommerce/server/inputs-relay.js';
 import { askNordla, NOT_CONNECTED } from './ask.js';
 import { issueTicket, ANALYTICS_SSO_AUDIENCE } from '../finance/sso-ticket.js';
 import { issueHandoff, HANDOFF_DESTINATIONS, HANDOFF_MIN_SECRET_LENGTH } from '../identity/handoff.js';
@@ -152,6 +153,17 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         if (!analyticsSso || !actor?.userId) { json(res, 200, { status: 'NOT_CONNECTED', source: 'Analytics' }); return true; } // no Analytics link, or no personal Nordla session to read it with
         const ticket = issueTicket({ secret: analyticsSso.secret, merchantId: analyticsSso.merchantId, audience: ANALYTICS_SSO_AUDIENCE, ttlSeconds: 60, person: { userId: actor.userId, role: actor.role, module: 'analytics', ...(actor.sessionId ? { authSessionId: actor.sessionId } : {}) } });
         json(res, 200, await loadSalesHome({ publicUrl: analyticsSso.upstream?.url ?? analyticsSso.publicUrl, ticket, headers: analyticsSso.upstream ? { 'x-nordla-proxy-secret': analyticsSso.upstream.secret } : {}, identity: actor.sessionId ? { merchantId: analyticsSso.merchantId, userId: actor.userId, sessionId: actor.sessionId, role: actor.role } : null })); return true;
+      }
+      if (p === '/api/core/ecommerce/agent-inputs' && m === 'GET') { // the merchant's declared E-commerce inputs WITHOUT any cost, signed for Croissance (relayed by the page; Market Opportunity reads them)
+        if (!ecommerce) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
+        const active = await activeModules();
+        const door = decideModuleOpen({ key: 'ecommerce', role: actor?.role ?? null, activeCodes: active });
+        if (!door.ok) { const r = refusalOf(door); json(res, r.status, r.body); return true; }
+        const sso = growthSsoConfig(env, merchantId);
+        if (!sso || !actor?.userId) { json(res, 200, { status: 'NOT_CONNECTED', reason: !sso ? 'GROWTH_LINK_NOT_CONFIGURED' : 'PERSONAL_SESSION_REQUIRED' }); return true; }
+        try { json(res, 200, { status: 'AVAILABLE', envelope: signAgentInputs({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, inputs: await ecommerce.agentInputs() }) }); }
+        catch (e) { json(res, 200, { status: 'UNAVAILABLE', reason: e?.code === 'CONTEXT_TOO_LARGE' ? 'INPUTS_TOO_LARGE' : 'INPUTS_NOT_READABLE' }); }
+        return true;
       }
       if ((p === '/api/core/ecommerce' && m === 'GET') || (p === '/api/core/ecommerce/inputs' && m === 'PUT')) { // E-commerce: its own door, then the Core reads the synced catalogue and sales itself (no Growth service involved)
         if (!ecommerce) { json(res, 404, { error: 'NOT_FOUND' }); return true; }

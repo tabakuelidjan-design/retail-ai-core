@@ -384,6 +384,8 @@
   /** The Core's signed commercial context for this person (optional: without it, costs stay reserved to the roles that own them). */
   async function relayContext() {
     try { var c = await call('/api/core/context/growth'); if (c.ok && c.body && typeof c.body.envelope === 'string') await call('/growth/api/growth/nordla-context', { envelope: c.body.envelope }); } catch (e) { /* optional */ }
+    // the merchant's declared E-commerce inputs (never a cost) for Market Opportunity: without them the agent only sees the Shopify data, and its view says so
+    try { var i = await call('/api/core/ecommerce/agent-inputs'); if (i.ok && i.body && typeof i.body.envelope === 'string') await call('/growth/api/growth/ecommerce-inputs', { envelope: i.body.envelope }); } catch (e) { /* optional */ }
   }
 
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
