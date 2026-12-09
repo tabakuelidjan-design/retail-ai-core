@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { FinanceError } from './document.js';
 import { txAmounts } from './bank-ledger.js';
 
-const BODY_KEYS = ['language', 'validUntil', 'paymentTermsDays', 'paymentTerms', 'notes', 'customer', 'seller', 'lines', 'vat', 'acknowledgedNotDuplicate', 'creditReason', 'totals', 'stockReturn'];
+const BODY_KEYS = ['language', 'validUntil', 'paymentTermsDays', 'paymentTerms', 'notes', 'customer', 'seller', 'lines', 'vat', 'acknowledgedNotDuplicate', 'receiptNumber', 'creditReason', 'totals', 'stockReturn'];
 
 export function docToRow(doc) {
   return {
@@ -24,7 +24,7 @@ export function rowToDoc(r) {
     id: r.id, merchantId: r.merchant_id, type: r.doc_type, status: r.status, number: r.number, currency: r.currency, language: b.language ?? 'fr',
     issueDate: r.issue_date, dueDate: r.due_date, validUntil: b.validUntil ?? null, paymentTermsDays: b.paymentTermsDays ?? null, paymentTerms: b.paymentTerms ?? null, notes: b.notes ?? null,
     customer: b.customer ?? {}, seller: b.seller ?? null, lines: b.lines ?? [], vat: b.vat ?? { regime: null, confirmed: false, mention: null },
-    revenueBasis: r.revenue_basis, sourceOrderId: r.source_order_id, acknowledgedNotDuplicate: b.acknowledgedNotDuplicate === true,
+    revenueBasis: r.revenue_basis, sourceOrderId: r.source_order_id, acknowledgedNotDuplicate: b.acknowledgedNotDuplicate === true, receiptNumber: b.receiptNumber ?? null,
     relatedDocumentId: r.related_document_id, creditReason: b.creditReason ?? null, convertedInvoiceId: r.converted_invoice_id,
     lockedAt: r.locked_at, snapshotHash: r.snapshot_hash, totals: b.totals ?? null, version: r.version, stockReturn: b.stockReturn ?? null,
   };

@@ -7,6 +7,9 @@
 
 const cents = (x) => Math.round(x * 100 + Number.EPSILON);
 const DAY = 86400000;
+const ACTIVE_INVOICE = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID'];
+/** Same receipt however it was typed: case and spaces do not matter. */
+const normalizeReceipt = (v) => (typeof v === 'string' ? v.replace(/\s+/g, '').toLowerCase() : '');
 
 /** Order totals incl. tax, in cents, from the Phase 2A ledger line facts (gross - discount [+ tax when prices exclude tax]). */
 export function orderTotalsFromLedger(ledger) {
@@ -28,8 +31,20 @@ export function orderTotalsFromLedger(ledger) {
 export function checkLinkage(doc, { orderTotals, invoices, dupWindowDays = 3, toleranceCents = 1 }) {
   const errors = [];
   const warnings = [];
-  const checks = { source_order_verified: 'not_applicable', duplicate_scan: 'not_run' };
+  const checks = { source_order_verified: 'not_applicable', duplicate_scan: 'not_run', receipt_duplicate: 'not_applicable' };
   if (doc.type === 'quote') return { errors, warnings, checks };
+
+  // Same receipt / order number already on an ACTIVE issued invoice (drafts, cancelled and fully credited invoices do not count): blocks until the merchant confirms a separate sale.
+  const receiptKey = normalizeReceipt(doc.receiptNumber);
+  if (doc.type === 'invoice' && doc.revenueBasis !== 'linked_source_order' && receiptKey) {
+    const same = invoices.filter((i) => i.type === 'invoice' && i.id !== doc.id && ACTIVE_INVOICE.includes(i.status) && normalizeReceipt(i.receiptNumber) === receiptKey);
+    if (!same.length) checks.receipt_duplicate = 'ok';
+    else {
+      checks.receipt_duplicate = 'suspected';
+      if (!doc.acknowledgedNotDuplicate) errors.push(`RECEIPT_NUMBER_ALREADY_INVOICED (${same.map((i) => i.number).filter(Boolean).join(', ')}): this receipt number is already on an issued invoice; check it, or confirm it is a separate sale`);
+      else warnings.push('RECEIPT_NUMBER_REUSE_ACKNOWLEDGED_BY_MERCHANT');
+    }
+  }
 
   if (doc.revenueBasis === 'linked_source_order') {
     const t = orderTotals?.get(doc.sourceOrderId);
