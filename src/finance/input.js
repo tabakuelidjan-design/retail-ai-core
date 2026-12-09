@@ -138,6 +138,7 @@ export function cleanDocumentInput(body) {
   if (b.sourceOrderId != null && b.sourceOrderId !== '') { if (typeof b.sourceOrderId === 'string' && UUIDISH.test(b.sourceOrderId)) input.sourceOrderId = b.sourceOrderId; else e('sourceOrderId', 'ID_INVALID'); }
   input.acknowledgedNotDuplicate = b.acknowledgedNotDuplicate === true;
   if ('receiptNumber' in b) input.receiptNumber = sanitizeText(b.receiptNumber, 40) || null; // an empty value clears it on a draft
+  if ('receiptSource' in b) input.receiptSource = sanitizeText(b.receiptSource, 30) || null; // which cash register / channel produced the receipt
 
   const cleaned = cleanLines(b.lines, errors);
   if (cleaned) input.lines = cleaned;

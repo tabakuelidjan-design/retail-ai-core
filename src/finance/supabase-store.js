@@ -4,9 +4,10 @@
 import { legalStoreMethods } from './supabase-store-legal.js';
 import { randomUUID } from 'node:crypto';
 import { FinanceError } from './document.js';
+import { receiptKeyOf } from './linking.js';
 import { txAmounts } from './bank-ledger.js';
 
-const BODY_KEYS = ['language', 'validUntil', 'paymentTermsDays', 'paymentTerms', 'notes', 'customer', 'seller', 'lines', 'vat', 'acknowledgedNotDuplicate', 'receiptNumber', 'creditReason', 'totals', 'stockReturn'];
+const BODY_KEYS = ['language', 'validUntil', 'paymentTermsDays', 'paymentTerms', 'notes', 'customer', 'seller', 'lines', 'vat', 'acknowledgedNotDuplicate', 'receiptNumber', 'receiptSource', 'creditReason', 'totals', 'stockReturn'];
 
 export function docToRow(doc) {
   return {
@@ -14,7 +15,7 @@ export function docToRow(doc) {
     issue_date: doc.issueDate, due_date: doc.dueDate, net_cents: doc.totals?.netCents ?? null, vat_cents: doc.totals?.vatCents ?? null, gross_cents: doc.totals?.grossCents ?? null,
     revenue_basis: doc.revenueBasis, source_order_id: doc.sourceOrderId, related_document_id: doc.relatedDocumentId, converted_invoice_id: doc.convertedInvoiceId,
     customer_company_id: doc.customer?.companyId ?? null, locked_at: doc.lockedAt, snapshot_hash: doc.snapshotHash, version: doc.version,
-    body: Object.fromEntries(BODY_KEYS.map((k) => [k, doc[k] ?? null])),
+    body: { ...Object.fromEntries(BODY_KEYS.map((k) => [k, doc[k] ?? null])), receiptKey: receiptKeyOf(doc) || null }, // receiptKey feeds the unique index fin_documents_one_active_invoice_per_receipt_uq
   };
 }
 
@@ -24,7 +25,7 @@ export function rowToDoc(r) {
     id: r.id, merchantId: r.merchant_id, type: r.doc_type, status: r.status, number: r.number, currency: r.currency, language: b.language ?? 'fr',
     issueDate: r.issue_date, dueDate: r.due_date, validUntil: b.validUntil ?? null, paymentTermsDays: b.paymentTermsDays ?? null, paymentTerms: b.paymentTerms ?? null, notes: b.notes ?? null,
     customer: b.customer ?? {}, seller: b.seller ?? null, lines: b.lines ?? [], vat: b.vat ?? { regime: null, confirmed: false, mention: null },
-    revenueBasis: r.revenue_basis, sourceOrderId: r.source_order_id, acknowledgedNotDuplicate: b.acknowledgedNotDuplicate === true, receiptNumber: b.receiptNumber ?? null,
+    revenueBasis: r.revenue_basis, sourceOrderId: r.source_order_id, acknowledgedNotDuplicate: b.acknowledgedNotDuplicate === true, receiptNumber: b.receiptNumber ?? null, receiptSource: b.receiptSource ?? null,
     relatedDocumentId: r.related_document_id, creditReason: b.creditReason ?? null, convertedInvoiceId: r.converted_invoice_id,
     lockedAt: r.locked_at, snapshotHash: r.snapshot_hash, totals: b.totals ?? null, version: r.version, stockReturn: b.stockReturn ?? null,
   };
@@ -35,6 +36,7 @@ export function translateDbError(err) {
   const m = String(err?.message ?? err);
   if (m.includes('fin_documents_number_uq')) return new FinanceError('DUPLICATE_DOCUMENT_NUMBER');
   if (m.includes('fin_documents_one_invoice_per_order_uq')) return new FinanceError('SOURCE_ORDER_ALREADY_INVOICED');
+  if (m.includes('fin_documents_one_active_invoice_per_receipt_uq')) return new FinanceError('RECEIPT_NUMBER_ALREADY_INVOICED'); // same receipt, same source: one active invoice only
   // same supplier + number (+ type, once 20260926160000 is applied): the same purchase document already exists
   if (m.includes('fin_supplier_invoice_type_uq') || m.includes('fin_supplier_invoice_uq')) return new FinanceError('DUPLICATE_SUPPLIER_INVOICE');
   if (m.includes('FIN_CONCURRENT_MODIFICATION')) return new FinanceError('CONCURRENT_MODIFICATION', 'document changed or was already issued');

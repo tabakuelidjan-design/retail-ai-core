@@ -7,6 +7,7 @@ import { TRANSITIONS as STOCK_TRANSITIONS } from './stock.js';
 import { randomUUID } from 'node:crypto';
 import { createHash } from 'node:crypto';
 import { FinanceError } from './document.js';
+import { ACTIVE_INVOICE, receiptKeyOf } from './linking.js';
 import { formatNumber } from './numbering.js';
 import { allocationRemaining, checkAllocation, checkPaymentReversal, checkRefundLink, creditedOfInvoice, netAllocated, paymentUnallocatedCents, requestFingerprint, standingAllocations, supplierTruth } from './payment-ledger.js';
 import { DEFAULT_SOURCE, isPaymentMethod, isPaymentSource } from './payment-methods.js';
@@ -396,6 +397,7 @@ function recordPaymentSync({ merchantId, key, direction, amountCents, currency, 
         const payable = (inv.totals?.grossCents ?? 0) + (inv.totals?.roundingCents ?? 0); const mine = (prev.totals?.grossCents ?? 0) + (prev.totals?.roundingCents ?? 0); const credited = creditedOfInvoice([...docs.values()], inv, prev.id);
         if (credited + mine > payable) throw new FinanceError('CREDIT_EXCEEDS_INVOICE', `credit ${mine} > creditable ${payable - credited} (cents)`);
       }
+      if (prev.type === 'invoice') { const rk = receiptKeyOf(prev); if (rk && [...docs.values()].some((d) => d.merchantId === merchantId && d.id !== prev.id && d.type === 'invoice' && ACTIVE_INVOICE.includes(d.status) && receiptKeyOf(d) === rk)) throw new FinanceError('RECEIPT_NUMBER_ALREADY_INVOICED'); } // same rule as the database unique index, checked BEFORE any number is taken
       const k = `${merchantId}|${prev.type}|${year}`;
       const seq = (seqs.get(k) ?? 0) + 1; // tentative: NOT stored yet
       const number = formatNumber({ [prev.type]: { prefix: numbering.prefix, pad: numbering.pad }, format: numbering.format }, prev.type, year, seq);

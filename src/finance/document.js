@@ -155,7 +155,7 @@ export function createDraft(p) {
     vat: { regime: p.vat?.regime ?? null, confirmed: p.vat?.confirmed === true, mention: p.vat?.mention ?? null },
     revenueBasis: p.revenueBasis ?? null, sourceOrderId: p.sourceOrderId ?? null, acknowledgedNotDuplicate: p.acknowledgedNotDuplicate === true,
     // internal reference to the sale (shop receipt, order number) used only to warn about a second invoice for the same sale; deliberately NOT in COMMERCIAL, so the frozen snapshot hash of every invoice is unchanged
-    receiptNumber: p.receiptNumber ?? null,
+    receiptNumber: p.receiptNumber ?? null, receiptSource: p.receiptSource ?? null,
     relatedDocumentId: p.relatedDocumentId ?? null, creditReason: p.creditReason ?? null, stockReturn: p.stockReturn ?? null, convertedInvoiceId: null,
     lockedAt: null, snapshotHash: null, totals: null, version: 1,
   };

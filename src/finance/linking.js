@@ -7,9 +7,12 @@
 
 const cents = (x) => Math.round(x * 100 + Number.EPSILON);
 const DAY = 86400000;
-const ACTIVE_INVOICE = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID'];
-/** Same receipt however it was typed: case and spaces do not matter. */
-const normalizeReceipt = (v) => (typeof v === 'string' ? v.replace(/\s+/g, '').toLowerCase() : '');
+export const ACTIVE_INVOICE = ['ISSUED', 'SENT', 'PARTIALLY_PAID', 'PAID'];
+const squash = (v) => (typeof v === 'string' ? v.replace(/\s+/g, '').toLowerCase() : '');
+/** The identity of a receipt: source + number, case and spaces ignored. Empty when no number was typed. The database index uses this same value (body.receiptKey). */
+export const receiptKeyOf = (doc) => { const n = squash(doc?.receiptNumber); return n ? `${squash(doc.receiptSource)}|${n}` : ''; };
+const payableCents = (d) => (d.totals?.grossCents ?? 0) + (d.totals?.roundingCents ?? 0);
+const customerKeyOf = (d) => d.customer?.companyId || squash(d.customer?.vatNumber) || squash(d.customer?.name);
 
 /** Order totals incl. tax, in cents, from the Phase 2A ledger line facts (gross - discount [+ tax when prices exclude tax]). */
 export function orderTotalsFromLedger(ledger) {
@@ -31,18 +34,30 @@ export function orderTotalsFromLedger(ledger) {
 export function checkLinkage(doc, { orderTotals, invoices, dupWindowDays = 3, toleranceCents = 1 }) {
   const errors = [];
   const warnings = [];
-  const checks = { source_order_verified: 'not_applicable', duplicate_scan: 'not_run', receipt_duplicate: 'not_applicable' };
+  const checks = { source_order_verified: 'not_applicable', duplicate_scan: 'not_run', receipt_duplicate: 'not_applicable', receipt_amount: 'not_applicable' };
   if (doc.type === 'quote') return { errors, warnings, checks };
 
-  // Same receipt / order number already on an ACTIVE issued invoice (drafts, cancelled and fully credited invoices do not count): blocks until the merchant confirms a separate sale.
-  const receiptKey = normalizeReceipt(doc.receiptNumber);
+  // Receipt / order number. Key = source + number, so two cash registers that both produce "1001" are different receipts as long as the source is typed.
+  //  - same key already on an ACTIVE issued invoice: HARD block (no confirmation can pass it; the unique index in the database is the last line of defence)
+  //  - same amount + same customer + close dates + a DIFFERENT receipt: blocked until the merchant confirms (acknowledgedNotDuplicate)
+  // Drafts, cancelled and fully credited invoices never count. Quotes, credit notes and invoices linked to a shop order are out of scope.
+  const receiptKey = receiptKeyOf(doc);
   if (doc.type === 'invoice' && doc.revenueBasis !== 'linked_source_order' && receiptKey) {
-    const same = invoices.filter((i) => i.type === 'invoice' && i.id !== doc.id && ACTIVE_INVOICE.includes(i.status) && normalizeReceipt(i.receiptNumber) === receiptKey);
-    if (!same.length) checks.receipt_duplicate = 'ok';
-    else {
-      checks.receipt_duplicate = 'suspected';
-      if (!doc.acknowledgedNotDuplicate) errors.push(`RECEIPT_NUMBER_ALREADY_INVOICED (${same.map((i) => i.number).filter(Boolean).join(', ')}): this receipt number is already on an issued invoice; check it, or confirm it is a separate sale`);
-      else warnings.push('RECEIPT_NUMBER_REUSE_ACKNOWLEDGED_BY_MERCHANT');
+    const active = invoices.filter((i) => i.type === 'invoice' && i.id !== doc.id && ACTIVE_INVOICE.includes(i.status));
+    const numbers = (list) => list.map((i) => i.number).filter(Boolean).join(', ');
+    const same = active.filter((i) => receiptKeyOf(i) === receiptKey);
+    if (same.length) {
+      checks.receipt_duplicate = 'blocked';
+      errors.push(`RECEIPT_NUMBER_ALREADY_INVOICED (${numbers(same)}): this receipt is already on an issued invoice`);
+    } else {
+      checks.receipt_duplicate = 'ok';
+      const gross = payableCents(doc); const customer = customerKeyOf(doc); const at = Date.parse(`${doc.issueDate}T00:00:00Z`);
+      const close = active.filter((i) => receiptKeyOf(i) && payableCents(i) === gross && customerKeyOf(i) === customer && Math.abs(Date.parse(`${i.issueDate}T00:00:00Z`) - at) <= dupWindowDays * DAY);
+      if (close.length) {
+        checks.receipt_amount = 'suspected';
+        if (!doc.acknowledgedNotDuplicate) errors.push(`SAME_AMOUNT_DIFFERENT_RECEIPT (${numbers(close)}): same customer and amount within ${dupWindowDays} days, but another receipt; confirm it is a separate sale`);
+        else warnings.push('SAME_AMOUNT_DIFFERENT_RECEIPT_ACKNOWLEDGED_BY_MERCHANT');
+      } else checks.receipt_amount = 'ok';
     }
   }
 
