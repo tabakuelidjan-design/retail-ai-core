@@ -153,6 +153,24 @@ try {
     await shot(tab, '5-nordla-expired'); await noTokenForm('5');
     await clickEl(tab, '[data-nx-finance] a'); await tab.waitFor("!!document.querySelector('#login-email')", 15000);
   });
+  const typedIn = "(() => { const s = document.querySelector('[data-nx-finance] .nxf-host')?.shadowRoot; return s ? [...s.querySelectorAll('.lrows input, .lrows textarea')].map((x) => x.value).filter(Boolean).join('|') : null; })()";
+  const menuItem = '#overlay [data-act="nx-open-finance"]';
+  await check('6. Finance already open with an unsaved invoice: clicking "Finance" in the menu keeps what was typed', async () => {
+    await login(tab); await openFresh();
+    await tab.run("const s = document.querySelector('.nxf-host').shadowRoot; [...s.querySelectorAll('.fin-hnav a')].find((a) => /Ventes/.test(a.textContent)).click(); await new Promise((r) => setTimeout(r, 2000)); s.querySelector('main a[href=\"#/new/invoice\"]').click(); await new Promise((r) => setTimeout(r, 2500)); const d = [...s.querySelectorAll('.lrows input, .lrows textarea')].find((x) => /crivez/i.test(x.placeholder || '')); d.value = 'Saisie non enregistrée'; d.dispatchEvent(new Event('input', { bubbles: true, composed: true })); return 1;");
+    ok((await tab.eval(typedIn)).includes('Saisie non enregistrée'), 'typed');
+    await clickEl(tab, menuItem); await sleep(2500);
+    ok((await tab.eval(typedIn))?.includes('Saisie non enregistrée'), `after the click: ${await tab.eval(typedIn)}`);
+    await noTokenForm('6');
+  });
+  await check('7. a notice on screen (Finance session ended) is still reloaded by that click', async () => {
+    await openFresh(); const old = fin; fin = await startFinance(); await old.close();
+    await clickVentes(tab); await tab.waitFor(inShadow(/Reconnectez-vous à Nordla/), 20000);
+    await clickEl(tab, menuItem); await dashboardShown(tab);
+  });
+  await check('8. back to the Nordla home and Finance again: a fresh view, as before', async () => {
+    await clickEl(tab, '#overlay .nx-home-side ul > li a'); await sleep(1000); await openFinance(tab); await dashboardShown(tab);
+  });
 } finally {
   await browser.close(); await new Promise((r) => proxy.close(r)); proxy.closeAllConnections?.(); await new Promise((r) => srv.server.close(r)); srv.server.closeAllConnections?.(); await new Promise((r) => sw.close(r)); sw.closeAllConnections?.(); await fin.close(); try { rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
 }

@@ -588,7 +588,12 @@ async function startFinanceSession() {
 const financeFailureKind = (e) => (e && e.status === 401 ? 'expired' : (!e || e.status == null || e.status === 502 || e.status === 504 ? 'unavailable' : 'other'));
 async function openFinance() {
   S.parlePage = false;
-  const o = $('#overlay'); o.hidden = false; o.className = 'show nxa-overlay';
+  const o = $('#overlay');
+  // Finance is already on screen and working: a second click keeps it as it is (an invoice being typed is not lost). A notice
+  // (signed out, Finance unavailable) or a closed view is opened again as before.
+  const running = !o.hidden && o.classList.contains('show') ? o.querySelector('.nx-finance-core .nxf-host')?.shadowRoot : null;
+  if (running && !running.querySelector('[data-fin-notice]')) { o.querySelector('.nx-home')?.classList.remove('nx-menu-open'); return; }
+  o.hidden = false; o.className = 'show nxa-overlay';
   const side = document.querySelector('.nx-home-side'), top = document.querySelector('.nx-h-top');
   if (!side || !top) { o.innerHTML = '<div class="card"><h2>Finance</h2><p class="warn" role="alert">Le cadre Nordla n’est pas disponible. Revenez à l’accueil et réessayez.</p></div>'; return; }
   const aside = side.cloneNode(true);
