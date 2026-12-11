@@ -70,7 +70,10 @@ function evidenceFor(inputs, channelId, family) {
   return { list, demand: list.filter((e) => e.proof_type === 'demand').length, conditions: list.filter((e) => e.proof_type === 'conditions').length, competitors: prices.length ? { count: prices.length, minEur: Math.min(...prices), medianEur: median(prices), maxEur: Math.max(...prices) } : null };
 }
 
-export function assess({ family, group, channel, inputs, familyOnlineUnits }) {
+export /** The merchant's declared weekly production capacity: the product's own, otherwise its family's. Never assumed. */
+const capacityOf = (inputs, productId, family) => inputs?.products?.[productId]?.weeklyCapacity ?? inputs?.families?.[family]?.weeklyCapacity ?? null;
+
+function assess({ family, group, channel, inputs, familyOnlineUnits }) {
   const product = representativeProduct(group);
   const units = group.reduce((a, p) => ({ online: a.online + p.online.units, store: a.store + p.store.units }), { online: 0, store: 0 });
   const stocks = group.map((p) => p.stock).filter((q) => q !== null);
@@ -91,7 +94,7 @@ export function assess({ family, group, channel, inputs, familyOnlineUnits }) {
   const evidence = own >= 5 || proof.demand >= 2 || (own >= 1 && proof.demand >= 1) ? 'fortes' : own >= 1 || proof.demand >= 1 || (channel.id !== 'own_store' && familyOnlineUnits + units.store >= 10 && proof.competitors) ? 'moyennes' : 'faibles';
   const hasDemandSignal = own >= 1 || proof.demand >= 1;
 
-  const capacity = inputs.families?.[family]?.weeklyCapacity ?? null;
+  const capacity = capacityOf(inputs, product.id, family);
   if (stock === null) todo.push('Stock non lu pour ces produits.');
   if (PERSONALISABLE.has(family) && capacity === null) todo.push('Capacité de production par semaine à saisir.');
   const feasibility = channel.effort === 'high' ? 'faible' : channel.effort === 'low' && stock !== 0 ? 'forte' : 'moyenne';
@@ -156,11 +159,12 @@ export function missionInputFor(o) {
 }
 
 export const AGENT_VIEW_MAX = 20;
+export const CAPACITY_UNKNOWN = 'inconnue : non renseignée par le commerçant';
 /**
  * What Market Opportunity receives about the merchant's outlets: the Shopify selling prices, demand, competition, stock, feasibility and the
  * deterministic verdicts. NO purchase cost, declared cost or margin amount (the agent has no Finance right).
  */
-export function agentView({ facts, opportunities }) {
+export function agentView({ facts, opportunities, inputs = null }) {
   const sold = opportunities.filter((o) => o.demand.ownOnlineUnits + o.demand.ownStoreUnits > 0);
   const outlets = sold.filter((o) => o.verdict !== 'ADVISED_AGAINST').slice(0, AGENT_VIEW_MAX).map((o) => ({
     outlet: o.channelLabel, family: o.familyLabel, countries: o.countries, verdict: o.verdictLabel,
@@ -169,12 +173,12 @@ export function agentView({ facts, opportunities }) {
     shopifyPriceEur: o.product.priceEur, comparedProduct: o.product.title,
     unitsOnline12m: o.demand.ownOnlineUnits, unitsStore12m: o.demand.ownStoreUnits, externalDemandProofs: o.demand.sourcedEvidence,
     competition: o.competition ? { observedPrices: o.competition.count, medianEur: o.competition.medianEur, ourPosition: o.competition.position } : 'aucun prix concurrent relevé',
-    stock: o.stock, weeklyCapacity: o.capacity,
+    stock: o.stock, weeklyCapacity: o.capacity ?? CAPACITY_UNKNOWN,
     toCheck: o.todo.filter((t) => !t.startsWith('À saisir')).slice(0, 4),
   }));
   const units = (p) => p.online.units + p.store.units;
   const bestSellers = [...facts.products].filter((p) => units(p) > 0).sort((a, b) => units(b) - units(a)).slice(0, 20)
-    .map((p) => ({ title: p.title, shopifyPriceEur: p.priceEur, unitsOnline12m: p.online.units, unitsStore12m: p.store.units, stock: p.stock }));
+    .map((p) => ({ title: p.title, shopifyPriceEur: p.priceEur, unitsOnline12m: p.online.units, unitsStore12m: p.store.units, stock: p.stock, weeklyCapacity: capacityOf(inputs, p.id, p.family) ?? CAPACITY_UNKNOWN }));
   return {
     status: 'OK', currency: facts.currency, period: facts.period, stockReadAt: facts.stockReadAt,
     priceRule: 'Le prix de vente Shopify est fixé par le commerçant en tenant compte du coût du produit, de l’expédition et des autres coûts. Un coût d’achat séparé absent ne bloque rien ; aucune marge ne doit être inventée.',

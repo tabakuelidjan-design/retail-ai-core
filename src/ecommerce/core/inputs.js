@@ -10,7 +10,7 @@ export const MAX_VALUE_BYTES = 220 * 1024; // under the follow-up table limit
 
 const CHANNEL_FIELDS = { shippingCostEur: 500, shippingChargedEur: 500, commissionPct: 90, paymentPct: 30, paymentFixedEur: 50, packagingEur: 200, monthlyFeeEur: 5000 };
 const FAMILY_FIELDS = { personalisationEur: 500, weeklyCapacity: 100000 };
-const PRODUCT_FIELDS = { priceEur: 100000, unitCostEur: 100000 };
+const PRODUCT_FIELDS = { priceEur: 100000, unitCostEur: 100000, weeklyCapacity: 100000 };
 
 export class InputError extends Error { constructor(code, field = null) { super(code); this.code = code; this.field = field; this.status = 400; } }
 export const emptyInputs = () => ({ v: 1, vatRatePct: null, channels: {}, families: {}, products: {}, evidence: [] });
@@ -53,7 +53,9 @@ export function applyChange(current, change) {
     const { id, family, ...rest } = change.product;
     if (typeof id !== 'string' || !id || id.length > 80 || id === '__proto__') throw new InputError('PRODUCT_UNKNOWN');
     if (family !== undefined && family !== null && family !== '' && !FAMILY_KEYS.includes(family)) throw new InputError('FAMILY_UNKNOWN');
-    const clean = { ...fields(rest, PRODUCT_FIELDS, 'product'), ...(family ? { family } : {}) };
+    // a field the form did not send is left as it was (a person without the cost right does not erase the costs); an emptied one becomes unknown
+    const untouched = Object.fromEntries(Object.entries(next.products[id] ?? {}).filter(([k]) => !Object.hasOwn(change.product, k)));
+    const clean = { ...untouched, ...fields(rest, PRODUCT_FIELDS, 'product'), ...(family ? { family } : {}) };
     if (Object.keys(clean).length) next.products[id] = clean; else delete next.products[id];
     if (Object.keys(next.products).length > MAX_PRODUCT_INPUTS) throw new InputError('PRODUCT_LIMIT');
   }

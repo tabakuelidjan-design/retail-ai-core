@@ -169,3 +169,15 @@ test('ECM-8 channels: every fee comes with an official dated source; an unread f
   assert.equal(demoTables().products.length, 7);
   assert.equal(missionInputFor({ verdict: 'ADVISED_AGAINST' }), null);
 });
+
+test('capacity: declared per product or per family, never assumed; saving without the cost fields keeps the costs', async () => {
+  const { agentView, CAPACITY_UNKNOWN } = await import('../src/ecommerce/core/engine.js');
+  const { applyChange, emptyInputs } = await import('../src/ecommerce/core/inputs.js');
+  let i = applyChange(emptyInputs(), { product: { id: 'p1', family: 'phone_case', unitCostEur: 3 } });
+  i = applyChange(i, { product: { id: 'p1', family: 'phone_case', weeklyCapacity: 12 } });
+  assert.deepEqual(i.products.p1, { unitCostEur: 3, weeklyCapacity: 12, family: 'phone_case' });
+  i = applyChange(i, { family: { id: 'phone_case', weeklyCapacity: 40 } });
+  const product = (id, family) => ({ id, family, title: id, priceEur: 20, online: { units: 2 }, store: { units: 0 }, stock: 3 });
+  const view = agentView({ facts: { products: [product('p1', 'phone_case'), product('p2', 'phone_case'), product('p3', 'drinkware')] }, opportunities: [], inputs: i });
+  assert.deepEqual(view.bestSellers.map((p) => p.weeklyCapacity), [12, 40, CAPACITY_UNKNOWN]);
+});

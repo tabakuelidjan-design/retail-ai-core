@@ -277,6 +277,7 @@
       field('Gamme', family),
       d.canSeeCosts ? field('Prix de vente TTC (€)', numberInput('priceEur', v.priceEur, p.priceSource === 'OBSERVED_ON_SALES' ? String(p.priceEur) + ' (observé)' : 'inconnu'), 'Vide = prix observé sur les ventes') : null,
       d.canSeeCosts ? field('Coût d’achat (€)', numberInput('unitCostEur', v.unitCostEur, p.costSource === 'VERIFIED' || p.costSource === 'UNVERIFIED' ? String(p.unitCostEur) + ' (synchronisé)' : 'inconnu'), 'Vide = coût synchronisé') : null,
+      field('Capacité par semaine', numberInput('weeklyCapacity', v.weeklyCapacity, 'inconnue'), 'Vide = capacité de la gamme ; sans les deux, elle reste inconnue'),
       h('button', { type: 'submit', class: 'nd-action' }, 'Enregistrer'), note);
     drawer(p.title, form);
   }

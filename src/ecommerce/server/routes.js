@@ -47,7 +47,7 @@ export function createEcommerceRoutes({ source, store, missions, merchantId, his
   const forAgent = async (relayedInputs = null) => {
     if (!source) return null;
     const inputs = relayedInputs ?? (await stored()).inputs; // relayed = the Core's snapshot (already without any cost); otherwise this service's own (empty on a hosted Growth: the volume is the Core's)
-    return { ...agentView(await compute(inputs)), declaredInputs: declaredInputsSummary(inputs, relayedInputs !== null) };
+    return { ...agentView({ ...(await compute(inputs)), inputs }), declaredInputs: declaredInputsSummary(inputs, relayedInputs !== null) };
   };
 
   const handle = async function handle(req, res, { pathname, access, canSeeCosts, json }) {
