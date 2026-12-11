@@ -22,6 +22,7 @@ test('Core mounts Finance in its central workspace: no iframe, no new window, th
   const end = app.indexOf('function openMenu()', start);
   assert.ok(start >= 0 && end > start, 'in-page Finance renderer exists');
   const screen = app.slice(start, end);
+  assert.doesNotMatch(app.slice(end, app.indexOf('function openMenu()', end)), /url: '\/finance/, 'Finance is not one of the framed modules');
   assert.match(screen, /nx-home-side/);
   assert.match(screen, /nx-h-top/);
   // no iframe anywhere in the Finance path of Core

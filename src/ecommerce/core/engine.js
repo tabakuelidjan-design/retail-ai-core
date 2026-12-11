@@ -159,6 +159,7 @@ export function missionInputFor(o) {
 }
 
 export const AGENT_VIEW_MAX = 20;
+export const UNSOLD_LISTED = 40;
 export const CAPACITY_UNKNOWN = 'inconnue : non renseignée par le commerçant';
 /**
  * What Market Opportunity receives about the merchant's outlets: the Shopify selling prices, demand, competition, stock, feasibility and the
@@ -179,8 +180,11 @@ export function agentView({ facts, opportunities, inputs = null }) {
   const units = (p) => p.online.units + p.store.units;
   const bestSellers = [...facts.products].filter((p) => units(p) > 0).sort((a, b) => units(b) - units(a)).slice(0, 20)
     .map((p) => ({ title: p.title, shopifyPriceEur: p.priceEur, unitsOnline12m: p.online.units, unitsStore12m: p.store.units, stock: p.stock, weeklyCapacity: capacityOf(inputs, p.id, p.family) ?? CAPACITY_UNKNOWN }));
+  // existing products with no sale on the 12 months: named (never dropped in silence), with the count when they do not all fit
+  const silent = facts.products.filter((p) => units(p) === 0);
+  const withoutSales = { count: silent.length, listed: silent.slice(0, UNSOLD_LISTED).map((p) => ({ title: p.title, shopifyPriceEur: p.priceEur, stock: p.stock, weeklyCapacity: capacityOf(inputs, p.id, p.family) ?? CAPACITY_UNKNOWN })) };
   return {
-    status: 'OK', currency: facts.currency, period: facts.period, stockReadAt: facts.stockReadAt,
+    status: 'OK', currency: facts.currency, period: facts.period, stockReadAt: facts.stockReadAt, productsWithoutSales12m: withoutSales,
     priceRule: 'Le prix de vente Shopify est fixé par le commerçant en tenant compte du coût du produit, de l’expédition et des autres coûts. Un coût d’achat séparé absent ne bloque rien ; aucune marge ne doit être inventée.',
     priceMeaning: 'prix de vente TTC observé sur les ventes Shopify (ou saisi par le commerçant) ; null = aucun prix connu',
     outlets, bestSellers,

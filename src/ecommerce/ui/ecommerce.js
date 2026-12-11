@@ -146,7 +146,7 @@
       kv([['Marchés étudiés', o.countries.join(', ')], ['Produit comparé', o.product.title], ['Prix de vente', eur(o.product.priceEur) + ' (' + PRICE_SOURCE[o.product.priceSource] + ')'], o.product.costSource === 'WITHHELD' ? null : ['Coût d’achat', eur(o.product.unitCostEur) + ' (' + COST_SOURCE[o.product.costSource] + ')'],
         ['Demande', o.demand.ownOnlineUnits + ' pièce(s) en ligne, ' + o.demand.ownStoreUnits + ' en boutique (12 mois) ; ' + o.demand.sourcedEvidence + ' preuve(s) externe(s)'],
         ['Concurrence', o.competition ? o.competition.count + ' prix relevé(s), médiane ' + eur(o.competition.medianEur) + ' : vous êtes ' + o.competition.position : 'aucun prix relevé'],
-        ['Faisabilité', o.axes.feasibility + ' · stock ' + (o.stock === null ? 'non lu' : nf.format(o.stock)) + (o.capacity === null ? '' : ' · ' + nf.format(o.capacity) + ' / semaine')], ['Risque', o.axes.risk], ['Preuves', o.axes.evidence]]),
+        ['Faisabilité', o.axes.feasibility + ' · stock ' + (o.stock === null ? 'non lu' : nf.format(o.stock)) + (o.capacity === null ? ' · capacité inconnue' : ' · ' + nf.format(o.capacity) + ' / semaine')], ['Risque', o.axes.risk], ['Preuves', o.axes.evidence]]),
       list('Pourquoi c’est déconseillé', o.blockers), h('h3', { class: 'ec-h3' }, 'Rentabilité'), money,
       list('À compléter ou à vérifier', o.todo), h('div', null, h('h3', { class: 'ec-h3' }, 'Sources'), sources), S.data.canEdit ? evidenceForm(o) : null, note, action);
   }
