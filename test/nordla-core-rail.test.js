@@ -32,7 +32,7 @@ test('one Core menu with the Nordla modules, in the existing order; each entry e
   assert.deepEqual(items.map((i) => i.label), ['Tableau de bord', 'Parle à Nordla', 'Finance', 'Analyses', 'Stock & Achats', 'Sourcing', 'Développement des ventes', 'E-commerce', 'Marketing', 'Création', 'Branding', 'Paramètres']);
   assert.equal(new Set(items.map((i) => i.key)).size, items.length, 'keys are unique');
   for (const i of items) if (i.path !== undefined) assert.match(i.path, /^\//, `${i.label} is a path on the Nordla home`);
-  assert.equal(items.find((i) => i.label === 'Développement des ventes').path, '/growth/', 'Croissance opens its screen in the Core frame');
+  assert.equal(items.find((i) => i.label === 'Développement des ventes').path, '/?ouvrir=growth', 'Croissance opens in the Core frame with a single-use Core ticket (no second sign-in), like every other module');
   assert.equal(items.find((i) => i.label === 'Branding').path, undefined, 'Branding has no link until its screen is reachable');
   assert.doesNotMatch(rail, /Écran pas encore accessible.*Développement|Développement.*Écran pas encore accessible/);
 });

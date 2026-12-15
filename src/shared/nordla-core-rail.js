@@ -18,7 +18,7 @@
     { key: 'analytics', label: 'Analyses', path: '/?ouvrir=analytics', icon: 'chart', colour: '#7842B8' },
     { key: 'procurement', label: 'Stock & Achats', path: '/?ouvrir=procurement', icon: 'box', colour: '#E87924' },
     { key: 'sourcing', label: 'Sourcing', path: '/?ouvrir=sourcing', icon: 'globe', colour: '#B92335' },
-    { key: 'growth', label: 'Développement des ventes', path: '/growth/', icon: 'trend', colour: '#D1A44F' },
+    { key: 'growth', label: 'Développement des ventes', path: '/?ouvrir=growth', icon: 'trend', colour: '#D1A44F' },
     { key: 'ecommerce', label: 'E-commerce', path: '/?ouvrir=ecommerce', icon: 'cart', colour: '#0E7C86' },
     { key: 'marketing', label: 'Marketing', path: '/videos', icon: 'megaphone', colour: '#F17821' },
     { key: 'creation', label: 'Création', path: '/creator', icon: 'paint', colour: '#C84FA4' },
