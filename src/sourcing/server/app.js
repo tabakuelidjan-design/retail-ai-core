@@ -31,6 +31,8 @@ const SEC = { 'strict-transport-security': 'max-age=31536000', 'x-content-type-o
 // The Moonshine runtime (embind) builds its bindings with new Function() and compiles WebAssembly: that needs 'unsafe-eval' + 'wasm-unsafe-eval'. It is granted ONLY to the voice worker script and the /voice/ runtime files (a worker's policy comes
 // from its own response), never to the page: the page keeps script-src 'self'.
 const VOICE_SEC = { ...SEC, 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'" };
+const UNAVAILABLE_MODULES = Object.freeze({ '/videos': 'Marketing', '/creator': 'Création' }); // reached only when the module's own host is not built (its flag is off)
+const unavailablePage = (name) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} — Nordla</title><link rel="stylesheet" href="/nordla-tokens.css"><link rel="stylesheet" href="/nordla-ds.css"></head><body><main><h1>${name}</h1><p>Module pas encore disponible.</p><p>Rien n’est perdu et rien n’a été envoyé : ce module n’est pas encore activé sur votre espace.</p><p><a href="/">Retour à l’accueil Nordla</a></p></main></body></html>`;
 const json = (res, status, body, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...extra }); res.end(JSON.stringify(body)); };
 async function readBody(req) {
   const chunks = []; let n = 0;
@@ -245,6 +247,8 @@ export function createSourcingApp({ market = null, financeGateway = null, redire
       if (UI_MODULE.test(url.pathname)) return await serveStatic(res, url.pathname.slice(1), uiDir);
       if (UI_ASSET.test(url.pathname)) return await serveStatic(res, url.pathname.slice(1), uiDir); // Core home images (assets/*.svg|webp|png) only
       const core = CORE_FILE.exec(url.pathname); if (core) return await serveStatic(res, core[1], coreDir);
+      // A module of the menu that is not switched on here: a readable page instead of a raw JSON error (provisional, until the module is operational)
+      if (UNAVAILABLE_MODULES[url.pathname]) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SEC }); return res.end(unavailablePage(UNAVAILABLE_MODULES[url.pathname])); }
       return json(res, 404, { error: 'NOT_FOUND' });
     } catch (e) { const status = e.status ?? 500; json(res, status, { error: status === 500 ? 'INTERNAL' : String(e.message) }); if (status === 500) console.error('[sourcing]', e); }
   };
