@@ -12,6 +12,7 @@
 // by accident (e.g. an Analytics service running the Core sync because a shared config file said so).
 
 import { spawn } from 'node:child_process';
+import { constants as osConstants } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SERVICE_ENTRIES = Object.freeze({
@@ -40,17 +41,56 @@ export function resolveServiceEntry(env = process.env) {
   return { name, entry, args: [...(SERVICE_ARGS[name] ?? [])] };
 }
 
+// --- How a stop is told apart from a failure (the dispatcher's exit code is what the host reads) --------------------------------------
+// A host replaces a container by sending SIGTERM and waiting. Before this, ANY child killed by a signal became exit 1, so every normal
+// replacement looked like a crash ("Deployment crashed" e-mails with no error anywhere in the logs). Now each ending is classified:
+//   exit code 0                                   -> success (0)
+//   exit code N > 0                               -> the REAL code N is kept (startup failure, application crash, failed shutdown)
+//   killed by the signal WE forwarded on request  -> host-requested stop honoured: success (0)
+//   killed by any other signal (SIGKILL = OOM kill or forced stop, SIGSEGV, SIGABRT, SIGTERM nobody asked for) -> failure 128+signal
+//   no stop requested but child gone by a signal   -> failure (it was not asked to stop)
+// A failure is never turned into 0: only "a stop was requested AND the child ended by that very signal (or with code 0)" is a success.
+// A child that ignores the stop request is killed (SIGKILL) after STOP_GRACE_MS and the dispatcher then reports failure (137).
+export const STOP_SIGNALS = Object.freeze(['SIGTERM', 'SIGINT', 'SIGHUP']);
+export const STOP_GRACE_MS = 8_000;
+
+/** Exit code and kind for the child's ending. `stopSignal` = the signal the host asked us to forward (null when none was requested). */
+export function classifyChildExit({ code, signal, stopSignal = null }) {
+  if (typeof code === 'number') return code === 0 ? { exitCode: 0, kind: stopSignal ? 'stopped-clean' : 'exited-clean' } : { exitCode: code, kind: stopSignal ? 'failed-while-stopping' : 'failed' };
+  if (signal && stopSignal && signal === stopSignal) return { exitCode: 0, kind: 'stopped-on-request' };
+  const n = signal ? osConstants.signals[signal] : undefined;
+  return { exitCode: Number.isInteger(n) && n > 0 ? 128 + n : 1, kind: signal === 'SIGKILL' ? (stopSignal ? 'killed-after-stop-timeout-or-oom' : 'killed-oom-or-forced') : 'killed-by-signal' };
+}
+
+/**
+ * Runs the service program as a child with the same environment and stdio; stop signals are forwarded once, the exit is classified.
+ * `proc`, `spawnFn`, `graceMs` and `log` are injectable only so the tests can drive it; the production call uses the defaults.
+ */
+export function runDispatcher(target, { proc = process, spawnFn = spawn, graceMs = STOP_GRACE_MS, log = console, cwd = fileURLToPath(new URL('../', import.meta.url)) } = {}) {
+  const child = spawnFn(proc.execPath, [target.entry, ...target.args], { cwd, env: proc.env, stdio: 'inherit' });
+  let stopSignal = null; let timer = null;
+  for (const sig of STOP_SIGNALS) proc.on(sig, () => {
+    if (stopSignal) return; // the stop request is forwarded once; the grace timer below covers a child that does not obey
+    stopSignal = sig; child.kill(sig);
+    timer = setTimeout(() => { log.error(`Nordla service ${target.name}: no exit ${graceMs} ms after ${sig}; killing it (SIGKILL), this counts as a failure`); child.kill('SIGKILL'); }, graceMs);
+    timer.unref?.();
+  });
+  child.on('exit', (code, signal) => {
+    clearTimeout(timer);
+    const { exitCode, kind } = classifyChildExit({ code, signal, stopSignal });
+    const what = `program ${code != null ? `exit code ${code}` : `signal ${signal}`}${stopSignal ? `, stop requested by ${stopSignal}` : ', no stop requested'}`;
+    if (RUN_ONCE_SERVICES.includes(target.name)) log.log(`Nordla service ${target.name}: finished (program exit code ${exitCode}; this run-once service exits 0 and is not restarted)`);
+    else if (exitCode === 0 && stopSignal) log.log(`Nordla service ${target.name}: stopped on request (${what}) - normal stop, exit 0`);
+    else if (exitCode !== 0) log.error(`Nordla service ${target.name}: FAILED (${what}; ${kind}) - exit ${exitCode}`);
+    proc.exit(exitCodeFor(target.name, exitCode));
+  });
+  child.on('error', (e) => { log.error(`service start failed: ${e.message}`); proc.exit(1); });
+  return child;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let target;
   try { target = resolveServiceEntry(); } catch (e) { console.error(`service start refused: ${e.message}`); process.exit(1); }
   console.log(`Nordla service: ${target.name} (${[target.entry, ...target.args].join(' ')})`);
-  // The service runs as a child with the same environment and stdio; signals are forwarded and its exit code is ours.
-  const child = spawn(process.execPath, [target.entry, ...target.args], { cwd: fileURLToPath(new URL('../', import.meta.url)), env: process.env, stdio: 'inherit' });
-  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => child.kill(sig));
-  child.on('exit', (code, signal) => {
-    const own = code ?? (signal ? 1 : 0);
-    if (RUN_ONCE_SERVICES.includes(target.name)) console.log(`Nordla service ${target.name}: finished (program exit code ${own}; this run-once service exits 0 and is not restarted)`);
-    process.exit(exitCodeFor(target.name, own));
-  });
-  child.on('error', (e) => { console.error(`service start failed: ${e.message}`); process.exit(1); });
+  runDispatcher(target);
 }
