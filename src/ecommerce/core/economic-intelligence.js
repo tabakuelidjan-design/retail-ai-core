@@ -30,7 +30,27 @@ export function unitContribution({ product, channel, inputs, production = null }
     productId: product.id ?? null, priceEur: product.priceEur, contributionEur, labourEur: labour, missing, status: contributionEur === null ? status : missing.length ? 'PROVISIONAL' : 'DOCUMENTED',
     certainty: certaintyOf({ status: contributionEur === null ? e.status : 'X', missing, product }), contributionIsUpperBound: contributionEur !== null && (missing.length > 0 || product.costVerified === false),
     netRevenueEur: e.netRevenueEur ?? null, lines: e.lines ?? [],
+    costBreakdown: costBreakdown({ product, e, labour, missing }),
   };
+}
+
+/**
+ * The four notions kept apart (owner, 2026-12): the PURCHASE cost of the bare article, the PERSONALISATION cost (ink/varnish + production time), the FULL cost
+ * (purchase + personalisation + packaging + shipping + payment + commission, VAT excluded) and the CONTRIBUTION (net revenue - full cost).
+ * `fullCostEur` is a number ONLY when every component is known; otherwise it is null and `knownPartEur` is the sum of what is known (a lower bound), never a guess.
+ */
+function costBreakdown({ product, e, labour, missing }) {
+  const amount = (key) => (e.lines ?? []).find((l) => l.key === key);
+  const known = (key) => { const l = amount(key); return l && l.known ? l.amountEur : null; };
+  const purchase = product.unitCostEur ?? null;
+  const ink = known('personalisation');
+  const personalisation = ink === null && labour === null ? null : round2((ink ?? 0) + (labour ?? 0));
+  const personalisationComplete = !(e.lines ?? []).some((l) => l.key === 'personalisation' && !l.known) && labour !== null;
+  const others = ['packaging', 'shipping', 'payment', 'payment_fixed', 'commission', 'commission_fixed'].map(known).filter((v) => v !== null);
+  const knownPart = round2((purchase ?? 0) + (personalisation ?? 0) + others.reduce((a, b) => a + b, 0));
+  const complete = purchase !== null && missing.length === 0;
+  return { purchaseCostEur: purchase, purchaseCostVerified: product.costVerified === false ? false : purchase === null ? null : true, personalisationCostEur: personalisationComplete ? personalisation : null, personalisationKnownPartEur: personalisation,
+    fullCostEur: complete ? knownPart : null, knownPartEur: knownPart, complete, missing };
 }
 
 /** The lowest list price (VAT incl., whole cents) for which the contribution reaches `minContributionEur`. Bisection on the real engine. */

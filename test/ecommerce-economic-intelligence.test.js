@@ -123,3 +123,18 @@ test('EI-13 expert view: derived results only, no raw cost, missing costs summar
   const bare = economicsView({ facts, inputs: emptyInputs(), channel: STORE });
   assert.ok(bare.coutsManquantsFrequents.some((c) => c.cout === 'production_time'));
 });
+
+test('EI-14 purchase cost, personalisation cost, full cost and contribution are four separate figures; full cost is null while a component is missing', () => {
+  const prod = { minutes: 6, hourlyEur: 20 };
+  const c = unitContribution({ product: bottle, channel: STORE, inputs: full(), production: prod });
+  const b = c.costBreakdown;
+  assert.equal(b.purchaseCostEur, 3.3); assert.equal(b.personalisationCostEur, 3.2); // 1.20 ink + 6 min x 20 EUR/h
+  assert.equal(b.complete, true); assert.ok(b.fullCostEur > b.purchaseCostEur + b.personalisationCostEur);
+  assert.ok(Math.abs(c.netRevenueEur - b.fullCostEur - c.contributionEur) <= 0.011, 'net revenue - full cost = contribution');
+  const partial = unitContribution({ product: bottle, channel: STORE, inputs: applyChange(emptyInputs(), { channel: { id: 'own_store', packagingEur: 0.8 } }), production: null });
+  assert.equal(partial.costBreakdown.fullCostEur, null); assert.equal(partial.costBreakdown.complete, false); assert.ok(partial.costBreakdown.knownPartEur >= 3.3);
+  assert.equal(partial.costBreakdown.personalisationCostEur, null, 'personalisation cost unknown stays unknown, never 0');
+  const noCost = unitContribution({ product: { ...bottle, unitCostEur: null }, channel: STORE, inputs: full(), production: prod });
+  assert.equal(noCost.costBreakdown.purchaseCostEur, null); assert.equal(noCost.costBreakdown.fullCostEur, null);
+  assert.equal(unitContribution({ product: { ...bottle, costVerified: false }, channel: STORE, inputs: full(), production: prod }).costBreakdown.purchaseCostVerified, false);
+});
