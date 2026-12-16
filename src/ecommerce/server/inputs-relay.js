@@ -12,7 +12,7 @@ const MAX_PEOPLE = 200;
 /** Core side. Throws CONTEXT_TOO_LARGE when the snapshot does not fit (the caller says so; the agent then uses Shopify data only). */
 export function signAgentInputs({ secret, merchantId, userId, inputs, economics = null, now = () => Date.now() }) {
   // `economics` = DERIVED results only (core/economic-intelligence.js economicsView): contribution, floor, discount, certainty. Never a raw cost.
-  return signContext({ secret, merchantId, userId, ttlSeconds: 300, now, context: { merchantId, kind: INPUTS_KIND, inputs: agentInputsOf(inputs), ...(economics ? { economics } : {}) } });
+  return signContext({ secret, merchantId, userId, ttlSeconds: 300, now, context: { merchantId, kind: INPUTS_KIND, inputs: agentInputsOf(inputs), ...(economics ? { economics: cleanEconomics(economics) } : {}) } }); // defence in depth: the SAME whitelist is applied BEFORE signing, so no purchase cost, personalisation cost or cost breakdown even travels through the page
 }
 
 /** What a relayed economics block may hold: only the derived fields, only numbers/short strings, bounded. Anything else (a raw cost key) is dropped. */
