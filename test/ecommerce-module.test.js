@@ -44,13 +44,14 @@ test('ECM-2 economics: an unknown fee gives an upper bound said as such; declare
   const own = channelById('own_store');
   const a = saleEconomics({ product, channel: own, inputs: emptyInputs() });
   assert.equal(a.status, 'PROVISIONAL');
-  assert.deepEqual([...a.missing].sort(), ['packaging', 'payment', 'personalisation', 'shipping']);
+  assert.deepEqual([...a.missing].sort(), ['packaging', 'payment', 'personalisation', 'production_time', 'shipping']);
   assert.equal(a.contributionEur, Math.round((22 / 1.21 - 2.1) * 100) / 100);
   let inputs = applyChange(emptyInputs(), { channel: { id: 'own_store', shippingCostEur: '4,50', shippingChargedEur: '4', paymentPct: '2', paymentFixedEur: '0.25', packagingEur: '0.60' } });
-  inputs = applyChange(inputs, { family: { id: 'phone_case', personalisationEur: '1.20', weeklyCapacity: '50' } });
+  inputs = applyChange(inputs, { family: { id: 'phone_case', personalisationEur: '1.20', weeklyCapacity: '50', productionMinutes: '6' } });
+  inputs = applyChange(inputs, { hourlyCostEur: '20' });
   const b = saleEconomics({ product, channel: own, inputs });
   assert.equal(b.status, 'DOCUMENTED'); assert.deepEqual(b.missing, []);
-  const expected = Math.round(2600 / 1.21) - 210 - 52 - 25 - 450 - 60 - 120; // cents: net revenue - purchase - payment % - fixed - shipping - packaging - personalisation
+  const expected = Math.round(2600 / 1.21) - 210 - 52 - 25 - 450 - 60 - 120 - 200; // cents: net revenue - purchase - payment % - fixed - shipping - packaging - personalisation - production time (6 min x 20 EUR/h)
   assert.equal(Math.round(b.contributionEur * 100), expected);
   assert.equal(saleEconomics({ product, channel: channelById('google_shopping'), inputs }).status, 'DOCUMENTED', 'a channel selling on the own store inherits its costs');
   const etsy = saleEconomics({ product, channel: channelById('etsy'), inputs });
@@ -180,4 +181,36 @@ test('capacity: declared per product or per family, never assumed; saving withou
   const product = (id, family) => ({ id, family, title: id, priceEur: 20, online: { units: 2 }, store: { units: 0 }, stock: 3 });
   const view = agentView({ facts: { products: [product('p1', 'phone_case'), product('p2', 'phone_case'), product('p3', 'drinkware')] }, opportunities: [], inputs: i });
   assert.deepEqual(view.bestSellers.map((p) => p.weeklyCapacity), [12, 40, CAPACITY_UNKNOWN]);
+});
+
+test('ECM-9 production time: entered, persisted, used in the contribution, named when missing, never 0, and the cost right is needed to enter it', async () => {
+  const store = createMemoryFollowUpStore();
+  const h = await hosted('OWNER', { store });
+  const before = await h.req('/api/growth/ecommerce');
+  const perso = (r) => r.body.opportunities.filter((o) => ['phone_case', 'personalised', 'drinkware'].includes(o.family) && o.economics.contributionEur !== null);
+  assert.ok(perso(before).length > 0);
+  assert.ok(perso(before).every((o) => o.economics.missing.includes('production_time') && o.rentability === 'PROVISIONAL'), 'undeclared: named missing and provisional, not a zero');
+  // minutes without an hourly cost = still unknown
+  assert.equal((await h.req('/api/growth/ecommerce/inputs', { version: 0, change: { family: { id: 'phone_case', personalisationEur: 1, productionMinutes: 6 } } }, 'PUT')).status, 200);
+  assert.ok(perso(await h.req('/api/growth/ecommerce')).filter((o) => o.family === 'phone_case').every((o) => o.economics.missing.includes('production_time')));
+  const c0 = perso(await h.req('/api/growth/ecommerce')).find((o) => o.family === 'phone_case').economics.contributionEur;
+  assert.equal((await h.req('/api/growth/ecommerce/inputs', { version: 1, change: { hourlyCostEur: 20 } }, 'PUT')).status, 200);
+  const after = await h.req('/api/growth/ecommerce');
+  assert.equal(after.body.inputs.hourlyCostEur, 20); assert.equal(after.body.inputs.families.phone_case.productionMinutes, 6, 'persisted and read back');
+  const c1 = perso(after).find((o) => o.family === 'phone_case').economics;
+  assert.ok(!c1.missing.includes('production_time')); assert.equal(Math.round((c0 - c1.contributionEur) * 100) / 100, 2, '6 min x 20 EUR/h = 2.00 EUR deducted');
+  // emptied = unknown again, never 0
+  assert.equal((await h.req('/api/growth/ecommerce/inputs', { version: 2, change: { hourlyCostEur: '' } }, 'PUT')).status, 200);
+  const emptied = await h.req('/api/growth/ecommerce'); assert.ok(!('hourlyCostEur' in emptied.body.inputs) || emptied.body.inputs.hourlyCostEur === null);
+  assert.ok(perso(emptied).find((o) => o.family === 'phone_case').economics.missing.includes('production_time'));
+  await h.close();
+  const c = await hosted('COLLABORATOR', { store });
+  assert.equal((await c.req('/api/growth/ecommerce/inputs', { version: 3, change: { hourlyCostEur: 5 } }, 'PUT')).body.error.code, 'COSTS_FORBIDDEN');
+  await c.close();
+});
+
+test('ECM-10 the E-commerce screen lets the merchant enter production time and names it when missing (never a 0)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ui = readFileSync(new URL('../src/ecommerce/ui/ecommerce.js', import.meta.url), 'utf8');
+  for (const needle of ["numberInput('productionMinutes'", "numberInput('hourlyCostEur'", "'Temps de production par pièce (minutes)'", "'Coût d’une heure de production'", "' — temps de production manquant'", "production_time: 'Temps de production'"]) assert.ok(ui.includes(needle), needle);
 });

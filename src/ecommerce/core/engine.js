@@ -12,7 +12,7 @@ export const VERDICTS = Object.freeze({ RECOMMENDED: 'Recommandée', TEST: 'À t
 const ORDER = { RECOMMENDED: 0, TEST: 1, DATA: 2, ADVISED_AGAINST: 3 };
 const median = (list) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const eur = (minor) => (minor === null || minor === undefined ? null : minor / 100);
-const MISSING_LABEL = { price: 'prix de vente', unit_cost: 'coût d’achat', commission: 'commission de la plateforme', payment: 'frais de paiement', shipping: 'coût d’envoi', personalisation: 'coût de personnalisation', packaging: 'coût d’emballage' };
+const MISSING_LABEL = { price: 'prix de vente', unit_cost: 'coût d’achat', commission: 'commission de la plateforme', payment: 'frais de paiement', shipping: 'coût d’envoi', personalisation: 'coût de personnalisation', packaging: 'coût d’emballage', production_time: 'temps de production' };
 
 /** The settings of a channel as used: the merchant's declared value first, else the registry's official fact, else unknown. */
 export function channelSettings(channel, inputs) {
@@ -42,7 +42,12 @@ export function saleEconomics({ product, channel, inputs }) {
   else pct('payment', null);
   per('shipping', s.shippingCostEur);
   per('packaging', s.packagingEur);
-  if (PERSONALISABLE.has(product.family)) per('personalisation', inputs.families?.[product.family]?.personalisationEur ?? null);
+  if (PERSONALISABLE.has(product.family)) {
+    per('personalisation', inputs.families?.[product.family]?.personalisationEur ?? null);
+    // production time of a personalised piece: the family's declared minutes x the declared hourly cost; either one missing = UNKNOWN (never 0)
+    const minutes = inputs.families?.[product.family]?.productionMinutes ?? null; const hourly = inputs.hourlyCostEur ?? null;
+    per('production_time', minutes === null || hourly === null ? null : Math.round((minutes / 60) * hourly * 100) / 100);
+  }
   const e = unitEconomics({ sellingPriceGross: gross, vatRatePct: vat, landedPerUnitMinor: product.unitCostEur === null ? null : Math.round(product.unitCostEur * 100), lines });
   const missing = [...new Set([...(product.unitCostEur === null ? ['unit_cost'] : []), ...e.unknownLines.map((k) => k.replace('_fixed', ''))])];
   const contribution = eur(e.contributionMinor);

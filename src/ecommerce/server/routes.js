@@ -73,7 +73,7 @@ export function createEcommerceRoutes({ source, store, missions, merchantId, his
         if (!writer) return json(res, 403, { error: { code: 'FORBIDDEN_ROLE' } });
         const b = await body(req);
         const c = b.change ?? {};
-        if (!costs && (c.channel || c.family || c.vatRatePct !== undefined || c.product?.unitCostEur !== undefined || c.product?.priceEur !== undefined)) return json(res, 403, { error: { code: 'COSTS_FORBIDDEN' } });
+        if (!costs && (c.channel || c.family || c.vatRatePct !== undefined || c.hourlyCostEur !== undefined || c.product?.unitCostEur !== undefined || c.product?.priceEur !== undefined)) return json(res, 403, { error: { code: 'COSTS_FORBIDDEN' } });
         if (!Number.isInteger(b.version) || b.version < 0) return json(res, 400, { error: { code: 'VERSION_REQUIRED' } });
         const { inputs } = await stored();
         const next = applyChange(inputs, c);

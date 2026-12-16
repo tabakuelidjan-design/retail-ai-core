@@ -64,7 +64,7 @@
   var RENT = { DOCUMENTED: 'Rentabilité documentée', PROVISIONAL: 'Provisoire', INFORMATION_INSUFFICIENT: 'Prix manquant', MARGIN_NOT_COMPUTABLE: 'Marge non calculable', WITHHELD: 'Réservé' };
   var PRICE_SOURCE = { DECLARED: 'saisi', OBSERVED_ON_SALES: 'observé sur les ventes', MISSING: 'manquant' };
   var COST_SOURCE = { DECLARED: 'saisi', VERIFIED: 'vérifié', UNVERIFIED: 'non vérifié', MISSING: 'manquant', WITHHELD: 'réservé' };
-  var LINE = { commission: 'Commission', commission_fixed: 'Frais fixe de la plateforme', payment: 'Paiement (%)', payment_fixed: 'Paiement (fixe)', shipping: 'Envoi', packaging: 'Emballage', personalisation: 'Personnalisation' };
+  var LINE = { commission: 'Commission', commission_fixed: 'Frais fixe de la plateforme', payment: 'Paiement (%)', payment_fixed: 'Paiement (fixe)', shipping: 'Envoi', packaging: 'Emballage', personalisation: 'Personnalisation', production_time: 'Temps de production' };
 
   var pill = function (text, tone) { return h('span', { class: 'nd-pill ' + (tone || '') }, text); };
   var button = function (text, onClick, ghost, attrs) { var a = Object.assign({ type: 'button', class: 'nd-action' + (ghost ? ' nd-action-ghost' : ''), on: { click: function (e) { e.stopPropagation(); onClick(e); } } }, attrs || {}); return h('button', a, text); };
@@ -134,7 +134,7 @@
       : e.contributionEur === null ? (e.missing.indexOf('price') >= 0 ? empty('Prix de vente manquant', 'Aucun prix Shopify observé pour ce produit : saisissez-le dans le Catalogue.') : empty('Marge exacte non calculable', 'Le coût d’achat séparé n’est pas renseigné. Le classement repose sur le prix de vente Shopify, la demande, la concurrence, le stock et la faisabilité.'))
         : [kv([['Contribution par vente', (o.rentability === 'PROVISIONAL' ? '≤ ' : '') + eur(e.contributionEur) + ' (' + nf.format(e.contributionPct) + ' % du HT)'], ['Prix plancher', eur(e.breakEvenEur)], ['Coût d’acquisition max.', e.maxAcquisitionEur === null ? '—' : eur(e.maxAcquisitionEur) + ' par vente'], e.salesToCoverMonthlyFee ? ['Abonnement', eur(e.monthlyFeeEur) + ' HT / mois = ' + e.salesToCoverMonthlyFee + ' vente(s) par mois'] : null, ['TVA', nf.format(e.vatRatePct) + ' %' + (e.vatDeclared ? '' : ' (taux belge standard, à confirmer)')]]),
           h('table', { class: 'nd-dtable' }, h('tbody', null, e.lines.map(function (l) { return h('tr', null, h('td', null, LINE[l.key] || l.key), h('td', null, l.known ? eur(l.amountEur) : 'inconnu')); }))),
-          o.rentability === 'PROVISIONAL' ? h('p', { class: 'ec-note' }, 'Borne haute : les lignes inconnues ne sont pas déduites.') : null];
+          o.rentability === 'PROVISIONAL' ? h('p', { class: 'ec-note' }, 'Provisoire' + (e.missing.indexOf('production_time') >= 0 ? ' — temps de production manquant' : '') + '. Borne haute : les lignes inconnues ne sont pas déduites.') : null];
     var sources = h('ul', { class: 'ec-list' }, o.sources.map(function (s) {
       return h('li', null, /^https:\/\//.test(s.url) ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title) : s.title, h('span', { class: 'ec-muted' }, ' · ' + (s.publisher ? s.publisher + ' · ' + day(s.date) : (s.consultedAt ? 'consulté le ' + day(s.consultedAt) : 'page non relue par Nordla')) + (s.priceEur ? ' · ' + eur(s.priceEur) : '')), s.id && S.data.canEdit ? h('button', { type: 'button', class: 'nd-link ec-remove', on: { click: async function () { if (await save({ removeEvidence: s.id }, note)) openOpportunity(o.id); } } }, 'Retirer') : null);
     }));
@@ -245,16 +245,18 @@
   function familyForms() {
     var d = S.data; var note = h('p', { class: 'ec-note', role: 'status' });
     var vat = numberInput('vat', d.inputs.vatRatePct, '21 (à confirmer)');
+    var hourly = numberInput('hourlyCostEur', d.inputs.hourlyCostEur);
     var forms = Object.keys(d.families).filter(function (f) { return d.products.some(function (p) { return p.family === f; }); }).map(function (f) {
       var v = d.inputs.families[f] || {};
       var form = h('form', { class: 'ec-famform', 'data-family': f, on: { submit: function (ev) { ev.preventDefault(); var x = Object.fromEntries(new FormData(form).entries()); save({ family: Object.assign({ id: f }, x) }, note); } } },
         h('strong', null, d.families[f]),
         ['phone_case', 'personalised', 'drinkware'].indexOf(f) >= 0 ? field('Personnalisation par pièce (€)', numberInput('personalisationEur', v.personalisationEur)) : null,
+        ['phone_case', 'personalised', 'drinkware'].indexOf(f) >= 0 ? field('Temps de production par pièce (minutes)', numberInput('productionMinutes', v.productionMinutes)) : null,
         field('Capacité par semaine', numberInput('weeklyCapacity', v.weeklyCapacity)),
         d.canEdit ? h('button', { type: 'submit', class: 'nd-action nd-action-ghost' }, 'Enregistrer') : null);
       return form;
     });
-    return [h('form', { class: 'ec-famform', on: { submit: function (ev) { ev.preventDefault(); save({ vatRatePct: vat.value }, note); } } }, h('strong', null, 'TVA appliquée aux ventes'), field('Taux (%)', vat), d.canEdit ? h('button', { type: 'submit', class: 'nd-action nd-action-ghost' }, 'Enregistrer') : null), h('div', { class: 'ec-famgrid' }, forms), note];
+    return [h('form', { class: 'ec-famform', on: { submit: function (ev) { ev.preventDefault(); save({ vatRatePct: vat.value }, note); } } }, h('strong', null, 'TVA appliquée aux ventes'), field('Taux (%)', vat), d.canEdit ? h('button', { type: 'submit', class: 'nd-action nd-action-ghost' }, 'Enregistrer') : null), h('form', { class: 'ec-famform', on: { submit: function (ev) { ev.preventDefault(); save({ hourlyCostEur: hourly.value }, note); } } }, h('strong', null, 'Coût d’une heure de production'), field('Coût horaire (€)', hourly), d.canEdit ? h('button', { type: 'submit', class: 'nd-action nd-action-ghost' }, 'Enregistrer') : null), h('div', { class: 'ec-famgrid' }, forms), note];
   }
   function openChannel(id) {
     var c = channelOf(id); var d = S.data; var v = d.inputs.channels[id] || {}; var note = h('p', { class: 'ec-note', role: 'status' });

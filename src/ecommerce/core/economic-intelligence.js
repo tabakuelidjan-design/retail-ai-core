@@ -3,15 +3,15 @@
 // Honesty rules (owner, 2026-12): a cost that is not declared is never invented and never counted as 0; every result carries `missing` and
 // `certainty` (DOCUMENTED = all costs known, PROVISIONAL = an UPPER BOUND on the contribution, NOT_COMPUTABLE). A floor price computed with a
 // missing cost is a MINIMUM: the true floor is higher. An unverified purchase cost (costVerified === false) caps certainty at PROVISIONAL.
-// Production time is not part of the Core inputs: it comes from the caller (`production = { minutes, hourlyEur }`), and absent means "missing".
+// Production time is a line of the shared engine (engine.js: family productionMinutes x hourlyCostEur, personalisable families only; either one undeclared = UNKNOWN).
+// A caller may impose `production = { minutes, hourlyEur }` (simulations): it is written into a COPY of the inputs, never into the stored ones.
 import { saleEconomics } from './engine.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
-const PRODUCTION_MISSING = 'production_time';
 
-function productionCost(production) {
-  if (!production || !(production.minutes >= 0) || !(production.hourlyEur >= 0) || production.minutes === undefined || production.hourlyEur === undefined) return null;
-  return round2((production.minutes / 60) * production.hourlyEur);
+function withProduction(inputs, family, production) {
+  if (!production || !(production.minutes >= 0) || !(production.hourlyEur >= 0)) return inputs;
+  return { ...inputs, hourlyCostEur: production.hourlyEur, families: { ...inputs.families, [family]: { ...inputs.families?.[family], productionMinutes: production.minutes } } };
 }
 
 function certaintyOf({ status, missing, product }) {
@@ -21,10 +21,11 @@ function certaintyOf({ status, missing, product }) {
 
 /** Full unit contribution of ONE sale: the engine's contribution, minus the production time when it is declared. */
 export function unitContribution({ product, channel, inputs, production = null }) {
-  const e = saleEconomics({ product, channel, inputs });
-  const labour = productionCost(production);
-  const missing = [...e.missing, ...(labour === null ? [PRODUCTION_MISSING] : [])];
-  const contributionEur = e.contributionEur === null ? null : round2(e.contributionEur - (labour ?? 0));
+  const e = saleEconomics({ product, channel, inputs: withProduction(inputs, product.family, production) });
+  const pt = (e.lines ?? []).find((l) => l.key === 'production_time');
+  const labour = pt && pt.known ? pt.amountEur : null; // the engine has already deducted it from the contribution
+  const missing = e.missing;
+  const contributionEur = e.contributionEur;
   const status = e.status === 'MARGIN_NOT_COMPUTABLE' || e.status === 'INFORMATION_INSUFFICIENT' ? e.status : 'PROVISIONAL';
   return {
     productId: product.id ?? null, priceEur: product.priceEur, contributionEur, labourEur: labour, missing, status: contributionEur === null ? status : missing.length ? 'PROVISIONAL' : 'DOCUMENTED',
@@ -40,12 +41,13 @@ export function unitContribution({ product, channel, inputs, production = null }
  * `fullCostEur` is a number ONLY when every component is known; otherwise it is null and `knownPartEur` is the sum of what is known (a lower bound), never a guess.
  */
 function costBreakdown({ product, e, labour, missing }) {
+  const unknownLine = (key) => (e.lines ?? []).some((l) => l.key === key && !l.known);
   const amount = (key) => (e.lines ?? []).find((l) => l.key === key);
   const known = (key) => { const l = amount(key); return l && l.known ? l.amountEur : null; };
   const purchase = product.unitCostEur ?? null;
   const ink = known('personalisation');
   const personalisation = ink === null && labour === null ? null : round2((ink ?? 0) + (labour ?? 0));
-  const personalisationComplete = !(e.lines ?? []).some((l) => l.key === 'personalisation' && !l.known) && labour !== null;
+  const personalisationComplete = !unknownLine('personalisation') && !unknownLine('production_time') && (e.lines ?? []).some((l) => l.key === 'personalisation');
   const others = ['packaging', 'shipping', 'payment', 'payment_fixed', 'commission', 'commission_fixed'].map(known).filter((v) => v !== null);
   const knownPart = round2((purchase ?? 0) + (personalisation ?? 0) + others.reduce((a, b) => a + b, 0));
   const complete = purchase !== null && missing.length === 0;
@@ -83,7 +85,7 @@ export function personalisationProfitability({ product, channel, inputs, product
   const plain = unitContribution({ product, channel, inputs: noPerso, production: { minutes: 0, hourlyEur: 0 } });
   const declared = inputs.families?.[product.family]?.personalisationEur ?? null;
   const missing = [...withIt.missing];
-  const extraCost = declared === null ? null : round2(declared + (productionCost(production) ?? 0));
+  const extraCost = declared === null ? null : round2(declared + (withIt.labourEur ?? 0));
   return { plainContributionEur: plain.contributionEur, personalisedContributionEur: withIt.contributionEur, personalisationCostEur: declared, extraCostEur: extraCost,
     minSupplementEur: extraCost, // the supplement that exactly recovers the ink/varnish and the production time (before fees on the supplement)
     paysForItself: withIt.contributionEur !== null && plain.contributionEur !== null ? withIt.contributionEur >= 0 : null, missing, certainty: withIt.certainty };
