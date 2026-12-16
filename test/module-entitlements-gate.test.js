@@ -80,7 +80,7 @@ const coreWith = (entitlements, extra = {}) => createCoreHttp({ runtime: null, s
 test('Core open: OWNER opens Finance only when finance is ACTIVE for the merchant', async () => {
   const owner = { role: 'OWNER', userId: 'u1' };
   const ok = await call(coreWith(async () => ACTIVE('finance')), 'POST', '/api/core/finance/open', owner);
-  assert.equal(ok.status, 200); assert.match(ok.body.url, /^https:\/\/finance-staging-staging\.up\.railway\.app\/sso\?t=/);
+  assert.equal(ok.status, 200); assert.match(ok.body.url, /^https:\/\/finance-staging-staging\.up\.railway\.app\/finance\/sso\?t=/); // the Core builds `${publicUrl}/finance/sso` (http.js): the old `/sso` expectation was stale and stopped this test BEFORE the default-deny assertion below could run
   const denied = await call(coreWith(async () => ACTIVE('analytics')), 'POST', '/api/core/finance/open', owner);
   assert.equal(denied.status, 403); assert.equal(denied.body.error, 'MODULE_NOT_ENABLED'); assert.equal(denied.body.url, undefined);
 });
