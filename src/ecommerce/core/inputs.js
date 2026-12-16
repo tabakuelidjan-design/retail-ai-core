@@ -41,14 +41,18 @@ export function applyChange(current, change) {
     const { id, compliance, ...rest } = change.channel;
     if (!CHANNEL_IDS.includes(id)) throw new InputError('CHANNEL_UNKNOWN');
     const kept = next.channels[id]?.compliance;
-    const clean = fields(rest, CHANNEL_FIELDS, `channel.${id}`); // the form sends the whole channel: an emptied field becomes unknown again
+    // a field that is NOT in the change is left as it was (a partial change can never erase data silently); a field sent empty becomes unknown again
+    const untouchedCh = Object.fromEntries(Object.entries(next.channels[id] ?? {}).filter(([k]) => k !== 'compliance' && !Object.hasOwn(change.channel, k)));
+    const clean = { ...untouchedCh, ...fields(rest, CHANNEL_FIELDS, `channel.${id}`) };
     const conf = compliance === undefined ? kept === true : compliance === true;
     next.channels[id] = { ...clean, ...(conf ? { compliance: true } : {}) };
   }
   if (change.family) {
     const { id, ...rest } = change.family;
     if (!FAMILY_KEYS.includes(id)) throw new InputError('FAMILY_UNKNOWN');
-    next.families[id] = fields(rest, FAMILY_FIELDS, `family.${id}`);
+    // same rule as for a product: a field that is NOT in the change is left as it was; an emptied one becomes unknown again
+    const untouchedFam = Object.fromEntries(Object.entries(next.families[id] ?? {}).filter(([k]) => !Object.hasOwn(change.family, k)));
+    next.families[id] = { ...untouchedFam, ...fields(rest, FAMILY_FIELDS, `family.${id}`) };
   }
   if (change.product) {
     const { id, family, ...rest } = change.product;
