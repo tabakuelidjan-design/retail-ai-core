@@ -75,7 +75,7 @@ export function createAccessChecker({ supabase, merchantId, requireCoreSession =
       const ent = settledValue(entitlementRead) ?? [];
       const e = ent[0];
       if (!e || e.status !== 'ACTIVE' || String(e.merchant_id ?? merchant).toLowerCase() !== merchant) return { ok: false, code: 'MODULE_NOT_ENABLED' };
-      const d = decideModuleOpen({ key: module, role, activeCodes: new Set([module]) });
+      const d = decideModuleOpen({ key: module, role, activeCodes: new Set([module]), requireRole: true });
       if (!d.ok) return { ok: false, code: d.code === 'FORBIDDEN' ? 'MODULE_ROLE_FORBIDDEN' : d.code };
       // The session assurance and the MFA rule are independent: both run together. The assurance refusal still wins, then the MFA state.
       const [sourceRead, blockedRead] = await Promise.allSettled([

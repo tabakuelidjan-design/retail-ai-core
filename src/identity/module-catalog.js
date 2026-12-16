@@ -11,6 +11,9 @@
 
 import { MODULE_CODES } from './modules.js';
 
+// The roles a member can hold (identity/members.js ROLES; the SQL table has the same CHECK). Used by `requireRole` below.
+const KNOWN_ROLES = Object.freeze(['OWNER', 'ADMIN', 'COLLABORATOR', 'VIEWER', 'ACCOUNTANT']);
+
 export const MODULE_STATUS = Object.freeze({ AVAILABLE: 'AVAILABLE', DEMO: 'DEMO', PLANNED: 'PLANNED' });
 
 import { FINANCE_ROLES } from './permissions.js';
@@ -42,12 +45,14 @@ for (const m of CATALOG) if (m.entitlement !== null && !MODULE_CODES.includes(m.
  * @param {{ key: string, role: string|null, activeCodes: Set<string>|null }} input  activeCodes = null means "unknown": refused.
  * @returns {{ ok: true } | { ok: false, code: 'MODULE_UNKNOWN'|'MODULE_NOT_AVAILABLE'|'MODULE_NOT_REGISTERED'|'MODULE_NOT_ENABLED'|'FORBIDDEN' }}
  */
-export function decideModuleOpen({ key, role, activeCodes }) {
+export function decideModuleOpen({ key, role, activeCodes, requireRole = false }) {
   const m = catalogOf(key);
   if (!m) return { ok: false, code: 'MODULE_UNKNOWN' };
   if (m.status !== MODULE_STATUS.AVAILABLE) return { ok: false, code: 'MODULE_NOT_AVAILABLE' };
   if (m.entitlement === null) return { ok: false, code: 'MODULE_NOT_REGISTERED' };
   if (!(activeCodes instanceof Set) || !activeCodes.has(m.entitlement)) return { ok: false, code: 'MODULE_NOT_ENABLED' };
+  // default deny for a person's own session: `requireRole` refuses a missing or unknown role even on a module that restricts no role
+  if (requireRole && !(typeof role === 'string' && KNOWN_ROLES.includes(role))) return { ok: false, code: 'FORBIDDEN' };
   if (m.openRoles && !(typeof role === 'string' && m.openRoles.includes(role))) return { ok: false, code: 'FORBIDDEN' };
   return { ok: true };
 }

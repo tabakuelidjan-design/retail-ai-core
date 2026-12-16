@@ -185,7 +185,7 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         const sso = growthSsoConfig(env, merchantId);
         if (!sso) { json(res, 503, { error: 'NOT_CONNECTED' }); return true; }
         if (!actor?.userId) { json(res, 409, { error: 'NOT_AVAILABLE', message: 'single sign-on needs a signed-in Nordla account' }); return true; }
-        const gro = decideModuleOpen({ key: 'growth', role: actor?.role ?? null, activeCodes: await activeModules() });
+        const gro = decideModuleOpen({ key: 'growth', role: actor?.role ?? null, activeCodes: await activeModules(), requireRole: true });
         if (!gro.ok) { const r = refusalOf(gro); json(res, r.status, r.body); return true; }
         const b = await body(req); const to = b.to === undefined ? 'dropoff' : String(b.to);
         if (!Object.hasOwn(HANDOFF_DESTINATIONS, to)) { json(res, 400, { error: 'INVALID_DESTINATION' }); return true; }
