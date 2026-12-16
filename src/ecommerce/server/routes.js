@@ -7,6 +7,8 @@
 // No paid call, no AI, nothing published, no connection opened.
 import { ecommerceFacts } from '../core/facts.js';
 import { buildOpportunities, missionInputFor, agentView } from '../core/engine.js';
+import { economicsView } from '../core/economic-intelligence.js';
+import { channelById } from '../core/channels.js';
 import { agentInputsOf, declaredInputsSummary } from '../core/agent-inputs.js';
 import { CHANNELS, FAMILIES } from '../core/channels.js';
 import { applyChange, emptyInputs, InputError, PROOF_TYPES } from '../core/inputs.js';
@@ -105,5 +107,11 @@ export function createEcommerceRoutes({ source, store, missions, merchantId, his
   handle.forAgent = forAgent;
   /** Core side: the declared inputs of this merchant, without any cost, for the relay to the agent's service. */
   handle.agentInputs = async () => agentInputsOf((await stored()).inputs);
+  /** Core side: DERIVED economics (contribution, floor price, maximum discount, certainty, missing costs) of the best sellers, for the authorised experts. Never a raw cost. Null without a data source. */
+  handle.economics = async () => {
+    if (!source) return null;
+    const { inputs } = await stored();
+    return economicsView({ facts: (await compute(inputs)).facts, inputs, channel: channelById('own_store'), max: 12 });
+  };
   return handle;
 }

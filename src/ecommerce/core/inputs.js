@@ -9,7 +9,7 @@ export const MAX_PRODUCT_INPUTS = 400;
 export const MAX_VALUE_BYTES = 220 * 1024; // under the follow-up table limit
 
 const CHANNEL_FIELDS = { shippingCostEur: 500, shippingChargedEur: 500, commissionPct: 90, paymentPct: 30, paymentFixedEur: 50, packagingEur: 200, monthlyFeeEur: 5000 };
-const FAMILY_FIELDS = { personalisationEur: 500, weeklyCapacity: 100000 };
+const FAMILY_FIELDS = { personalisationEur: 500, weeklyCapacity: 100000, productionMinutes: 600 };
 const PRODUCT_FIELDS = { priceEur: 100000, unitCostEur: 100000, weeklyCapacity: 100000 };
 
 export class InputError extends Error { constructor(code, field = null) { super(code); this.code = code; this.field = field; this.status = 400; } }
@@ -36,6 +36,7 @@ export function applyChange(current, change) {
   const next = structuredClone(current && current.v === 1 ? current : emptyInputs());
   if (!change || typeof change !== 'object') throw new InputError('VALUE_INVALID');
   if (Object.hasOwn(change, 'vatRatePct')) next.vatRatePct = numberOrNull(change.vatRatePct, 30, 'vatRatePct');
+  if (Object.hasOwn(change, 'hourlyCostEur')) next.hourlyCostEur = numberOrNull(change.hourlyCostEur, 500, 'hourlyCostEur'); // cost of an hour of production work; unset = unknown
   if (change.channel) {
     const { id, compliance, ...rest } = change.channel;
     if (!CHANNEL_IDS.includes(id)) throw new InputError('CHANNEL_UNKNOWN');

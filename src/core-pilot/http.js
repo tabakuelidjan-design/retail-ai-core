@@ -161,7 +161,7 @@ export function createCoreHttp({ runtime, configError = null, store, externals =
         if (!door.ok) { const r = refusalOf(door); json(res, r.status, r.body); return true; }
         const sso = growthSsoConfig(env, merchantId);
         if (!sso || !actor?.userId) { json(res, 200, { status: 'NOT_CONNECTED', reason: !sso ? 'GROWTH_LINK_NOT_CONFIGURED' : 'PERSONAL_SESSION_REQUIRED' }); return true; }
-        try { json(res, 200, { status: 'AVAILABLE', envelope: signAgentInputs({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, inputs: await ecommerce.agentInputs() }) }); }
+        try { json(res, 200, { status: 'AVAILABLE', envelope: signAgentInputs({ secret: sso.secret, merchantId: sso.merchantId, userId: actor.userId, inputs: await ecommerce.agentInputs(), economics: await (ecommerce.economics?.() ?? null) }) }); }
         catch (e) { json(res, 200, { status: 'UNAVAILABLE', reason: e?.code === 'CONTEXT_TOO_LARGE' ? 'INPUTS_TOO_LARGE' : 'INPUTS_NOT_READABLE' }); }
         return true;
       }
